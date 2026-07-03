@@ -1,4 +1,4 @@
-import { pgTable, serial, text, integer, numeric, timestamp, date, jsonb } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, integer, numeric, timestamp, date, jsonb, real } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { stagesTable } from "./stages";
@@ -17,6 +17,7 @@ export const itemsTable = pgTable("items", {
   planningRef: text("planning_ref"),
   targetSubmissionDate: date("target_submission_date"),
   notes: text("notes"),
+  sortOrder: real("sort_order").default(0).notNull(),
   customFields: jsonb("custom_fields").default({}),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),

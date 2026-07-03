@@ -42,7 +42,7 @@ async function buildItemRow(item: typeof itemsTable.$inferSelect) {
 router.get("/items", async (req, res) => {
   try {
     const { stageId, clientId, assigneeId, priority, search, serviceIds } = req.query as Record<string, string>;
-    let allItems = await db.select().from(itemsTable).orderBy(itemsTable.createdAt);
+    let allItems = await db.select().from(itemsTable).orderBy(itemsTable.sortOrder, itemsTable.createdAt);
 
     if (stageId) allItems = allItems.filter(i => i.stageId === Number(stageId));
     if (clientId) allItems = allItems.filter(i => i.clientId === Number(clientId));
@@ -147,6 +147,45 @@ router.delete("/items/:id", async (req, res) => {
     res.status(204).send();
   } catch (err) {
     res.status(500).json({ error: "Failed to delete item" });
+  }
+});
+
+router.post("/items/reorder", async (req, res) => {
+  try {
+    const { id, stageId, afterId } = req.body as { id: number; stageId: number; afterId: number | null };
+
+    // Get all items in the target stage, sorted by current order, excluding the item being moved
+    const stageItems = await db.select()
+      .from(itemsTable)
+      .where(eq(itemsTable.stageId, stageId))
+      .orderBy(itemsTable.sortOrder, itemsTable.createdAt);
+
+    const others = stageItems.filter(i => i.id !== id);
+
+    let newOrder: number;
+    if (afterId == null) {
+      // Drop at top
+      newOrder = others.length > 0 ? others[0].sortOrder - 1000 : 0;
+    } else {
+      const afterIdx = others.findIndex(i => i.id === afterId);
+      if (afterIdx === -1 || afterIdx === others.length - 1) {
+        // Drop at end
+        newOrder = others.length > 0 ? others[others.length - 1].sortOrder + 1000 : 0;
+      } else {
+        // Insert between afterIdx and afterIdx+1
+        newOrder = (others[afterIdx].sortOrder + others[afterIdx + 1].sortOrder) / 2;
+      }
+    }
+
+    const [item] = await db.update(itemsTable)
+      .set({ stageId, sortOrder: newOrder, updatedAt: new Date() })
+      .where(eq(itemsTable.id, id))
+      .returning();
+
+    if (!item) return res.status(404).json({ error: "Item not found" });
+    res.json(await buildItemRow(item));
+  } catch (err) {
+    res.status(500).json({ error: "Failed to reorder item" });
   }
 });
 

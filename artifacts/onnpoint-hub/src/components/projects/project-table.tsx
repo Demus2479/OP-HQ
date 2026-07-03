@@ -518,7 +518,9 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
 
   // Drag & drop
   const [draggedId, setDraggedId] = useState<number | null>(null);
-  const [dropTargetStageId, setDropTargetStageId] = useState<number | null>(null);
+  // dropIndicator: where the insertion line is shown
+  // afterId = null → insert at top of the stage
+  const [dropIndicator, setDropIndicator] = useState<{ stageId: number; afterId: number | null } | null>(null);
 
   // Add column
   const [showAddCol, setShowAddCol] = useState(false);
@@ -595,28 +597,73 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
 
   function onDragEnd() {
     setDraggedId(null);
-    setDropTargetStageId(null);
+    setDropIndicator(null);
   }
 
+  // Called on each item row — figure out if pointer is in top or bottom half
+  function onRowDragOver(e: React.DragEvent, stageId: number, itemId: number, stageItemsSorted: { id: number }[]) {
+    e.preventDefault();
+    e.stopPropagation();
+    e.dataTransfer.dropEffect = "move";
+    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const isTopHalf = e.clientY < rect.top + rect.height / 2;
+    if (isTopHalf) {
+      // insert above itemId → afterId = item before it, or null if first
+      const idx = stageItemsSorted.findIndex(i => i.id === itemId);
+      const afterId = idx > 0 ? stageItemsSorted[idx - 1].id : null;
+      setDropIndicator({ stageId, afterId });
+    } else {
+      // insert below itemId → afterId = itemId
+      setDropIndicator({ stageId, afterId: itemId });
+    }
+  }
+
+  // Called on the stage group header — drop at end of that group
   function onStageHeaderDragOver(e: React.DragEvent, stageId: number) {
     e.preventDefault();
     e.dataTransfer.dropEffect = "move";
-    setDropTargetStageId(stageId);
+    // Only activate header highlight when no row-level indicator is showing for this stage
+    setDropIndicator(prev => prev?.stageId === stageId ? prev : { stageId, afterId: -1 }); // -1 = end sentinel
   }
 
-  function onStageHeaderDragLeave() {
-    setDropTargetStageId(null);
+  function onStageHeaderDragLeave(e: React.DragEvent) {
+    // Only clear if leaving the header entirely (not entering a child row)
+    if (dropIndicator?.afterId === -1) setDropIndicator(null);
+  }
+
+  async function executeReorder(id: number, stageId: number, afterId: number | null) {
+    try {
+      await fetch("/api/items/reorder", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, stageId, afterId }),
+      });
+      queryClient.invalidateQueries({ queryKey: getListItemsQueryKey() });
+    } catch { toast.error("Failed to reorder"); }
+  }
+
+  async function onRowDrop(e: React.DragEvent) {
+    e.preventDefault();
+    e.stopPropagation();
+    const id = draggedId ?? Number(e.dataTransfer.getData("text/plain"));
+    const indicator = dropIndicator;
+    setDraggedId(null);
+    setDropIndicator(null);
+    if (!id || !indicator) return;
+    const afterId = indicator.afterId === -1 ? null : indicator.afterId;
+    // If afterId happens to be the item itself, treat as no-op
+    if (afterId === id) return;
+    await executeReorder(id, indicator.stageId, afterId);
   }
 
   async function onStageHeaderDrop(e: React.DragEvent, stageId: number) {
     e.preventDefault();
-    setDropTargetStageId(null);
     const id = draggedId ?? Number(e.dataTransfer.getData("text/plain"));
-    if (!id) return;
-    const item = items.find(i => i.id === id);
-    if (!item || item.stageId === stageId) return;
-    await handleStageChange(id, stageId);
     setDraggedId(null);
+    setDropIndicator(null);
+    if (!id) return;
+    // Drop on header = move to end of that stage
+    await executeReorder(id, stageId, null);
   }
 
   async function handleCreate() {
@@ -718,8 +765,9 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
             {pageStages.map(stage => {
               const stageItems = items.filter(i => i.stageId === stage.id);
               const isCollapsed = collapsedStages.has(stage.id);
-              const isDropTarget = dropTargetStageId === stage.id;
               const totalValue = stageItems.reduce((s, i) => s + (i.valueGbp ? Number(i.valueGbp) : 0), 0);
+
+              const isHeaderDropTarget = dropIndicator?.stageId === stage.id && dropIndicator?.afterId === -1;
 
               return (
                 <React.Fragment key={`sg-${stage.id}`}>
@@ -727,10 +775,10 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                   <tr
                     className={cn(
                       "border-y border-slate-200 transition-colors",
-                      isDropTarget ? "bg-red-100 border-red-300" : "bg-slate-50",
+                      isHeaderDropTarget ? "bg-red-100 border-red-300" : "bg-slate-50",
                     )}
                     onDragOver={e => onStageHeaderDragOver(e, stage.id)}
-                    onDragLeave={onStageHeaderDragLeave}
+                    onDragLeave={e => onStageHeaderDragLeave(e)}
                     onDrop={e => onStageHeaderDrop(e, stage.id)}
                   >
                     <td colSpan={totalCols}>
@@ -774,7 +822,7 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                         )}
 
                         <span className="text-xs bg-slate-200 text-slate-600 px-2 py-0.5 rounded-full font-medium">{stageItems.length}</span>
-                        {isDropTarget && draggedId && (
+                        {isHeaderDropTarget && draggedId && (
                           <span className="text-xs text-red-600 font-medium ml-1 flex items-center gap-1">
                             <MoveRight className="h-3.5 w-3.5" /> Drop to move here
                           </span>
@@ -784,16 +832,30 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                     </td>
                   </tr>
 
+                  {/* Top-of-group drop indicator (insert before first item) */}
+                  {!isCollapsed && draggedId && dropIndicator?.stageId === stage.id && dropIndicator?.afterId === null && (
+                    <tr key={`di-top-${stage.id}`} className="pointer-events-none">
+                      <td colSpan={totalCols} className="p-0">
+                        <div className="h-0.5 bg-red-500 mx-2 rounded-full shadow-sm" />
+                      </td>
+                    </tr>
+                  )}
+
                   {/* Item rows */}
                   {!isCollapsed && stageItems.map((item, idx) => {
                     const isChecked = checkedIds.has(item.id);
                     const isDragging = draggedId === item.id;
+                    const showIndicatorAfter = draggedId &&
+                      dropIndicator?.stageId === stage.id &&
+                      dropIndicator?.afterId === item.id;
                     return (
+                      <React.Fragment key={item.id}>
                       <tr
-                        key={item.id}
                         draggable
                         onDragStart={e => onDragStart(e, item.id)}
                         onDragEnd={onDragEnd}
+                        onDragOver={e => onRowDragOver(e, stage.id, item.id, stageItems)}
+                        onDrop={onRowDrop}
                         className={cn(
                           "group border-b border-slate-100 transition-colors",
                           isDragging ? "opacity-40 bg-slate-100" :
@@ -911,6 +973,15 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                           </td>
                         ))}
                       </tr>
+                      {/* Drop indicator line below this row */}
+                      {showIndicatorAfter && (
+                        <tr className="pointer-events-none">
+                          <td colSpan={totalCols} className="p-0">
+                            <div className="h-0.5 bg-red-500 mx-2 rounded-full shadow-sm" />
+                          </td>
+                        </tr>
+                      )}
+                      </React.Fragment>
                     );
                   })}
 
