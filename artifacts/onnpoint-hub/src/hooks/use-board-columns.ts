@@ -2,7 +2,14 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 
 const API = import.meta.env.VITE_API_URL ?? "/api";
 
-export type ColumnType = "text" | "number" | "date" | "checkbox" | "url";
+export type ColumnType =
+  | "text" | "number" | "date" | "checkbox" | "url"
+  | "status" | "file" | "email" | "phone" | "button" | "dropdown";
+
+export interface StatusOption {
+  label: string;
+  color: string;
+}
 
 export interface BoardColumn {
   id: number;
@@ -10,6 +17,7 @@ export interface BoardColumn {
   name: string;
   type: ColumnType;
   displayOrder: number;
+  options: string[] | StatusOption[];
   createdAt: string;
 }
 
@@ -19,7 +27,10 @@ async function fetchColumns(boardType: string): Promise<BoardColumn[]> {
   return res.json();
 }
 
-async function createColumn(data: { boardType: string; name: string; type: ColumnType; displayOrder?: number }): Promise<BoardColumn> {
+async function createColumn(data: {
+  boardType: string; name: string; type: ColumnType;
+  displayOrder?: number; options?: unknown[];
+}): Promise<BoardColumn> {
   const res = await fetch(`${API}/board-columns`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -29,19 +40,19 @@ async function createColumn(data: { boardType: string; name: string; type: Colum
   return res.json();
 }
 
-async function deleteColumn(id: number): Promise<void> {
-  const res = await fetch(`${API}/board-columns/${id}`, { method: "DELETE" });
-  if (!res.ok) throw new Error("Failed to delete column");
-}
-
-async function renameColumn(id: number, name: string): Promise<BoardColumn> {
+async function updateColumn(id: number, data: { name?: string; displayOrder?: number; options?: unknown[] }): Promise<BoardColumn> {
   const res = await fetch(`${API}/board-columns/${id}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name }),
+    body: JSON.stringify(data),
   });
-  if (!res.ok) throw new Error("Failed to rename column");
+  if (!res.ok) throw new Error("Failed to update column");
   return res.json();
+}
+
+async function deleteColumn(id: number): Promise<void> {
+  const res = await fetch(`${API}/board-columns/${id}`, { method: "DELETE" });
+  if (!res.ok) throw new Error("Failed to delete column");
 }
 
 async function patchItemCustomFields(itemId: number, customFields: Record<string, unknown>): Promise<void> {
@@ -63,8 +74,17 @@ export function useBoardColumns(boardType: string) {
 export function useCreateBoardColumn(boardType: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (data: { name: string; type: ColumnType }) =>
+    mutationFn: (data: { name: string; type: ColumnType; options?: unknown[] }) =>
       createColumn({ ...data, boardType }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["board-columns", boardType] }),
+  });
+}
+
+export function useUpdateBoardColumn(boardType: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...data }: { id: number; name?: string; displayOrder?: number; options?: unknown[] }) =>
+      updateColumn(id, data),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["board-columns", boardType] }),
   });
 }
@@ -73,14 +93,6 @@ export function useDeleteBoardColumn(boardType: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: number) => deleteColumn(id),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["board-columns", boardType] }),
-  });
-}
-
-export function useRenameBoardColumn(boardType: string) {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, name }: { id: number; name: string }) => renameColumn(id, name),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["board-columns", boardType] }),
   });
 }

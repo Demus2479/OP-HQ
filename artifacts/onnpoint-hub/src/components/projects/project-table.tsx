@@ -7,8 +7,10 @@ import { useQueryClient } from "@tanstack/react-query";
 import { ItemDrawer } from "@/components/pipeline/item-drawer";
 import {
   useBoardColumns, useCreateBoardColumn, useDeleteBoardColumn,
-  useRenameBoardColumn, usePatchItemCustomFields, type ColumnType,
+  useUpdateBoardColumn, usePatchItemCustomFields,
+  type ColumnType, type StatusOption, type BoardColumn,
 } from "@/hooks/use-board-columns";
+import { StageManager } from "@/components/projects/stage-manager";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -19,7 +21,9 @@ import {
 import { Label } from "@/components/ui/label";
 import {
   ChevronDown, ChevronRight, Plus, CalendarDays, ExternalLink,
-  MoreHorizontal, Trash2, Pencil, Type, Hash, Calendar, CheckSquare, Link,
+  MoreHorizontal, Trash2, Pencil, Type, Hash, Calendar, CheckSquare,
+  Link, Tag, Paperclip, Mail, Phone, MousePointerClick, List, Layers,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
@@ -32,140 +36,230 @@ const PRIORITY_COLORS: Record<string, string> = {
   low: "bg-blue-100 text-blue-700",
 };
 
-const COLUMN_TYPE_ICONS: Record<ColumnType, React.ReactNode> = {
-  text: <Type className="h-3 w-3" />,
-  number: <Hash className="h-3 w-3" />,
-  date: <Calendar className="h-3 w-3" />,
-  checkbox: <CheckSquare className="h-3 w-3" />,
-  url: <Link className="h-3 w-3" />,
-};
+const ALL_TYPES: { type: ColumnType; label: string; icon: React.ReactNode; needsOptions?: boolean }[] = [
+  { type: "text",     label: "Text",        icon: <Type className="h-3.5 w-3.5" /> },
+  { type: "number",   label: "Number",      icon: <Hash className="h-3.5 w-3.5" /> },
+  { type: "date",     label: "Date",        icon: <Calendar className="h-3.5 w-3.5" /> },
+  { type: "checkbox", label: "Checkbox",    icon: <CheckSquare className="h-3.5 w-3.5" /> },
+  { type: "url",      label: "URL / Link",  icon: <Link className="h-3.5 w-3.5" /> },
+  { type: "email",    label: "Email",       icon: <Mail className="h-3.5 w-3.5" /> },
+  { type: "phone",    label: "Phone",       icon: <Phone className="h-3.5 w-3.5" /> },
+  { type: "status",   label: "Status",      icon: <Tag className="h-3.5 w-3.5" />,    needsOptions: true },
+  { type: "dropdown", label: "Dropdown",    icon: <List className="h-3.5 w-3.5" />,   needsOptions: true },
+  { type: "file",     label: "File",        icon: <Paperclip className="h-3.5 w-3.5" /> },
+  { type: "button",   label: "Button",      icon: <MousePointerClick className="h-3.5 w-3.5" />, needsOptions: true },
+];
+
+const TYPE_ICON: Record<ColumnType, React.ReactNode> = Object.fromEntries(
+  ALL_TYPES.map(t => [t.type, t.icon])
+) as Record<ColumnType, React.ReactNode>;
+
+const STATUS_COLORS = [
+  "#6B7280","#EF4444","#F97316","#EAB308","#22C55E",
+  "#14B8A6","#3B82F6","#8B5CF6","#EC4899","#06B6D4",
+];
 
 type Item = {
-  id: number;
-  title: string;
-  stageId: number;
-  stageName?: string | null;
-  stageColor?: string | null;
-  clientId?: number | null;
-  clientName?: string | null;
-  valueGbp?: number | string | null;
-  dueDate?: string | null;
-  priority?: string | null;
-  siteAddress?: string | null;
-  planningRef?: string | null;
+  id: number; title: string; stageId: number;
+  stageName?: string | null; stageColor?: string | null;
+  clientId?: number | null; clientName?: string | null;
+  valueGbp?: number | string | null; dueDate?: string | null;
+  priority?: string | null; siteAddress?: string | null;
   customFields?: Record<string, unknown> | null;
-  assignees?: { id: string; name: string }[];
   serviceNames?: string[];
 };
 
-// ── Inline cell editor ──────────────────────────────────────────────────────
-function CustomCell({
-  itemId,
-  columnId,
-  type,
-  value,
-  onSaved,
-}: {
-  itemId: number;
-  columnId: number;
-  type: ColumnType;
-  value: unknown;
+// ── Custom cell renderer ─────────────────────────────────────────────────────
+function CustomCell({ itemId, col, value, onSaved }: {
+  itemId: number; col: BoardColumn; value: unknown;
   onSaved: (v: unknown) => void;
 }) {
+  const { type, options } = col;
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(String(value ?? ""));
   const inputRef = useRef<HTMLInputElement>(null);
-
   useEffect(() => { if (editing) inputRef.current?.focus(); }, [editing]);
 
-  function commit() {
+  function commit(val?: string) {
     setEditing(false);
-    const finalVal = type === "number" ? (draft === "" ? null : Number(draft)) :
-                     type === "checkbox" ? (draft === "true") : draft || null;
-    onSaved(finalVal);
+    const raw = val ?? draft;
+    const final =
+      type === "number" ? (raw === "" ? null : Number(raw)) :
+      type === "checkbox" ? Boolean(raw) :
+      raw || null;
+    onSaved(final);
   }
 
+  // Checkbox
   if (type === "checkbox") {
-    const checked = Boolean(value);
+    return <input type="checkbox" checked={Boolean(value)} onChange={e => onSaved(e.target.checked)} className="h-4 w-4 accent-red-700 cursor-pointer" />;
+  }
+
+  // Status badge — colored pill from options
+  if (type === "status") {
+    const opts = (options as StatusOption[]) ?? [];
+    const current = opts.find(o => o.label === value);
     return (
-      <input
-        type="checkbox"
-        checked={checked}
-        onChange={e => onSaved(e.target.checked)}
-        className="h-4 w-4 accent-red-700 cursor-pointer"
-      />
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium cursor-pointer hover:opacity-80 transition-opacity"
+            style={current ? { backgroundColor: current.color + "25", color: current.color } : { backgroundColor: "#f1f5f9", color: "#94a3b8" }}>
+            {current?.label ?? <span className="text-slate-400">—</span>}
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start">
+          {opts.map(o => (
+            <DropdownMenuItem key={o.label} onClick={() => onSaved(o.label)}>
+              <span className="inline-flex items-center gap-2">
+                <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: o.color }} />
+                {o.label}
+              </span>
+            </DropdownMenuItem>
+          ))}
+          {value && <><DropdownMenuSeparator /><DropdownMenuItem onClick={() => onSaved(null)} className="text-slate-400">Clear</DropdownMenuItem></>}
+        </DropdownMenuContent>
+      </DropdownMenu>
     );
   }
 
-  if (!editing) {
-    const display = value == null || value === "" ? null : String(value);
+  // Dropdown select
+  if (type === "dropdown") {
+    const opts = (options as string[]) ?? [];
     return (
-      <button
-        onClick={() => { setDraft(String(value ?? "")); setEditing(true); }}
-        className="w-full text-left text-sm text-slate-700 hover:bg-slate-100 rounded px-1.5 py-0.5 min-h-[28px] truncate transition-colors"
-      >
+      <Select value={String(value ?? "")} onValueChange={v => onSaved(v || null)}>
+        <SelectTrigger className="h-7 text-xs border-0 bg-transparent hover:bg-slate-100 px-1.5 focus:ring-0 w-auto max-w-[160px]">
+          <SelectValue placeholder={<span className="text-slate-300">—</span>} />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="">— None —</SelectItem>
+          {opts.map(o => <SelectItem key={o} value={o}>{o}</SelectItem>)}
+        </SelectContent>
+      </Select>
+    );
+  }
+
+  // Button — opens URL stored in options[0]
+  if (type === "button") {
+    const url = (options as string[])?.[0];
+    const label = (options as string[])?.[1] ?? "Open";
+    return url ? (
+      <a href={url} target="_blank" rel="noopener noreferrer"
+        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-700 hover:bg-slate-800 text-white text-xs font-medium transition-colors">
+        <MousePointerClick className="h-3 w-3" />{label}
+      </a>
+    ) : <span className="text-slate-300 text-xs">No URL</span>;
+  }
+
+  // Email
+  if (type === "email") {
+    if (!editing) {
+      return value ? (
+        <a href={`mailto:${value}`} onClick={e => e.stopPropagation()}
+          className="text-xs text-blue-600 hover:underline truncate block max-w-[150px]">{String(value)}</a>
+      ) : (
+        <button onClick={() => { setDraft(""); setEditing(true); }} className="text-slate-300 text-xs hover:text-slate-400">—</button>
+      );
+    }
+    return <input ref={inputRef} type="email" value={draft} onChange={e => setDraft(e.target.value)}
+      onBlur={() => commit()} onKeyDown={e => { if (e.key === "Enter") commit(); if (e.key === "Escape") setEditing(false); }}
+      className="w-full text-xs border border-red-400 rounded px-1.5 py-0.5 focus:outline-none bg-white" />;
+  }
+
+  // Phone
+  if (type === "phone") {
+    if (!editing) {
+      return value ? (
+        <a href={`tel:${value}`} onClick={e => e.stopPropagation()}
+          className="text-xs text-blue-600 hover:underline truncate block max-w-[130px]">{String(value)}</a>
+      ) : (
+        <button onClick={() => { setDraft(""); setEditing(true); }} className="text-slate-300 text-xs hover:text-slate-400">—</button>
+      );
+    }
+    return <input ref={inputRef} type="tel" value={draft} onChange={e => setDraft(e.target.value)}
+      onBlur={() => commit()} onKeyDown={e => { if (e.key === "Enter") commit(); if (e.key === "Escape") setEditing(false); }}
+      className="w-full text-xs border border-red-400 rounded px-1.5 py-0.5 focus:outline-none bg-white" />;
+  }
+
+  // File — link display + basic picker
+  if (type === "file") {
+    return value ? (
+      <div className="flex items-center gap-1">
+        <Paperclip className="h-3 w-3 text-slate-400 flex-shrink-0" />
+        <span className="text-xs text-slate-600 truncate max-w-[110px]">{String(value)}</span>
+        <button onClick={() => onSaved(null)} className="text-slate-300 hover:text-red-500"><X className="h-3 w-3" /></button>
+      </div>
+    ) : (
+      <label className="flex items-center gap-1 text-xs text-slate-400 hover:text-slate-600 cursor-pointer transition-colors">
+        <Paperclip className="h-3 w-3" />
+        <span>Upload</span>
+        <input type="file" className="hidden" onChange={e => { if (e.target.files?.[0]) onSaved(e.target.files[0].name); }} />
+      </label>
+    );
+  }
+
+  // URL
+  if (type === "url") {
+    if (!editing) {
+      return value ? (
+        <a href={String(value)} target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()}
+          className="text-xs text-blue-600 hover:underline truncate block max-w-[130px]">{String(value)}</a>
+      ) : (
+        <button onClick={() => { setDraft(""); setEditing(true); }} className="text-slate-300 text-xs hover:text-slate-400">—</button>
+      );
+    }
+    return <input ref={inputRef} type="url" value={draft} onChange={e => setDraft(e.target.value)}
+      onBlur={() => commit()} onKeyDown={e => { if (e.key === "Enter") commit(); if (e.key === "Escape") setEditing(false); }}
+      className="w-full text-xs border border-red-400 rounded px-1.5 py-0.5 focus:outline-none bg-white" />;
+  }
+
+  // Text / Number / Date (default)
+  if (!editing) {
+    const display = value == null || value === "" ? null :
+      type === "date" ? format(new Date(String(value)), "dd MMM yy") : String(value);
+    return (
+      <button onClick={() => { setDraft(String(value ?? "")); setEditing(true); }}
+        className="w-full text-left text-xs text-slate-700 hover:bg-slate-100 rounded px-1.5 py-0.5 min-h-[26px] truncate transition-colors">
         {display ?? <span className="text-slate-300">—</span>}
       </button>
     );
   }
-
   return (
-    <input
-      ref={inputRef}
-      type={type === "number" ? "number" : type === "date" ? "date" : "text"}
-      value={draft}
-      onChange={e => setDraft(e.target.value)}
-      onBlur={commit}
-      onKeyDown={e => { if (e.key === "Enter") commit(); if (e.key === "Escape") setEditing(false); }}
-      className="w-full text-sm border border-red-400 rounded px-1.5 py-0.5 focus:outline-none focus:ring-1 focus:ring-red-500 bg-white"
-    />
+    <input ref={inputRef} type={type === "number" ? "number" : type === "date" ? "date" : "text"}
+      value={draft} onChange={e => setDraft(e.target.value)}
+      onBlur={() => commit()} onKeyDown={e => { if (e.key === "Enter") commit(); if (e.key === "Escape") setEditing(false); }}
+      className="w-full text-xs border border-red-400 rounded px-1.5 py-0.5 focus:outline-none focus:ring-1 focus:ring-red-500 bg-white" />
   );
 }
 
-// ── Column header with rename / delete ──────────────────────────────────────
-function ColumnHeader({
-  col,
-  boardType,
-}: {
-  col: { id: number; name: string; type: ColumnType };
-  boardType: string;
-}) {
+// ── Column header ────────────────────────────────────────────────────────────
+function ColumnHeader({ col, boardType }: { col: BoardColumn; boardType: string }) {
   const deleteCol = useDeleteBoardColumn(boardType);
-  const renameCol = useRenameBoardColumn(boardType);
+  const updateCol = useUpdateBoardColumn(boardType);
   const [renaming, setRenaming] = useState(false);
   const [draft, setDraft] = useState(col.name);
   const inputRef = useRef<HTMLInputElement>(null);
-
   useEffect(() => { if (renaming) inputRef.current?.select(); }, [renaming]);
 
   function commitRename() {
     setRenaming(false);
-    if (draft.trim() && draft.trim() !== col.name) {
-      renameCol.mutate({ id: col.id, name: draft.trim() }, {
-        onError: () => toast.error("Failed to rename column"),
-      });
-    }
+    if (draft.trim() && draft.trim() !== col.name)
+      updateCol.mutate({ id: col.id, name: draft.trim() }, { onError: () => toast.error("Failed to rename") });
   }
 
   return (
-    <th className="text-left px-3 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wide min-w-[120px] group/col border-l border-slate-100">
+    <th className="text-left px-3 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wide min-w-[130px] group/col border-l border-slate-100">
       <div className="flex items-center gap-1.5">
-        <span className="text-slate-400">{COLUMN_TYPE_ICONS[col.type]}</span>
+        <span className="text-slate-400 flex-shrink-0">{TYPE_ICON[col.type]}</span>
         {renaming ? (
-          <input
-            ref={inputRef}
-            value={draft}
-            onChange={e => setDraft(e.target.value)}
-            onBlur={commitRename}
-            onKeyDown={e => { if (e.key === "Enter") commitRename(); if (e.key === "Escape") setRenaming(false); }}
-            className="text-xs font-semibold uppercase tracking-wide border-b border-red-400 focus:outline-none bg-transparent w-24"
-          />
+          <input ref={inputRef} value={draft} onChange={e => setDraft(e.target.value)}
+            onBlur={commitRename} onKeyDown={e => { if (e.key === "Enter") commitRename(); if (e.key === "Escape") setRenaming(false); }}
+            className="text-xs font-semibold uppercase tracking-wide border-b border-red-400 focus:outline-none bg-transparent w-20" />
         ) : (
-          <span className="flex-1">{col.name}</span>
+          <span className="flex-1 truncate">{col.name}</span>
         )}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <button className="opacity-0 group-hover/col:opacity-100 transition-opacity p-0.5 rounded hover:bg-slate-200 text-slate-400">
+            <button className="opacity-0 group-hover/col:opacity-100 transition-opacity p-0.5 rounded hover:bg-slate-200 text-slate-400 flex-shrink-0">
               <MoreHorizontal className="h-3.5 w-3.5" />
             </button>
           </DropdownMenuTrigger>
@@ -174,10 +268,8 @@ function ColumnHeader({
               <Pencil className="h-3.5 w-3.5 mr-2" /> Rename
             </DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem
-              className="text-red-600"
-              onClick={() => deleteCol.mutate(col.id, { onError: () => toast.error("Failed to delete") })}
-            >
+            <DropdownMenuItem className="text-red-600"
+              onClick={() => deleteCol.mutate(col.id, { onError: () => toast.error("Failed to delete") })}>
               <Trash2 className="h-3.5 w-3.5 mr-2" /> Delete column
             </DropdownMenuItem>
           </DropdownMenuContent>
@@ -187,7 +279,90 @@ function ColumnHeader({
   );
 }
 
-// ── Main table ──────────────────────────────────────────────────────────────
+// ── Options editor (for status / dropdown / button) ─────────────────────────
+function OptionsEditor({ type, options, onChange }: {
+  type: ColumnType;
+  options: string[] | StatusOption[];
+  onChange: (o: string[] | StatusOption[]) => void;
+}) {
+  const [newLabel, setNewLabel] = useState("");
+  const [newColor, setNewColor] = useState(STATUS_COLORS[0]);
+
+  if (type === "status") {
+    const opts = options as StatusOption[];
+    return (
+      <div className="space-y-2">
+        <Label className="text-xs">Status options</Label>
+        <div className="space-y-1.5 max-h-36 overflow-y-auto">
+          {opts.map((o, i) => (
+            <div key={i} className="flex items-center gap-2">
+              <span className="inline-flex px-2 py-0.5 rounded-full text-xs font-medium" style={{ backgroundColor: o.color + "25", color: o.color }}>{o.label}</span>
+              <button onClick={() => onChange(opts.filter((_, j) => j !== i))} className="ml-auto text-slate-300 hover:text-red-500"><X className="h-3 w-3" /></button>
+            </div>
+          ))}
+        </div>
+        <div className="flex items-center gap-2">
+          <div className="flex gap-1">
+            {STATUS_COLORS.map(c => (
+              <button key={c} onClick={() => setNewColor(c)}
+                className={cn("w-4 h-4 rounded-full border-2 transition-all", newColor === c ? "border-slate-600 scale-110" : "border-transparent")}
+                style={{ backgroundColor: c }} />
+            ))}
+          </div>
+        </div>
+        <div className="flex gap-2">
+          <Input value={newLabel} onChange={e => setNewLabel(e.target.value)} placeholder="Option label..." className="h-7 text-xs flex-1"
+            onKeyDown={e => { if (e.key === "Enter" && newLabel.trim()) { onChange([...opts, { label: newLabel.trim(), color: newColor }]); setNewLabel(""); } }} />
+          <Button size="sm" className="h-7 text-xs px-2 bg-slate-700 hover:bg-slate-800"
+            onClick={() => { if (newLabel.trim()) { onChange([...opts, { label: newLabel.trim(), color: newColor }]); setNewLabel(""); } }}>Add</Button>
+        </div>
+      </div>
+    );
+  }
+
+  if (type === "dropdown") {
+    const opts = options as string[];
+    return (
+      <div className="space-y-2">
+        <Label className="text-xs">Dropdown options</Label>
+        <div className="space-y-1 max-h-36 overflow-y-auto">
+          {opts.map((o, i) => (
+            <div key={i} className="flex items-center gap-2 text-xs text-slate-700">
+              <span className="flex-1">{o}</span>
+              <button onClick={() => onChange(opts.filter((_, j) => j !== i))} className="text-slate-300 hover:text-red-500"><X className="h-3 w-3" /></button>
+            </div>
+          ))}
+        </div>
+        <div className="flex gap-2">
+          <Input value={newLabel} onChange={e => setNewLabel(e.target.value)} placeholder="Add option..." className="h-7 text-xs flex-1"
+            onKeyDown={e => { if (e.key === "Enter" && newLabel.trim()) { onChange([...opts, newLabel.trim()]); setNewLabel(""); } }} />
+          <Button size="sm" className="h-7 text-xs px-2 bg-slate-700 hover:bg-slate-800"
+            onClick={() => { if (newLabel.trim()) { onChange([...opts, newLabel.trim()]); setNewLabel(""); } }}>Add</Button>
+        </div>
+      </div>
+    );
+  }
+
+  if (type === "button") {
+    const opts = options as string[];
+    return (
+      <div className="space-y-2">
+        <div className="grid gap-1.5">
+          <Label className="text-xs">Button URL</Label>
+          <Input value={opts[0] ?? ""} onChange={e => onChange([e.target.value, opts[1] ?? "Open"])} placeholder="https://..." className="h-7 text-xs" />
+        </div>
+        <div className="grid gap-1.5">
+          <Label className="text-xs">Button label</Label>
+          <Input value={opts[1] ?? ""} onChange={e => onChange([opts[0] ?? "", e.target.value])} placeholder="Open" className="h-7 text-xs" />
+        </div>
+      </div>
+    );
+  }
+
+  return null;
+}
+
+// ── Main table ───────────────────────────────────────────────────────────────
 interface ProjectTableProps {
   items: Item[];
   pageStageIds: number[];
@@ -196,13 +371,7 @@ interface ProjectTableProps {
   emptyMessage?: string;
 }
 
-export function ProjectTable({
-  items,
-  pageStageIds,
-  defaultNewStageId,
-  boardType,
-  emptyMessage = "No items yet",
-}: ProjectTableProps) {
+export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType, emptyMessage = "No items yet" }: ProjectTableProps) {
   const queryClient = useQueryClient();
   const { data: stages } = useListStages();
   const { data: clients } = useListClients();
@@ -217,31 +386,28 @@ export function ProjectTable({
   const [showCreate, setShowCreate] = useState(false);
   const [createStageId, setCreateStageId] = useState<number | null>(null);
   const [createForm, setCreateForm] = useState({ title: "", clientId: "", priority: "", valueGbp: "" });
+  const [showStageManager, setShowStageManager] = useState(false);
 
+  // Add column state
   const [showAddCol, setShowAddCol] = useState(false);
   const [newColName, setNewColName] = useState("");
   const [newColType, setNewColType] = useState<ColumnType>("text");
+  const [newColOptions, setNewColOptions] = useState<string[] | StatusOption[]>([]);
 
-  // Per-item local custom field cache (optimistic UI)
+  // Per-item local custom field cache (optimistic)
   const [localFields, setLocalFields] = useState<Record<number, Record<string, unknown>>>({});
 
   const pageStages = stages?.filter(s => pageStageIds.includes(s.id)) ?? [];
 
   function toggleStage(id: number) {
-    setCollapsedStages(prev => {
-      const next = new Set(prev);
-      next.has(id) ? next.delete(id) : next.add(id);
-      return next;
-    });
+    setCollapsedStages(prev => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
   }
 
   async function handleStageChange(itemId: number, newStageId: number) {
     try {
       await moveItem.mutateAsync({ data: { stageId: newStageId }, params: { id: itemId } });
       queryClient.invalidateQueries({ queryKey: getListItemsQueryKey() });
-    } catch {
-      toast.error("Failed to move item");
-    }
+    } catch { toast.error("Failed to move item"); }
   }
 
   async function handleCreate() {
@@ -250,8 +416,7 @@ export function ProjectTable({
     try {
       await createItem.mutateAsync({
         data: {
-          title: createForm.title,
-          stageId,
+          title: createForm.title, stageId,
           clientId: createForm.clientId ? Number(createForm.clientId) : undefined,
           priority: createForm.priority || undefined,
           valueGbp: createForm.valueGbp || undefined,
@@ -261,21 +426,20 @@ export function ProjectTable({
       toast.success("Item created");
       setShowCreate(false);
       setCreateForm({ title: "", clientId: "", priority: "", valueGbp: "" });
-    } catch {
-      toast.error("Failed to create item");
-    }
+    } catch { toast.error("Failed to create item"); }
   }
 
   async function handleAddColumn() {
     if (!newColName.trim()) { toast.error("Column name required"); return; }
     await createColumn.mutateAsync(
-      { name: newColName.trim(), type: newColType },
+      { name: newColName.trim(), type: newColType, options: newColOptions as unknown[] },
       { onError: () => toast.error("Failed to add column") },
     );
     toast.success(`Column "${newColName}" added`);
     setShowAddCol(false);
     setNewColName("");
     setNewColType("text");
+    setNewColOptions([]);
   }
 
   function handleCustomFieldSave(item: Item, colId: number, value: unknown) {
@@ -283,10 +447,7 @@ export function ProjectTable({
     const existing = (item.customFields as Record<string, unknown>) ?? {};
     const merged = { ...existing, ...localFields[item.id], [key]: value };
     setLocalFields(prev => ({ ...prev, [item.id]: merged }));
-    patchCustomFields.mutate(
-      { itemId: item.id, customFields: merged },
-      { onError: () => toast.error("Failed to save") },
-    );
+    patchCustomFields.mutate({ itemId: item.id, customFields: merged }, { onError: () => toast.error("Failed to save") });
   }
 
   function getCustomValue(item: Item, colId: number): unknown {
@@ -294,23 +455,25 @@ export function ProjectTable({
     return localFields[item.id]?.[key] ?? (item.customFields as Record<string, unknown>)?.[key] ?? null;
   }
 
-  if (pageStages.length === 0) {
+  const typeInfo = ALL_TYPES.find(t => t.type === newColType);
+
+  if (pageStages.length === 0)
     return <div className="text-slate-400 text-sm py-10 text-center">{emptyMessage}</div>;
-  }
 
   return (
     <>
-      {/* Toolbar — always visible, never scrolls away */}
+      {/* Toolbar */}
       <div className="flex items-center gap-2 px-4 py-2 border-b border-slate-100 bg-white shrink-0">
-        <button
-          onClick={() => setShowAddCol(true)}
-          className="flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-red-600 transition-colors px-3 py-1.5 rounded-md border border-slate-200 hover:border-red-300 hover:bg-red-50 bg-white"
-        >
-          <Plus className="h-3.5 w-3.5" />
-          Add column
+        <button onClick={() => setShowAddCol(true)}
+          className="flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-red-600 transition-colors px-3 py-1.5 rounded-md border border-slate-200 hover:border-red-300 hover:bg-red-50 bg-white">
+          <Plus className="h-3.5 w-3.5" /> Add column
+        </button>
+        <button onClick={() => setShowStageManager(true)}
+          className="flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-red-600 transition-colors px-3 py-1.5 rounded-md border border-slate-200 hover:border-red-300 hover:bg-red-50 bg-white">
+          <Layers className="h-3.5 w-3.5" /> Manage stages
         </button>
         {customColumns.length > 0 && (
-          <span className="text-xs text-slate-400">{customColumns.length} custom column{customColumns.length !== 1 ? "s" : ""}</span>
+          <span className="text-xs text-slate-400 ml-1">{customColumns.length} custom column{customColumns.length !== 1 ? "s" : ""}</span>
         )}
       </div>
 
@@ -327,11 +490,7 @@ export function ProjectTable({
               <th className="text-left px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wide min-w-[110px]">Due Date</th>
               <th className="text-left px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wide min-w-[90px]">Priority</th>
               <th className="text-left px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wide min-w-[140px]">Site</th>
-
-              {/* Custom columns */}
-              {customColumns.map(col => (
-                <ColumnHeader key={col.id} col={col} boardType={boardType} />
-              ))}
+              {customColumns.map(col => <ColumnHeader key={col.id} col={col} boardType={boardType} />)}
             </tr>
           </thead>
 
@@ -340,85 +499,53 @@ export function ProjectTable({
               const stageItems = items.filter(i => i.stageId === stage.id);
               const isCollapsed = collapsedStages.has(stage.id);
               const totalValue = stageItems.reduce((s, i) => s + (i.valueGbp ? Number(i.valueGbp) : 0), 0);
-              const extraColspan = customColumns.length;
+              const totalCols = 8 + customColumns.length;
 
               return (
-                <React.Fragment key={`stage-group-${stage.id}`}>
+                <React.Fragment key={`sg-${stage.id}`}>
                   {/* Group header */}
                   <tr className="bg-slate-50 border-y border-slate-200">
-                    <td colSpan={8 + extraColspan}>
+                    <td colSpan={totalCols}>
                       <div className="flex items-center gap-3 px-4 py-2.5">
                         <div className="w-3 h-3 rounded-sm flex-shrink-0" style={{ backgroundColor: stage.color }} />
-                        <button
-                          onClick={() => toggleStage(stage.id)}
-                          className="flex items-center gap-2 font-semibold text-slate-800 hover:text-slate-900 transition-colors"
-                        >
-                          {isCollapsed
-                            ? <ChevronRight className="h-4 w-4 text-slate-400" />
-                            : <ChevronDown className="h-4 w-4 text-slate-400" />}
+                        <button onClick={() => toggleStage(stage.id)}
+                          className="flex items-center gap-2 font-semibold text-slate-800 hover:text-slate-900 transition-colors">
+                          {isCollapsed ? <ChevronRight className="h-4 w-4 text-slate-400" /> : <ChevronDown className="h-4 w-4 text-slate-400" />}
                           {stage.name}
                         </button>
                         <span className="text-xs bg-slate-200 text-slate-600 px-2 py-0.5 rounded-full font-medium">{stageItems.length}</span>
-                        {totalValue > 0 && (
-                          <span className="text-xs text-slate-500 ml-auto pr-2">£{totalValue.toLocaleString("en-GB")}</span>
-                        )}
+                        {totalValue > 0 && <span className="text-xs text-slate-500 ml-auto pr-2">£{totalValue.toLocaleString("en-GB")}</span>}
                       </div>
                     </td>
                   </tr>
 
                   {/* Item rows */}
                   {!isCollapsed && stageItems.map((item, idx) => (
-                    <tr
-                      key={item.id}
-                      className={cn(
-                        "group border-b border-slate-100 hover:bg-red-50/30 transition-colors",
-                        idx % 2 === 0 ? "bg-white" : "bg-slate-50/20",
-                      )}
-                    >
-                      {/* Stage colour bar */}
+                    <tr key={item.id} className={cn("group border-b border-slate-100 hover:bg-red-50/30 transition-colors", idx % 2 === 0 ? "bg-white" : "bg-slate-50/20")}>
                       <td className="w-1 p-0">
                         <div className="w-1 min-h-[44px]" style={{ backgroundColor: stage.color + "80" }} />
                       </td>
-
-                      {/* Title */}
                       <td className="px-4 py-2.5">
                         <div className="flex items-center gap-2">
-                          <button
-                            onClick={() => setSelectedItemId(item.id)}
-                            className="font-medium text-slate-900 hover:text-red-700 transition-colors text-left leading-snug line-clamp-2"
-                          >
+                          <button onClick={() => setSelectedItemId(item.id)}
+                            className="font-medium text-slate-900 hover:text-red-700 transition-colors text-left leading-snug line-clamp-2">
                             {item.title}
                           </button>
-                          <ExternalLink
-                            onClick={() => setSelectedItemId(item.id)}
-                            className="h-3.5 w-3.5 text-slate-300 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0 cursor-pointer"
-                          />
+                          <ExternalLink onClick={() => setSelectedItemId(item.id)}
+                            className="h-3.5 w-3.5 text-slate-300 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0 cursor-pointer" />
                         </div>
                         {item.serviceNames && item.serviceNames.length > 0 && (
                           <div className="flex flex-wrap gap-1 mt-1">
-                            {item.serviceNames.slice(0, 2).map(svc => (
-                              <span key={svc} className="text-[10px] px-1.5 py-0.5 bg-slate-100 text-slate-500 rounded">{svc}</span>
-                            ))}
-                            {item.serviceNames.length > 2 && (
-                              <span className="text-[10px] px-1.5 py-0.5 bg-slate-100 text-slate-400 rounded">+{item.serviceNames.length - 2}</span>
-                            )}
+                            {item.serviceNames.slice(0, 2).map(svc => <span key={svc} className="text-[10px] px-1.5 py-0.5 bg-slate-100 text-slate-500 rounded">{svc}</span>)}
+                            {item.serviceNames.length > 2 && <span className="text-[10px] px-1.5 py-0.5 bg-slate-100 text-slate-400 rounded">+{item.serviceNames.length - 2}</span>}
                           </div>
                         )}
                       </td>
-
-                      {/* Client */}
                       <td className="px-4 py-2.5">
-                        <span className="text-slate-600 text-sm truncate block max-w-[140px]">
-                          {item.clientName ?? <span className="text-slate-300">—</span>}
-                        </span>
+                        <span className="text-slate-600 text-sm truncate block max-w-[130px]">{item.clientName ?? <span className="text-slate-300">—</span>}</span>
                       </td>
-
-                      {/* Status */}
                       <td className="px-4 py-2.5" onClick={e => e.stopPropagation()}>
-                        <Select
-                          value={String(item.stageId)}
-                          onValueChange={v => handleStageChange(item.id, Number(v))}
-                        >
+                        <Select value={String(item.stageId)} onValueChange={v => handleStageChange(item.id, Number(v))}>
                           <SelectTrigger className="h-7 text-xs border-0 bg-transparent hover:bg-slate-100 px-2 gap-1 focus:ring-0 w-auto max-w-[170px]">
                             <div className="flex items-center gap-1.5 min-w-0">
                               <div className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: item.stageColor ?? "#6B7280" }} />
@@ -437,48 +564,29 @@ export function ProjectTable({
                           </SelectContent>
                         </Select>
                       </td>
-
-                      {/* Value */}
                       <td className="px-4 py-2.5 font-semibold text-slate-800">
-                        {item.valueGbp != null
-                          ? `£${Number(item.valueGbp).toLocaleString("en-GB")}`
-                          : <span className="text-slate-300 font-normal">—</span>}
+                        {item.valueGbp != null ? `£${Number(item.valueGbp).toLocaleString("en-GB")}` : <span className="text-slate-300 font-normal">—</span>}
                       </td>
-
-                      {/* Due Date */}
                       <td className="px-4 py-2.5">
                         {item.dueDate
                           ? <span className="flex items-center gap-1 text-slate-600"><CalendarDays className="h-3 w-3 text-slate-400 flex-shrink-0" />{format(new Date(item.dueDate), "dd MMM yy")}</span>
                           : <span className="text-slate-300">—</span>}
                       </td>
-
-                      {/* Priority */}
                       <td className="px-4 py-2.5">
                         {item.priority
                           ? <span className={cn("inline-flex px-2 py-0.5 rounded-full text-[10px] font-medium capitalize", PRIORITY_COLORS[item.priority])}>{item.priority}</span>
                           : <span className="text-slate-300">—</span>}
                       </td>
-
-                      {/* Site */}
                       <td className="px-4 py-2.5">
                         <span className="text-xs text-slate-500 truncate block max-w-[140px]" title={item.siteAddress ?? undefined}>
                           {item.siteAddress ?? <span className="text-slate-300">—</span>}
                         </span>
                       </td>
-
-                      {/* Custom field cells */}
                       {customColumns.map(col => (
-                        <td key={col.id} className="px-3 py-2 border-l border-slate-100 min-w-[120px]">
-                          <CustomCell
-                            itemId={item.id}
-                            columnId={col.id}
-                            type={col.type}
-                            value={getCustomValue(item, col.id)}
-                            onSaved={v => handleCustomFieldSave(item, col.id, v)}
-                          />
+                        <td key={col.id} className="px-3 py-2 border-l border-slate-100 min-w-[130px]">
+                          <CustomCell col={col} itemId={item.id} value={getCustomValue(item, col.id)} onSaved={v => handleCustomFieldSave(item, col.id, v)} />
                         </td>
                       ))}
-
                     </tr>
                   ))}
 
@@ -486,13 +594,10 @@ export function ProjectTable({
                   {!isCollapsed && (
                     <tr className="border-b border-slate-100">
                       <td />
-                      <td colSpan={7 + extraColspan + 1} className="px-4 py-1.5">
-                        <button
-                          onClick={() => { setCreateStageId(stage.id); setShowCreate(true); }}
-                          className="flex items-center gap-1.5 text-xs text-slate-400 hover:text-red-600 transition-colors py-1"
-                        >
-                          <Plus className="h-3.5 w-3.5" />
-                          Add item
+                      <td colSpan={totalCols - 1} className="px-4 py-1.5">
+                        <button onClick={() => { setCreateStageId(stage.id); setShowCreate(true); }}
+                          className="flex items-center gap-1.5 text-xs text-slate-400 hover:text-red-600 transition-colors py-1">
+                          <Plus className="h-3.5 w-3.5" /> Add item
                         </button>
                       </td>
                     </tr>
@@ -504,6 +609,9 @@ export function ProjectTable({
         </table>
       </div>
 
+      {/* Stage manager dialog */}
+      <StageManager open={showStageManager} onClose={() => setShowStageManager(false)} />
+
       {/* Item detail drawer */}
       <ItemDrawer itemId={selectedItemId} onClose={() => setSelectedItemId(null)} />
 
@@ -511,25 +619,12 @@ export function ProjectTable({
       <Dialog open={showCreate} onOpenChange={setShowCreate}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>
-              New Item
-              {createStageId && stages && (
-                <span className="ml-2 text-sm font-normal text-slate-500">
-                  in {stages.find(s => s.id === createStageId)?.name}
-                </span>
-              )}
-            </DialogTitle>
+            <DialogTitle>New Item{createStageId && stages && <span className="ml-2 text-sm font-normal text-slate-500">in {stages.find(s => s.id === createStageId)?.name}</span>}</DialogTitle>
           </DialogHeader>
           <div className="grid gap-4 py-2">
             <div className="grid gap-1.5">
               <Label>Title</Label>
-              <Input
-                placeholder="Project title..."
-                value={createForm.title}
-                onChange={e => setCreateForm(f => ({ ...f, title: e.target.value }))}
-                onKeyDown={e => e.key === "Enter" && handleCreate()}
-                autoFocus
-              />
+              <Input placeholder="Project title..." value={createForm.title} onChange={e => setCreateForm(f => ({ ...f, title: e.target.value }))} onKeyDown={e => e.key === "Enter" && handleCreate()} autoFocus />
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div className="grid gap-1.5">
@@ -552,10 +647,7 @@ export function ProjectTable({
               <Select value={createForm.priority} onValueChange={v => setCreateForm(f => ({ ...f, priority: v }))}>
                 <SelectTrigger><SelectValue placeholder="No priority" /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="urgent">Urgent</SelectItem>
-                  <SelectItem value="high">High</SelectItem>
-                  <SelectItem value="medium">Medium</SelectItem>
-                  <SelectItem value="low">Low</SelectItem>
+                  {["urgent","high","medium","low"].map(p => <SelectItem key={p} value={p} className="capitalize">{p}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>
@@ -570,42 +662,32 @@ export function ProjectTable({
       </Dialog>
 
       {/* Add column dialog */}
-      <Dialog open={showAddCol} onOpenChange={setShowAddCol}>
-        <DialogContent className="max-w-sm">
-          <DialogHeader>
-            <DialogTitle>Add column</DialogTitle>
-          </DialogHeader>
+      <Dialog open={showAddCol} onOpenChange={v => { setShowAddCol(v); if (!v) { setNewColName(""); setNewColType("text"); setNewColOptions([]); } }}>
+        <DialogContent className="max-w-sm max-h-[90vh] overflow-y-auto">
+          <DialogHeader><DialogTitle>Add column</DialogTitle></DialogHeader>
           <div className="grid gap-4 py-2">
             <div className="grid gap-1.5">
               <Label>Column name</Label>
-              <Input
-                placeholder="e.g. Planning Ref, Contact, Notes..."
-                value={newColName}
-                onChange={e => setNewColName(e.target.value)}
-                onKeyDown={e => e.key === "Enter" && handleAddColumn()}
-                autoFocus
-              />
+              <Input placeholder="e.g. Planning Ref, Contact..." value={newColName} onChange={e => setNewColName(e.target.value)} onKeyDown={e => e.key === "Enter" && !typeInfo?.needsOptions && handleAddColumn()} autoFocus />
             </div>
+
             <div className="grid gap-1.5">
               <Label>Type</Label>
-              <div className="grid grid-cols-3 gap-2">
-                {(["text", "number", "date", "checkbox", "url"] as ColumnType[]).map(t => (
-                  <button
-                    key={t}
-                    onClick={() => setNewColType(t)}
-                    className={cn(
-                      "flex flex-col items-center gap-1.5 rounded-lg border-2 py-3 px-2 text-xs font-medium transition-colors capitalize",
-                      newColType === t
-                        ? "border-red-600 bg-red-50 text-red-700"
-                        : "border-slate-200 text-slate-500 hover:border-slate-300 hover:bg-slate-50",
-                    )}
-                  >
-                    {COLUMN_TYPE_ICONS[t]}
-                    {t}
+              <div className="grid grid-cols-2 gap-1.5">
+                {ALL_TYPES.map(t => (
+                  <button key={t.type} onClick={() => { setNewColType(t.type); setNewColOptions(t.type === "status" ? [] : t.type === "dropdown" ? [] : t.type === "button" ? ["", "Open"] : []); }}
+                    className={cn("flex items-center gap-2 rounded-lg border-2 py-2 px-3 text-xs font-medium transition-colors text-left",
+                      newColType === t.type ? "border-red-600 bg-red-50 text-red-700" : "border-slate-200 text-slate-600 hover:border-slate-300 hover:bg-slate-50")}>
+                    {t.icon}<span>{t.label}</span>
                   </button>
                 ))}
               </div>
             </div>
+
+            {typeInfo?.needsOptions && (
+              <OptionsEditor type={newColType} options={newColOptions} onChange={setNewColOptions} />
+            )}
+
             <div className="flex justify-end gap-2 pt-1">
               <Button variant="outline" onClick={() => setShowAddCol(false)}>Cancel</Button>
               <Button className="bg-red-700 hover:bg-red-800" onClick={handleAddColumn} disabled={createColumn.isPending}>
