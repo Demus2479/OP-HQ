@@ -48,7 +48,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <aside className="w-56 bg-red-50 text-slate-700 flex flex-col border-r border-red-100 shrink-0">
         {/* Logo */}
         <div className="px-4 py-4 border-b border-red-100">
-          <img src="/logo-onn-point.png" alt="Onn Point Civil Engineering" className="h-8 w-auto" />
+          <img src="/logo-onn-point.png" alt="Onn Point Civil Engineering" className="h-16 w-auto" />
         </div>
 
         <nav className="flex-1 px-2 py-3 space-y-0.5 overflow-y-auto">
