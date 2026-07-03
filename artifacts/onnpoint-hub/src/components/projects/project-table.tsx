@@ -848,7 +848,7 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
 
       {/* Scrollable table */}
       <div className="flex-1 overflow-auto">
-        <table className="min-w-full text-sm border-collapse">
+        <table className="min-w-full text-sm border-separate" style={{ borderSpacing: '0 4px' }}>
           <thead className="sticky top-0 z-10 bg-white">
             <tr className="border-b-2 border-slate-200">
               {/* Select-all checkbox */}
@@ -887,15 +887,13 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                 <React.Fragment key={`sg-${stage.id}`}>
                   {/* Group header — drop zone + inline rename */}
                   <tr
-                    className={cn(
-                      "border-y border-slate-200 transition-colors",
-                      isHeaderDropTarget ? "bg-red-100 border-red-300" : "bg-slate-50",
-                    )}
+                    className="transition-colors"
+                    style={{ backgroundColor: isHeaderDropTarget ? '#fee2e2' : `color-mix(in srgb, ${stage.color} 28%, #cbd5e1)` }}
                     onDragOver={e => onStageHeaderDragOver(e, stage.id)}
                     onDragLeave={e => onStageHeaderDragLeave(e)}
                     onDrop={e => onStageHeaderDrop(e, stage.id)}
                   >
-                    <td colSpan={totalCols}>
+                    <td colSpan={totalCols} className="rounded-xl px-0 py-0 overflow-hidden">
                       <div className="flex items-center gap-3 px-4 py-2">
                         <div className="w-3 h-3 rounded-sm flex-shrink-0" style={{ backgroundColor: stage.color }} />
                         <button onClick={() => toggleStage(stage.id)} className="text-slate-400 hover:text-slate-600 flex-shrink-0 transition-colors">
@@ -971,15 +969,19 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                         onDragOver={e => onRowDragOver(e, stage.id, item.id, stageItems)}
                         onDrop={onRowDrop}
                         className={cn(
-                          "group border-b border-slate-200 transition-colors",
-                          isDragging ? "opacity-40" :
-                          isChecked ? "bg-red-50 border-red-200" : "",
+                          "group transition-colors",
+                          "[&>td]:border-y [&>td:first-child]:border-l [&>td:first-child]:rounded-l-xl [&>td:last-child]:border-r [&>td:last-child]:rounded-r-xl",
+                          isDragging
+                            ? "opacity-40 [&>td]:border-slate-200/40"
+                            : isChecked
+                            ? "[&>td]:border-red-200"
+                            : "[&>td]:border-slate-200/70",
                         )}
-                        style={!isDragging && !isChecked ? {
-                          backgroundColor: idx % 2 === 0
-                            ? `color-mix(in srgb, ${stage.color} 7%, white)`
-                            : `color-mix(in srgb, ${stage.color} 14%, #f1f5f9)`,
-                        } : undefined}
+                        style={
+                          isDragging ? undefined :
+                          isChecked ? { backgroundColor: '#fef2f2' } :
+                          { backgroundColor: `color-mix(in srgb, ${stage.color} 8%, white)` }
+                        }
                       >
                         {/* Checkbox */}
                         <td className="w-8 px-2 py-2.5" onClick={e => e.stopPropagation()}>
