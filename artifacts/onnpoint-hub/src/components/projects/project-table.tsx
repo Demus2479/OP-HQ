@@ -2,9 +2,8 @@ import React, { useState, useRef, useEffect, useMemo } from "react";
 import {
   useListStages, useListClients, useMoveItem, useCreateItem,
   useUpdateStage, useCreateStage, useUpdateItem, useDeleteItem,
-  useListSubtasks, useCreateSubtask, useUpdateSubtask, useDeleteSubtask,
-  getListItemsQueryKey, getListStagesQueryKey, getListSubtasksQueryKey,
-  type Subtask,
+  useGetItemServices, useSetItemServices, useListServices,
+  getListItemsQueryKey, getListStagesQueryKey, getGetItemServicesQueryKey,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ItemDrawer } from "@/components/pipeline/item-drawer";
@@ -503,107 +502,196 @@ function BuiltinCell({ type, value, onSave, options, placeholder = "—" }: {
   );
 }
 
-// ── Sub-item rows (Monday.com-style expandable children) ─────────────────────
+// ── Sub-item rows — item services with Monday.com-style columns ───────────────
+type SvcRow = { serviceId: number; serviceName: string; description: string; qty: string; unitPrice: string; };
+
 function SubItemRows({ itemId, stageColor, totalCols }: {
   itemId: number; stageColor: string; totalCols: number;
 }) {
   const queryClient = useQueryClient();
-  const { data: subtasks = [], isLoading } = useListSubtasks(itemId);
-  const createSub = useCreateSubtask();
-  const updateSub = useUpdateSubtask();
-  const deleteSub = useDeleteSubtask();
-  const [newTitle, setNewTitle] = useState("");
-  const addInputRef = useRef<HTMLInputElement>(null);
+  const { data: apiRows = [], isLoading } = useGetItemServices(itemId);
+  const { data: catalog = [] } = useListServices();
+  const setItemServices = useSetItemServices();
 
-  useEffect(() => { addInputRef.current?.focus(); }, []);
+  const [rows, setRows] = useState<SvcRow[]>([]);
+  const rowsRef = useRef<SvcRow[]>([]);
 
-  async function addSubtask() {
-    const title = newTitle.trim();
-    if (!title) return;
+  // Sync local rows when API data arrives / changes
+  useEffect(() => {
+    const mapped: SvcRow[] = apiRows.map(s => ({
+      serviceId: s.serviceId,
+      serviceName: s.serviceName,
+      description: catalog.find(c => c.id === s.serviceId)?.description ?? "",
+      qty: s.qty != null ? String(s.qty) : "1",
+      unitPrice: s.unitPrice != null ? String(s.unitPrice) : "",
+    }));
+    setRows(mapped);
+    rowsRef.current = mapped;
+  }, [apiRows, catalog]);
+
+  async function persist(updated: SvcRow[]) {
     try {
-      await createSub.mutateAsync({ id: itemId, data: { title } });
-      queryClient.invalidateQueries({ queryKey: getListSubtasksQueryKey(itemId) });
-      setNewTitle("");
-    } catch { toast.error("Failed to add sub-item"); }
+      await setItemServices.mutateAsync({
+        id: itemId,
+        data: {
+          services: updated.map(r => ({
+            serviceId: r.serviceId,
+            qty: parseFloat(r.qty) || 1,
+            unitPrice: parseFloat(r.unitPrice) || 0,
+          })),
+        },
+      });
+      queryClient.invalidateQueries({ queryKey: getGetItemServicesQueryKey(itemId) });
+    } catch { toast.error("Failed to save services"); }
   }
 
-  async function toggleComplete(sub: Subtask) {
-    try {
-      await updateSub.mutateAsync({ id: sub.id, data: { completed: !sub.completed } });
-      queryClient.invalidateQueries({ queryKey: getListSubtasksQueryKey(itemId) });
-    } catch { toast.error("Failed to update sub-item"); }
+  function updateRow(idx: number, field: "qty" | "unitPrice", value: string) {
+    setRows(prev => {
+      const next = prev.map((r, i) => i === idx ? { ...r, [field]: value } : r);
+      rowsRef.current = next;
+      return next;
+    });
   }
 
-  async function removeSub(subId: number) {
-    try {
-      await deleteSub.mutateAsync({ id: subId });
-      queryClient.invalidateQueries({ queryKey: getListSubtasksQueryKey(itemId) });
-    } catch { toast.error("Failed to delete sub-item"); }
+  function removeRow(idx: number) {
+    const updated = rowsRef.current.filter((_, i) => i !== idx);
+    setRows(updated);
+    rowsRef.current = updated;
+    persist(updated);
   }
 
-  const rowBase = `color-mix(in srgb, ${stageColor} 5%, white)`;
+  function addService(serviceId: number) {
+    if (rowsRef.current.find(r => r.serviceId === serviceId)) return;
+    const svc = catalog.find(c => c.id === serviceId);
+    if (!svc) return;
+    const newRow: SvcRow = {
+      serviceId: svc.id,
+      serviceName: svc.name,
+      description: svc.description ?? "",
+      qty: "1",
+      unitPrice: svc.defaultPrice ? String(parseFloat(String(svc.defaultPrice))) : "",
+    };
+    const updated = [...rowsRef.current, newRow];
+    setRows(updated);
+    rowsRef.current = updated;
+    persist(updated);
+  }
+
+  const bgRow = `color-mix(in srgb, ${stageColor} 5%, white)`;
+  const bgHead = `color-mix(in srgb, ${stageColor} 12%, white)`;
+  const COLS = "20px minmax(0,2fr) minmax(0,2fr) 64px 110px 100px";
+
+  const cellBase = "border-y border-slate-100";
+  const subRowCls = "group/svc [&>td]:border-y [&>td]:border-slate-100 [&>td:first-child]:border-l [&>td:first-child]:rounded-l-xl [&>td:last-child]:border-r [&>td:last-child]:rounded-r-xl";
+  const inputCls = "w-full text-xs text-right text-slate-700 bg-transparent border border-transparent hover:border-slate-200 focus:border-red-400 focus:outline-none rounded px-1 py-0.5 tabular-nums";
+
+  const total = rows.reduce((s, r) => s + (parseFloat(r.qty) || 0) * (parseFloat(r.unitPrice) || 0), 0);
 
   return (
     <>
-      {isLoading && (
-        <tr><td colSpan={totalCols} className="pl-16 py-1 text-xs text-slate-400">Loading…</td></tr>
-      )}
-      {subtasks.map(sub => (
-        <tr
-          key={`sub-${sub.id}`}
-          style={{ backgroundColor: rowBase }}
-          className="group/sub [&>td]:border-y [&>td:first-child]:border-l [&>td:first-child]:rounded-l-xl [&>td:last-child]:border-r [&>td:last-child]:rounded-r-xl [&>td]:border-slate-100"
-        >
-          <td colSpan={totalCols} className="pl-16 pr-4 py-1.5">
-            <div className="flex items-center gap-2.5">
-              <input
-                type="checkbox"
-                checked={!!sub.completed}
-                onChange={() => toggleComplete(sub)}
-                className="h-3.5 w-3.5 accent-red-700 cursor-pointer rounded flex-shrink-0"
-              />
-              <span className={cn("text-xs flex-1 truncate", sub.completed ? "line-through text-slate-400" : "text-slate-700")}>
-                {sub.title}
-              </span>
-              {sub.dueDate && (
-                <span className="text-[10px] text-slate-400 flex items-center gap-1 flex-shrink-0">
-                  <CalendarDays className="h-3 w-3" />
-                  {format(new Date(String(sub.dueDate)), "dd MMM")}
-                </span>
-              )}
-              <button
-                onClick={() => removeSub(sub.id)}
-                className="opacity-0 group-hover/sub:opacity-100 transition-opacity text-slate-300 hover:text-red-500 flex-shrink-0 p-0.5"
-              >
-                <X className="h-3 w-3" />
-              </button>
-            </div>
-          </td>
-        </tr>
-      ))}
-      {/* Add sub-item input row */}
-      <tr style={{ backgroundColor: rowBase }}
-        className="[&>td]:border-y [&>td:first-child]:border-l [&>td:first-child]:rounded-l-xl [&>td:last-child]:border-r [&>td:last-child]:rounded-r-xl [&>td]:border-dashed [&>td]:border-slate-200/80">
-        <td colSpan={totalCols} className="pl-16 pr-4 py-1">
-          <div className="flex items-center gap-2">
-            <Plus className="h-3.5 w-3.5 text-slate-400 flex-shrink-0" />
-            <input
-              ref={addInputRef}
-              value={newTitle}
-              onChange={e => setNewTitle(e.target.value)}
-              onKeyDown={e => { if (e.key === "Enter") addSubtask(); if (e.key === "Escape") setNewTitle(""); }}
-              placeholder="Add sub-item…"
-              className="text-xs text-slate-600 bg-transparent border-none outline-none flex-1 placeholder:text-slate-300"
-            />
-            {newTitle.trim() && (
-              <button onClick={addSubtask}
-                className="text-xs text-red-600 hover:text-red-700 font-medium flex-shrink-0 px-2 py-0.5 rounded bg-red-50 hover:bg-red-100 transition-colors">
-                Add
-              </button>
-            )}
+      {/* Column header */}
+      <tr style={{ backgroundColor: bgHead }} className={subRowCls}>
+        <td colSpan={totalCols} className={cn(cellBase, "pl-14 pr-4 py-1")}>
+          <div className="grid items-center gap-3" style={{ gridTemplateColumns: COLS }}>
+            <span />
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Service</span>
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Product Description</span>
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 text-right">Qty</span>
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 text-right">Unit Fee</span>
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 text-right">Fee</span>
           </div>
         </td>
       </tr>
+
+      {isLoading && (
+        <tr><td colSpan={totalCols} className="pl-14 py-1.5 text-xs text-slate-400">Loading…</td></tr>
+      )}
+
+      {rows.map((row, idx) => {
+        const fee = (parseFloat(row.qty) || 0) * (parseFloat(row.unitPrice) || 0);
+        return (
+          <tr key={`svc-${row.serviceId}`} style={{ backgroundColor: bgRow }} className={subRowCls}>
+            <td colSpan={totalCols} className={cn(cellBase, "pl-14 pr-4 py-1.5")}>
+              <div className="grid items-center gap-3" style={{ gridTemplateColumns: COLS }}>
+                <button
+                  onClick={() => removeRow(idx)}
+                  className="opacity-0 group-hover/svc:opacity-100 transition-opacity text-slate-300 hover:text-red-500 p-0.5"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+                <span className="text-xs font-medium text-slate-800 truncate">{row.serviceName}</span>
+                <span className="text-xs text-slate-500 truncate">{row.description || <span className="text-slate-300">—</span>}</span>
+                <input
+                  type="number"
+                  value={row.qty}
+                  min="0"
+                  step="0.5"
+                  className={inputCls}
+                  onChange={e => updateRow(idx, "qty", e.target.value)}
+                  onBlur={e => {
+                    const updated = rowsRef.current.map((r, i) => i === idx ? { ...r, qty: e.target.value } : r);
+                    persist(updated);
+                  }}
+                />
+                <input
+                  type="number"
+                  value={row.unitPrice}
+                  min="0"
+                  step="0.01"
+                  className={inputCls}
+                  onChange={e => updateRow(idx, "unitPrice", e.target.value)}
+                  onBlur={e => {
+                    const updated = rowsRef.current.map((r, i) => i === idx ? { ...r, unitPrice: e.target.value } : r);
+                    persist(updated);
+                  }}
+                />
+                <span className="text-xs font-semibold text-slate-800 text-right tabular-nums">
+                  {fee > 0 ? `£${fee.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : <span className="font-normal text-slate-300">—</span>}
+                </span>
+              </div>
+            </td>
+          </tr>
+        );
+      })}
+
+      {/* Add service row */}
+      <tr style={{ backgroundColor: bgRow }}
+        className="[&>td]:border-y [&>td]:border-dashed [&>td]:border-slate-200 [&>td:first-child]:border-l [&>td:first-child]:rounded-l-xl [&>td:last-child]:border-r [&>td:last-child]:rounded-r-xl">
+        <td colSpan={totalCols} className="pl-14 pr-4 py-1.5">
+          <div className="flex items-center gap-2">
+            <Plus className="h-3.5 w-3.5 text-slate-400 flex-shrink-0" />
+            <select
+              value=""
+              onChange={e => { if (e.target.value) addService(Number(e.target.value)); }}
+              className="text-xs text-slate-400 bg-transparent border-none outline-none cursor-pointer flex-1 hover:text-slate-600"
+            >
+              <option value="" disabled>Add service…</option>
+              {catalog
+                .filter(c => !rows.find(r => r.serviceId === c.id))
+                .map(svc => (
+                  <option key={svc.id} value={svc.id}>
+                    {svc.name}{svc.defaultPrice ? ` — £${Number(svc.defaultPrice).toFixed(2)}` : ""}
+                  </option>
+                ))}
+            </select>
+          </div>
+        </td>
+      </tr>
+
+      {/* Total row */}
+      {rows.length > 0 && (
+        <tr style={{ backgroundColor: bgHead }} className={subRowCls}>
+          <td colSpan={totalCols} className={cn(cellBase, "pl-14 pr-4 py-1")}>
+            <div className="grid items-center gap-3" style={{ gridTemplateColumns: COLS }}>
+              <span /><span /><span /><span />
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 text-right">Total</span>
+              <span className="text-xs font-bold text-red-700 text-right tabular-nums">
+                £{total.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </span>
+            </div>
+          </td>
+        </tr>
+      )}
     </>
   );
 }
