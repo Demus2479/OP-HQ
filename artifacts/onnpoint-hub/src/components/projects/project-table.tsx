@@ -1094,7 +1094,7 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                   {/* Group header — drop zone + inline rename */}
                   <tr
                     className="transition-colors"
-                    style={{ backgroundColor: isHeaderDropTarget ? '#fee2e2' : `color-mix(in srgb, ${stage.color} 28%, #cbd5e1)` }}
+                    style={{ backgroundColor: isHeaderDropTarget ? '#fee2e2' : stage.color }}
                     onDragOver={e => onStageHeaderDragOver(e, stage.id)}
                     onDragLeave={e => onStageHeaderDragLeave(e)}
                     onDrop={e => onStageHeaderDrop(e, stage.id)}
@@ -1102,7 +1102,7 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                     <td colSpan={totalCols} className="rounded-xl px-0 py-0 overflow-hidden">
                       <div className="flex items-center gap-3 px-4 py-2">
                         <label
-                          className="w-3 h-3 rounded-sm flex-shrink-0 cursor-pointer ring-1 ring-black/10 hover:ring-2 hover:ring-black/20 transition-shadow"
+                          className="w-3 h-3 rounded-sm flex-shrink-0 cursor-pointer ring-1 ring-white/30 hover:ring-2 hover:ring-white/60 transition-shadow"
                           style={{ backgroundColor: stage.color }}
                           title="Change group colour"
                         >
@@ -1118,7 +1118,7 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                             }}
                           />
                         </label>
-                        <button onClick={() => toggleStage(stage.id)} className="text-slate-400 hover:text-slate-600 flex-shrink-0 transition-colors">
+                        <button onClick={() => toggleStage(stage.id)} className="text-white/70 hover:text-white flex-shrink-0 transition-colors">
                           {isCollapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
                         </button>
 
@@ -1147,21 +1147,21 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                         ) : (
                           <button
                             onClick={() => { setEditingGroupId(stage.id); setGroupNameDraft(stage.name); }}
-                            className="group/name flex items-center gap-1.5 font-semibold text-slate-800 hover:text-slate-900 transition-colors"
+                            className="group/name flex items-center gap-1.5 font-semibold text-white hover:text-white/90 transition-colors"
                             title="Click to rename group"
                           >
                             {stage.name}
-                            <Pencil className="h-3 w-3 text-slate-300 opacity-0 group-hover/name:opacity-100 transition-opacity" />
+                            <Pencil className="h-3 w-3 text-white/40 opacity-0 group-hover/name:opacity-100 transition-opacity" />
                           </button>
                         )}
 
-                        <span className="text-xs bg-slate-200 text-slate-600 px-2 py-0.5 rounded-full font-medium">{stageItems.length}</span>
+                        <span className="text-xs bg-white/20 text-white px-2 py-0.5 rounded-full font-medium">{stageItems.length}</span>
                         {isHeaderDropTarget && draggedId && (
                           <span className="text-xs text-red-600 font-medium ml-1 flex items-center gap-1">
                             <MoveRight className="h-3.5 w-3.5" /> Drop to move here
                           </span>
                         )}
-                        {totalValue > 0 && <span className="text-xs text-slate-500 ml-auto pr-2">£{totalValue.toLocaleString("en-GB")}</span>}
+                        {totalValue > 0 && <span className="text-xs text-white/80 ml-auto pr-2 font-medium">£{totalValue.toLocaleString("en-GB")}</span>}
                       </div>
                     </td>
                   </tr>
