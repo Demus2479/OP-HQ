@@ -23,7 +23,7 @@ import {
   ChevronDown, ChevronRight, Plus, CalendarDays, ExternalLink,
   MoreHorizontal, Trash2, Pencil, Type, Hash, Calendar, CheckSquare,
   Link, Tag, Paperclip, Mail, Phone, MousePointerClick, List, Layers,
-  X,
+  X, GripVertical, MoveRight,
 } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
@@ -90,12 +90,9 @@ function CustomCell({ itemId, col, value, onSaved }: {
     onSaved(final);
   }
 
-  // Checkbox
-  if (type === "checkbox") {
+  if (type === "checkbox")
     return <input type="checkbox" checked={Boolean(value)} onChange={e => onSaved(e.target.checked)} className="h-4 w-4 accent-red-700 cursor-pointer" />;
-  }
 
-  // Status badge — colored pill from options
   if (type === "status") {
     const opts = (options as StatusOption[]) ?? [];
     const current = opts.find(o => o.label === value);
@@ -111,8 +108,7 @@ function CustomCell({ itemId, col, value, onSaved }: {
           {opts.map(o => (
             <DropdownMenuItem key={o.label} onClick={() => onSaved(o.label)}>
               <span className="inline-flex items-center gap-2">
-                <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: o.color }} />
-                {o.label}
+                <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: o.color }} />{o.label}
               </span>
             </DropdownMenuItem>
           ))}
@@ -122,7 +118,6 @@ function CustomCell({ itemId, col, value, onSaved }: {
     );
   }
 
-  // Dropdown select
   if (type === "dropdown") {
     const opts = (options as string[]) ?? [];
     return (
@@ -138,7 +133,6 @@ function CustomCell({ itemId, col, value, onSaved }: {
     );
   }
 
-  // Button — opens URL stored in options[0]
   if (type === "button") {
     const url = (options as string[])?.[0];
     const label = (options as string[])?.[1] ?? "Open";
@@ -150,37 +144,20 @@ function CustomCell({ itemId, col, value, onSaved }: {
     ) : <span className="text-slate-300 text-xs">No URL</span>;
   }
 
-  // Email
   if (type === "email") {
-    if (!editing) {
-      return value ? (
-        <a href={`mailto:${value}`} onClick={e => e.stopPropagation()}
-          className="text-xs text-blue-600 hover:underline truncate block max-w-[150px]">{String(value)}</a>
-      ) : (
-        <button onClick={() => { setDraft(""); setEditing(true); }} className="text-slate-300 text-xs hover:text-slate-400">—</button>
-      );
-    }
-    return <input ref={inputRef} type="email" value={draft} onChange={e => setDraft(e.target.value)}
-      onBlur={() => commit()} onKeyDown={e => { if (e.key === "Enter") commit(); if (e.key === "Escape") setEditing(false); }}
-      className="w-full text-xs border border-red-400 rounded px-1.5 py-0.5 focus:outline-none bg-white" />;
+    if (!editing) return value
+      ? <a href={`mailto:${value}`} onClick={e => e.stopPropagation()} className="text-xs text-blue-600 hover:underline truncate block max-w-[150px]">{String(value)}</a>
+      : <button onClick={() => { setDraft(""); setEditing(true); }} className="text-slate-300 text-xs hover:text-slate-400">—</button>;
+    return <input ref={inputRef} type="email" value={draft} onChange={e => setDraft(e.target.value)} onBlur={() => commit()} onKeyDown={e => { if (e.key === "Enter") commit(); if (e.key === "Escape") setEditing(false); }} className="w-full text-xs border border-red-400 rounded px-1.5 py-0.5 focus:outline-none bg-white" />;
   }
 
-  // Phone
   if (type === "phone") {
-    if (!editing) {
-      return value ? (
-        <a href={`tel:${value}`} onClick={e => e.stopPropagation()}
-          className="text-xs text-blue-600 hover:underline truncate block max-w-[130px]">{String(value)}</a>
-      ) : (
-        <button onClick={() => { setDraft(""); setEditing(true); }} className="text-slate-300 text-xs hover:text-slate-400">—</button>
-      );
-    }
-    return <input ref={inputRef} type="tel" value={draft} onChange={e => setDraft(e.target.value)}
-      onBlur={() => commit()} onKeyDown={e => { if (e.key === "Enter") commit(); if (e.key === "Escape") setEditing(false); }}
-      className="w-full text-xs border border-red-400 rounded px-1.5 py-0.5 focus:outline-none bg-white" />;
+    if (!editing) return value
+      ? <a href={`tel:${value}`} onClick={e => e.stopPropagation()} className="text-xs text-blue-600 hover:underline truncate block max-w-[130px]">{String(value)}</a>
+      : <button onClick={() => { setDraft(""); setEditing(true); }} className="text-slate-300 text-xs hover:text-slate-400">—</button>;
+    return <input ref={inputRef} type="tel" value={draft} onChange={e => setDraft(e.target.value)} onBlur={() => commit()} onKeyDown={e => { if (e.key === "Enter") commit(); if (e.key === "Escape") setEditing(false); }} className="w-full text-xs border border-red-400 rounded px-1.5 py-0.5 focus:outline-none bg-white" />;
   }
 
-  // File — link display + basic picker
   if (type === "file") {
     return value ? (
       <div className="flex items-center gap-1">
@@ -190,29 +167,19 @@ function CustomCell({ itemId, col, value, onSaved }: {
       </div>
     ) : (
       <label className="flex items-center gap-1 text-xs text-slate-400 hover:text-slate-600 cursor-pointer transition-colors">
-        <Paperclip className="h-3 w-3" />
-        <span>Upload</span>
+        <Paperclip className="h-3 w-3" /><span>Upload</span>
         <input type="file" className="hidden" onChange={e => { if (e.target.files?.[0]) onSaved(e.target.files[0].name); }} />
       </label>
     );
   }
 
-  // URL
   if (type === "url") {
-    if (!editing) {
-      return value ? (
-        <a href={String(value)} target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()}
-          className="text-xs text-blue-600 hover:underline truncate block max-w-[130px]">{String(value)}</a>
-      ) : (
-        <button onClick={() => { setDraft(""); setEditing(true); }} className="text-slate-300 text-xs hover:text-slate-400">—</button>
-      );
-    }
-    return <input ref={inputRef} type="url" value={draft} onChange={e => setDraft(e.target.value)}
-      onBlur={() => commit()} onKeyDown={e => { if (e.key === "Enter") commit(); if (e.key === "Escape") setEditing(false); }}
-      className="w-full text-xs border border-red-400 rounded px-1.5 py-0.5 focus:outline-none bg-white" />;
+    if (!editing) return value
+      ? <a href={String(value)} target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()} className="text-xs text-blue-600 hover:underline truncate block max-w-[130px]">{String(value)}</a>
+      : <button onClick={() => { setDraft(""); setEditing(true); }} className="text-slate-300 text-xs hover:text-slate-400">—</button>;
+    return <input ref={inputRef} type="url" value={draft} onChange={e => setDraft(e.target.value)} onBlur={() => commit()} onKeyDown={e => { if (e.key === "Enter") commit(); if (e.key === "Escape") setEditing(false); }} className="w-full text-xs border border-red-400 rounded px-1.5 py-0.5 focus:outline-none bg-white" />;
   }
 
-  // Text / Number / Date (default)
   if (!editing) {
     const display = value == null || value === "" ? null :
       type === "date" ? format(new Date(String(value)), "dd MMM yy") : String(value);
@@ -281,8 +248,7 @@ function ColumnHeader({ col, boardType }: { col: BoardColumn; boardType: string 
 
 // ── Options editor (for status / dropdown / button) ─────────────────────────
 function OptionsEditor({ type, options, onChange }: {
-  type: ColumnType;
-  options: string[] | StatusOption[];
+  type: ColumnType; options: string[] | StatusOption[];
   onChange: (o: string[] | StatusOption[]) => void;
 }) {
   const [newLabel, setNewLabel] = useState("");
@@ -301,14 +267,12 @@ function OptionsEditor({ type, options, onChange }: {
             </div>
           ))}
         </div>
-        <div className="flex items-center gap-2">
-          <div className="flex gap-1">
-            {STATUS_COLORS.map(c => (
-              <button key={c} onClick={() => setNewColor(c)}
-                className={cn("w-4 h-4 rounded-full border-2 transition-all", newColor === c ? "border-slate-600 scale-110" : "border-transparent")}
-                style={{ backgroundColor: c }} />
-            ))}
-          </div>
+        <div className="flex gap-1">
+          {STATUS_COLORS.map(c => (
+            <button key={c} onClick={() => setNewColor(c)}
+              className={cn("w-4 h-4 rounded-full border-2 transition-all", newColor === c ? "border-slate-600 scale-110" : "border-transparent")}
+              style={{ backgroundColor: c }} />
+          ))}
         </div>
         <div className="flex gap-2">
           <Input value={newLabel} onChange={e => setNewLabel(e.target.value)} placeholder="Option label..." className="h-7 text-xs flex-1"
@@ -358,7 +322,6 @@ function OptionsEditor({ type, options, onChange }: {
       </div>
     );
   }
-
   return null;
 }
 
@@ -381,6 +344,7 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
   const createColumn = useCreateBoardColumn(boardType);
   const patchCustomFields = usePatchItemCustomFields();
 
+  // UI state
   const [collapsedStages, setCollapsedStages] = useState<Set<number>>(new Set());
   const [selectedItemId, setSelectedItemId] = useState<number | null>(null);
   const [showCreate, setShowCreate] = useState(false);
@@ -388,19 +352,38 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
   const [createForm, setCreateForm] = useState({ title: "", clientId: "", priority: "", valueGbp: "" });
   const [showStageManager, setShowStageManager] = useState(false);
 
-  // Add column state
+  // Multi-select
+  const [checkedIds, setCheckedIds] = useState<Set<number>>(new Set());
+
+  // Drag & drop
+  const [draggedId, setDraggedId] = useState<number | null>(null);
+  const [dropTargetStageId, setDropTargetStageId] = useState<number | null>(null);
+
+  // Add column
   const [showAddCol, setShowAddCol] = useState(false);
   const [newColName, setNewColName] = useState("");
   const [newColType, setNewColType] = useState<ColumnType>("text");
   const [newColOptions, setNewColOptions] = useState<string[] | StatusOption[]>([]);
 
-  // Per-item local custom field cache (optimistic)
+  // Local optimistic custom field cache
   const [localFields, setLocalFields] = useState<Record<number, Record<string, unknown>>>({});
 
   const pageStages = stages?.filter(s => pageStageIds.includes(s.id)) ?? [];
+  const visibleItems = items.filter(i => pageStageIds.includes(i.stageId));
+  const allChecked = visibleItems.length > 0 && visibleItems.every(i => checkedIds.has(i.id));
+  const someChecked = visibleItems.some(i => checkedIds.has(i.id));
 
   function toggleStage(id: number) {
     setCollapsedStages(prev => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  }
+
+  function toggleCheck(id: number) {
+    setCheckedIds(prev => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  }
+
+  function toggleAll() {
+    if (allChecked) setCheckedIds(new Set());
+    else setCheckedIds(new Set(visibleItems.map(i => i.id)));
   }
 
   async function handleStageChange(itemId: number, newStageId: number) {
@@ -408,6 +391,49 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
       await moveItem.mutateAsync({ data: { stageId: newStageId }, params: { id: itemId } });
       queryClient.invalidateQueries({ queryKey: getListItemsQueryKey() });
     } catch { toast.error("Failed to move item"); }
+  }
+
+  async function handleBulkMove(newStageId: number) {
+    const ids = [...checkedIds];
+    try {
+      await Promise.all(ids.map(id => moveItem.mutateAsync({ data: { stageId: newStageId }, params: { id } })));
+      queryClient.invalidateQueries({ queryKey: getListItemsQueryKey() });
+      toast.success(`Moved ${ids.length} item${ids.length !== 1 ? "s" : ""}`);
+      setCheckedIds(new Set());
+    } catch { toast.error("Failed to move items"); }
+  }
+
+  // Drag handlers
+  function onDragStart(e: React.DragEvent, itemId: number) {
+    setDraggedId(itemId);
+    e.dataTransfer.effectAllowed = "move";
+    e.dataTransfer.setData("text/plain", String(itemId));
+  }
+
+  function onDragEnd() {
+    setDraggedId(null);
+    setDropTargetStageId(null);
+  }
+
+  function onStageHeaderDragOver(e: React.DragEvent, stageId: number) {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    setDropTargetStageId(stageId);
+  }
+
+  function onStageHeaderDragLeave() {
+    setDropTargetStageId(null);
+  }
+
+  async function onStageHeaderDrop(e: React.DragEvent, stageId: number) {
+    e.preventDefault();
+    setDropTargetStageId(null);
+    const id = draggedId ?? Number(e.dataTransfer.getData("text/plain"));
+    if (!id) return;
+    const item = items.find(i => i.id === id);
+    if (!item || item.stageId === stageId) return;
+    await handleStageChange(id, stageId);
+    setDraggedId(null);
   }
 
   async function handleCreate() {
@@ -456,12 +482,14 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
   }
 
   const typeInfo = ALL_TYPES.find(t => t.type === newColType);
+  // total cols = checkbox + grip + colour bar + 8 data cols + custom
+  const totalCols = 11 + customColumns.length;
 
   if (pageStages.length === 0)
     return <div className="text-slate-400 text-sm py-10 text-center">{emptyMessage}</div>;
 
   return (
-    <>
+    <div className="flex flex-col flex-1 overflow-hidden relative">
       {/* Toolbar */}
       <div className="flex items-center gap-2 px-4 py-2 border-b border-slate-100 bg-white shrink-0">
         <button onClick={() => setShowAddCol(true)}
@@ -472,8 +500,10 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
           className="flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-red-600 transition-colors px-3 py-1.5 rounded-md border border-slate-200 hover:border-red-300 hover:bg-red-50 bg-white">
           <Layers className="h-3.5 w-3.5" /> Manage stages
         </button>
-        {customColumns.length > 0 && (
-          <span className="text-xs text-slate-400 ml-1">{customColumns.length} custom column{customColumns.length !== 1 ? "s" : ""}</span>
+        {someChecked && (
+          <span className="ml-auto text-xs text-slate-600 font-medium">
+            {checkedIds.size} selected
+          </span>
         )}
       </div>
 
@@ -482,6 +512,19 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
         <table className="min-w-full text-sm border-collapse">
           <thead className="sticky top-0 z-10 bg-white">
             <tr className="border-b-2 border-slate-200">
+              {/* Select-all checkbox */}
+              <th className="w-8 px-2 py-2.5">
+                <input
+                  type="checkbox"
+                  checked={allChecked}
+                  ref={el => { if (el) el.indeterminate = someChecked && !allChecked; }}
+                  onChange={toggleAll}
+                  className="h-3.5 w-3.5 accent-red-700 cursor-pointer rounded"
+                />
+              </th>
+              {/* Drag handle col */}
+              <th className="w-4 p-0" />
+              {/* Colour bar col */}
               <th className="w-1 p-0" />
               <th className="text-left px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wide min-w-[240px]">Title</th>
               <th className="text-left px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wide min-w-[130px]">Client</th>
@@ -498,13 +541,21 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
             {pageStages.map(stage => {
               const stageItems = items.filter(i => i.stageId === stage.id);
               const isCollapsed = collapsedStages.has(stage.id);
+              const isDropTarget = dropTargetStageId === stage.id;
               const totalValue = stageItems.reduce((s, i) => s + (i.valueGbp ? Number(i.valueGbp) : 0), 0);
-              const totalCols = 8 + customColumns.length;
 
               return (
                 <React.Fragment key={`sg-${stage.id}`}>
-                  {/* Group header */}
-                  <tr className="bg-slate-50 border-y border-slate-200">
+                  {/* Stage group header — drop zone */}
+                  <tr
+                    className={cn(
+                      "border-y border-slate-200 transition-colors",
+                      isDropTarget ? "bg-red-100 border-red-300" : "bg-slate-50",
+                    )}
+                    onDragOver={e => onStageHeaderDragOver(e, stage.id)}
+                    onDragLeave={onStageHeaderDragLeave}
+                    onDrop={e => onStageHeaderDrop(e, stage.id)}
+                  >
                     <td colSpan={totalCols}>
                       <div className="flex items-center gap-3 px-4 py-2.5">
                         <div className="w-3 h-3 rounded-sm flex-shrink-0" style={{ backgroundColor: stage.color }} />
@@ -514,87 +565,141 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                           {stage.name}
                         </button>
                         <span className="text-xs bg-slate-200 text-slate-600 px-2 py-0.5 rounded-full font-medium">{stageItems.length}</span>
+                        {isDropTarget && draggedId && (
+                          <span className="text-xs text-red-600 font-medium ml-1 flex items-center gap-1">
+                            <MoveRight className="h-3.5 w-3.5" /> Drop to move here
+                          </span>
+                        )}
                         {totalValue > 0 && <span className="text-xs text-slate-500 ml-auto pr-2">£{totalValue.toLocaleString("en-GB")}</span>}
                       </div>
                     </td>
                   </tr>
 
                   {/* Item rows */}
-                  {!isCollapsed && stageItems.map((item, idx) => (
-                    <tr key={item.id} className={cn("group border-b border-slate-100 hover:bg-red-50/30 transition-colors", idx % 2 === 0 ? "bg-white" : "bg-slate-50/20")}>
-                      <td className="w-1 p-0">
-                        <div className="w-1 min-h-[44px]" style={{ backgroundColor: stage.color + "80" }} />
-                      </td>
-                      <td className="px-4 py-2.5">
-                        <div className="flex items-center gap-2">
-                          <button onClick={() => setSelectedItemId(item.id)}
-                            className="font-medium text-slate-900 hover:text-red-700 transition-colors text-left leading-snug line-clamp-2">
-                            {item.title}
-                          </button>
-                          <ExternalLink onClick={() => setSelectedItemId(item.id)}
-                            className="h-3.5 w-3.5 text-slate-300 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0 cursor-pointer" />
-                        </div>
-                        {item.serviceNames && item.serviceNames.length > 0 && (
-                          <div className="flex flex-wrap gap-1 mt-1">
-                            {item.serviceNames.slice(0, 2).map(svc => <span key={svc} className="text-[10px] px-1.5 py-0.5 bg-slate-100 text-slate-500 rounded">{svc}</span>)}
-                            {item.serviceNames.length > 2 && <span className="text-[10px] px-1.5 py-0.5 bg-slate-100 text-slate-400 rounded">+{item.serviceNames.length - 2}</span>}
-                          </div>
+                  {!isCollapsed && stageItems.map((item, idx) => {
+                    const isChecked = checkedIds.has(item.id);
+                    const isDragging = draggedId === item.id;
+                    return (
+                      <tr
+                        key={item.id}
+                        draggable
+                        onDragStart={e => onDragStart(e, item.id)}
+                        onDragEnd={onDragEnd}
+                        className={cn(
+                          "group border-b border-slate-100 transition-colors",
+                          isDragging ? "opacity-40 bg-slate-100" :
+                          isChecked ? "bg-red-50/60" :
+                          idx % 2 === 0 ? "bg-white hover:bg-red-50/20" : "bg-slate-50/20 hover:bg-red-50/20",
                         )}
-                      </td>
-                      <td className="px-4 py-2.5">
-                        <span className="text-slate-600 text-sm truncate block max-w-[130px]">{item.clientName ?? <span className="text-slate-300">—</span>}</span>
-                      </td>
-                      <td className="px-4 py-2.5" onClick={e => e.stopPropagation()}>
-                        <Select value={String(item.stageId)} onValueChange={v => handleStageChange(item.id, Number(v))}>
-                          <SelectTrigger className="h-7 text-xs border-0 bg-transparent hover:bg-slate-100 px-2 gap-1 focus:ring-0 w-auto max-w-[170px]">
-                            <div className="flex items-center gap-1.5 min-w-0">
-                              <div className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: item.stageColor ?? "#6B7280" }} />
-                              <span className="truncate">{item.stageName}</span>
-                            </div>
-                          </SelectTrigger>
-                          <SelectContent>
-                            {stages?.map(s => (
-                              <SelectItem key={s.id} value={String(s.id)}>
-                                <div className="flex items-center gap-2">
-                                  <div className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: s.color }} />
-                                  {s.name}
-                                </div>
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </td>
-                      <td className="px-4 py-2.5 font-semibold text-slate-800">
-                        {item.valueGbp != null ? `£${Number(item.valueGbp).toLocaleString("en-GB")}` : <span className="text-slate-300 font-normal">—</span>}
-                      </td>
-                      <td className="px-4 py-2.5">
-                        {item.dueDate
-                          ? <span className="flex items-center gap-1 text-slate-600"><CalendarDays className="h-3 w-3 text-slate-400 flex-shrink-0" />{format(new Date(item.dueDate), "dd MMM yy")}</span>
-                          : <span className="text-slate-300">—</span>}
-                      </td>
-                      <td className="px-4 py-2.5">
-                        {item.priority
-                          ? <span className={cn("inline-flex px-2 py-0.5 rounded-full text-[10px] font-medium capitalize", PRIORITY_COLORS[item.priority])}>{item.priority}</span>
-                          : <span className="text-slate-300">—</span>}
-                      </td>
-                      <td className="px-4 py-2.5">
-                        <span className="text-xs text-slate-500 truncate block max-w-[140px]" title={item.siteAddress ?? undefined}>
-                          {item.siteAddress ?? <span className="text-slate-300">—</span>}
-                        </span>
-                      </td>
-                      {customColumns.map(col => (
-                        <td key={col.id} className="px-3 py-2 border-l border-slate-100 min-w-[130px]">
-                          <CustomCell col={col} itemId={item.id} value={getCustomValue(item, col.id)} onSaved={v => handleCustomFieldSave(item, col.id, v)} />
+                      >
+                        {/* Checkbox */}
+                        <td className="w-8 px-2 py-2.5" onClick={e => e.stopPropagation()}>
+                          <input
+                            type="checkbox"
+                            checked={isChecked}
+                            onChange={() => toggleCheck(item.id)}
+                            className="h-3.5 w-3.5 accent-red-700 cursor-pointer rounded"
+                          />
                         </td>
-                      ))}
-                    </tr>
-                  ))}
 
-                  {/* Add row */}
+                        {/* Drag handle */}
+                        <td className="w-4 p-0 cursor-grab active:cursor-grabbing">
+                          <div className="flex items-center justify-center h-full px-0.5 py-3 opacity-0 group-hover:opacity-100 transition-opacity text-slate-300 hover:text-slate-500">
+                            <GripVertical className="h-4 w-4" />
+                          </div>
+                        </td>
+
+                        {/* Colour bar */}
+                        <td className="w-1 p-0">
+                          <div className="w-1 min-h-[44px]" style={{ backgroundColor: stage.color + "80" }} />
+                        </td>
+
+                        {/* Title */}
+                        <td className="px-4 py-2.5">
+                          <div className="flex items-center gap-2">
+                            <button onClick={() => setSelectedItemId(item.id)}
+                              className="font-medium text-slate-900 hover:text-red-700 transition-colors text-left leading-snug line-clamp-2">
+                              {item.title}
+                            </button>
+                            <ExternalLink onClick={() => setSelectedItemId(item.id)}
+                              className="h-3.5 w-3.5 text-slate-300 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0 cursor-pointer" />
+                          </div>
+                          {item.serviceNames && item.serviceNames.length > 0 && (
+                            <div className="flex flex-wrap gap-1 mt-1">
+                              {item.serviceNames.slice(0, 2).map(svc => <span key={svc} className="text-[10px] px-1.5 py-0.5 bg-slate-100 text-slate-500 rounded">{svc}</span>)}
+                              {item.serviceNames.length > 2 && <span className="text-[10px] px-1.5 py-0.5 bg-slate-100 text-slate-400 rounded">+{item.serviceNames.length - 2}</span>}
+                            </div>
+                          )}
+                        </td>
+
+                        {/* Client */}
+                        <td className="px-4 py-2.5">
+                          <span className="text-slate-600 text-sm truncate block max-w-[130px]">{item.clientName ?? <span className="text-slate-300">—</span>}</span>
+                        </td>
+
+                        {/* Stage select */}
+                        <td className="px-4 py-2.5" onClick={e => e.stopPropagation()}>
+                          <Select value={String(item.stageId)} onValueChange={v => handleStageChange(item.id, Number(v))}>
+                            <SelectTrigger className="h-7 text-xs border-0 bg-transparent hover:bg-slate-100 px-2 gap-1 focus:ring-0 w-auto max-w-[170px]">
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <div className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: item.stageColor ?? "#6B7280" }} />
+                                <span className="truncate">{item.stageName}</span>
+                              </div>
+                            </SelectTrigger>
+                            <SelectContent>
+                              {stages?.map(s => (
+                                <SelectItem key={s.id} value={String(s.id)}>
+                                  <div className="flex items-center gap-2">
+                                    <div className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: s.color }} />
+                                    {s.name}
+                                  </div>
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </td>
+
+                        {/* Value */}
+                        <td className="px-4 py-2.5 font-semibold text-slate-800">
+                          {item.valueGbp != null ? `£${Number(item.valueGbp).toLocaleString("en-GB")}` : <span className="text-slate-300 font-normal">—</span>}
+                        </td>
+
+                        {/* Due date */}
+                        <td className="px-4 py-2.5">
+                          {item.dueDate
+                            ? <span className="flex items-center gap-1 text-slate-600"><CalendarDays className="h-3 w-3 text-slate-400 flex-shrink-0" />{format(new Date(item.dueDate), "dd MMM yy")}</span>
+                            : <span className="text-slate-300">—</span>}
+                        </td>
+
+                        {/* Priority */}
+                        <td className="px-4 py-2.5">
+                          {item.priority
+                            ? <span className={cn("inline-flex px-2 py-0.5 rounded-full text-[10px] font-medium capitalize", PRIORITY_COLORS[item.priority])}>{item.priority}</span>
+                            : <span className="text-slate-300">—</span>}
+                        </td>
+
+                        {/* Site */}
+                        <td className="px-4 py-2.5">
+                          <span className="text-xs text-slate-500 truncate block max-w-[140px]" title={item.siteAddress ?? undefined}>
+                            {item.siteAddress ?? <span className="text-slate-300">—</span>}
+                          </span>
+                        </td>
+
+                        {/* Custom columns */}
+                        {customColumns.map(col => (
+                          <td key={col.id} className="px-3 py-2 border-l border-slate-100 min-w-[130px]">
+                            <CustomCell col={col} itemId={item.id} value={getCustomValue(item, col.id)} onSaved={v => handleCustomFieldSave(item, col.id, v)} />
+                          </td>
+                        ))}
+                      </tr>
+                    );
+                  })}
+
+                  {/* Add item row */}
                   {!isCollapsed && (
                     <tr className="border-b border-slate-100">
-                      <td />
-                      <td colSpan={totalCols - 1} className="px-4 py-1.5">
+                      <td colSpan={3} />
+                      <td colSpan={totalCols - 3} className="px-4 py-1.5">
                         <button onClick={() => { setCreateStageId(stage.id); setShowCreate(true); }}
                           className="flex items-center gap-1.5 text-xs text-slate-400 hover:text-red-600 transition-colors py-1">
                           <Plus className="h-3.5 w-3.5" /> Add item
@@ -609,10 +714,41 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
         </table>
       </div>
 
-      {/* Stage manager dialog */}
+      {/* Bulk action bar */}
+      {someChecked && (
+        <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-30 flex items-center gap-3 bg-slate-900 text-white rounded-xl px-4 py-2.5 shadow-2xl border border-slate-700">
+          <span className="text-sm font-medium text-slate-200">
+            {checkedIds.size} selected
+          </span>
+          <div className="h-4 w-px bg-slate-600" />
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button className="flex items-center gap-1.5 text-sm text-white hover:text-red-300 transition-colors font-medium">
+                <MoveRight className="h-4 w-4" /> Move to stage
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="center" side="top" className="mb-2">
+              {stages?.map(s => (
+                <DropdownMenuItem key={s.id} onClick={() => handleBulkMove(s.id)}>
+                  <div className="flex items-center gap-2">
+                    <div className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: s.color }} />
+                    {s.name}
+                  </div>
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <div className="h-4 w-px bg-slate-600" />
+          <button onClick={() => setCheckedIds(new Set())} className="text-sm text-slate-400 hover:text-white transition-colors">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+
+      {/* Stage manager */}
       <StageManager open={showStageManager} onClose={() => setShowStageManager(false)} />
 
-      {/* Item detail drawer */}
+      {/* Item drawer */}
       <ItemDrawer itemId={selectedItemId} onClose={() => setSelectedItemId(null)} />
 
       {/* Create item dialog */}
@@ -668,14 +804,15 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
           <div className="grid gap-4 py-2">
             <div className="grid gap-1.5">
               <Label>Column name</Label>
-              <Input placeholder="e.g. Planning Ref, Contact..." value={newColName} onChange={e => setNewColName(e.target.value)} onKeyDown={e => e.key === "Enter" && !typeInfo?.needsOptions && handleAddColumn()} autoFocus />
+              <Input placeholder="e.g. Planning Ref, Contact..." value={newColName} onChange={e => setNewColName(e.target.value)}
+                onKeyDown={e => e.key === "Enter" && !typeInfo?.needsOptions && handleAddColumn()} autoFocus />
             </div>
-
             <div className="grid gap-1.5">
               <Label>Type</Label>
               <div className="grid grid-cols-2 gap-1.5">
                 {ALL_TYPES.map(t => (
-                  <button key={t.type} onClick={() => { setNewColType(t.type); setNewColOptions(t.type === "status" ? [] : t.type === "dropdown" ? [] : t.type === "button" ? ["", "Open"] : []); }}
+                  <button key={t.type}
+                    onClick={() => { setNewColType(t.type); setNewColOptions(t.type === "button" ? ["", "Open"] : []); }}
                     className={cn("flex items-center gap-2 rounded-lg border-2 py-2 px-3 text-xs font-medium transition-colors text-left",
                       newColType === t.type ? "border-red-600 bg-red-50 text-red-700" : "border-slate-200 text-slate-600 hover:border-slate-300 hover:bg-slate-50")}>
                     {t.icon}<span>{t.label}</span>
@@ -683,11 +820,9 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                 ))}
               </div>
             </div>
-
             {typeInfo?.needsOptions && (
               <OptionsEditor type={newColType} options={newColOptions} onChange={setNewColOptions} />
             )}
-
             <div className="flex justify-end gap-2 pt-1">
               <Button variant="outline" onClick={() => setShowAddCol(false)}>Cancel</Button>
               <Button className="bg-red-700 hover:bg-red-800" onClick={handleAddColumn} disabled={createColumn.isPending}>
@@ -697,6 +832,6 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
           </div>
         </DialogContent>
       </Dialog>
-    </>
+    </div>
   );
 }
