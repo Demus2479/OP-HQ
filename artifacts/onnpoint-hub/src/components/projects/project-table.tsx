@@ -1094,7 +1094,7 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                   {/* Group header — drop zone + inline rename */}
                   <tr
                     className="transition-colors"
-                    style={{ backgroundColor: isHeaderDropTarget ? '#fee2e2' : stage.color }}
+                    style={{ backgroundColor: isHeaderDropTarget ? '#fee2e2' : `color-mix(in srgb, ${stage.color} 55%, #334155)` }}
                     onDragOver={e => onStageHeaderDragOver(e, stage.id)}
                     onDragLeave={e => onStageHeaderDragLeave(e)}
                     onDrop={e => onStageHeaderDrop(e, stage.id)}
