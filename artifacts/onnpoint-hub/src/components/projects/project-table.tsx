@@ -627,8 +627,7 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
   }
 
   function onStageHeaderDragLeave(e: React.DragEvent) {
-    // Only clear if leaving the header entirely (not entering a child row)
-    if (dropIndicator?.afterId === -1) setDropIndicator(null);
+    setDropIndicator(prev => prev?.afterId === -1 ? null : prev);
   }
 
   async function executeReorder(id: number, stageId: number, afterId: number | null) {
@@ -662,8 +661,12 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
     setDraggedId(null);
     setDropIndicator(null);
     if (!id) return;
-    // Drop on header = move to end of that stage
-    await executeReorder(id, stageId, null);
+    // Drop on header = append at end of that stage
+    const stageItemsSorted = items
+      .filter(i => i.stageId === stageId && i.id !== id)
+      .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+    const lastId = stageItemsSorted.length > 0 ? stageItemsSorted[stageItemsSorted.length - 1].id : null;
+    await executeReorder(id, stageId, lastId);
   }
 
   async function handleCreate() {
