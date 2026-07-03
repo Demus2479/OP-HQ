@@ -971,10 +971,10 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                         onDragOver={e => onRowDragOver(e, stage.id, item.id, stageItems)}
                         onDrop={onRowDrop}
                         className={cn(
-                          "group border-b border-slate-100 transition-colors",
+                          "group border-b border-slate-200 transition-colors",
                           isDragging ? "opacity-40 bg-slate-100" :
-                          isChecked ? "bg-red-50/60" :
-                          idx % 2 === 0 ? "bg-white hover:bg-red-50/20" : "bg-slate-50/20 hover:bg-red-50/20",
+                          isChecked ? "bg-red-50" :
+                          idx % 2 === 0 ? "bg-white hover:bg-slate-50" : "bg-slate-50 hover:bg-slate-100/80",
                         )}
                       >
                         {/* Checkbox */}
