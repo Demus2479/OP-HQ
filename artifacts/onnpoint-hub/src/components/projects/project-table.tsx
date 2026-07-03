@@ -2,7 +2,9 @@ import React, { useState, useRef, useEffect, useMemo } from "react";
 import {
   useListStages, useListClients, useMoveItem, useCreateItem,
   useUpdateStage, useCreateStage, useUpdateItem, useDeleteItem,
-  getListItemsQueryKey, getListStagesQueryKey,
+  useListSubtasks, useCreateSubtask, useUpdateSubtask, useDeleteSubtask,
+  getListItemsQueryKey, getListStagesQueryKey, getListSubtasksQueryKey,
+  type Subtask,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ItemDrawer } from "@/components/pipeline/item-drawer";
@@ -501,6 +503,111 @@ function BuiltinCell({ type, value, onSave, options, placeholder = "—" }: {
   );
 }
 
+// ── Sub-item rows (Monday.com-style expandable children) ─────────────────────
+function SubItemRows({ itemId, stageColor, totalCols }: {
+  itemId: number; stageColor: string; totalCols: number;
+}) {
+  const queryClient = useQueryClient();
+  const { data: subtasks = [], isLoading } = useListSubtasks(itemId);
+  const createSub = useCreateSubtask();
+  const updateSub = useUpdateSubtask();
+  const deleteSub = useDeleteSubtask();
+  const [newTitle, setNewTitle] = useState("");
+  const addInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => { addInputRef.current?.focus(); }, []);
+
+  async function addSubtask() {
+    const title = newTitle.trim();
+    if (!title) return;
+    try {
+      await createSub.mutateAsync({ id: itemId, data: { title } });
+      queryClient.invalidateQueries({ queryKey: getListSubtasksQueryKey(itemId) });
+      setNewTitle("");
+    } catch { toast.error("Failed to add sub-item"); }
+  }
+
+  async function toggleComplete(sub: Subtask) {
+    try {
+      await updateSub.mutateAsync({ id: sub.id, data: { completed: !sub.completed } });
+      queryClient.invalidateQueries({ queryKey: getListSubtasksQueryKey(itemId) });
+    } catch { toast.error("Failed to update sub-item"); }
+  }
+
+  async function removeSub(subId: number) {
+    try {
+      await deleteSub.mutateAsync({ id: subId });
+      queryClient.invalidateQueries({ queryKey: getListSubtasksQueryKey(itemId) });
+    } catch { toast.error("Failed to delete sub-item"); }
+  }
+
+  const rowBase = `color-mix(in srgb, ${stageColor} 5%, white)`;
+
+  return (
+    <>
+      {isLoading && (
+        <tr><td colSpan={totalCols} className="pl-16 py-1 text-xs text-slate-400">Loading…</td></tr>
+      )}
+      {subtasks.map(sub => (
+        <tr
+          key={`sub-${sub.id}`}
+          style={{ backgroundColor: rowBase }}
+          className="group/sub [&>td]:border-y [&>td:first-child]:border-l [&>td:first-child]:rounded-l-xl [&>td:last-child]:border-r [&>td:last-child]:rounded-r-xl [&>td]:border-slate-100"
+        >
+          <td colSpan={totalCols} className="pl-16 pr-4 py-1.5">
+            <div className="flex items-center gap-2.5">
+              <input
+                type="checkbox"
+                checked={!!sub.completed}
+                onChange={() => toggleComplete(sub)}
+                className="h-3.5 w-3.5 accent-red-700 cursor-pointer rounded flex-shrink-0"
+              />
+              <span className={cn("text-xs flex-1 truncate", sub.completed ? "line-through text-slate-400" : "text-slate-700")}>
+                {sub.title}
+              </span>
+              {sub.dueDate && (
+                <span className="text-[10px] text-slate-400 flex items-center gap-1 flex-shrink-0">
+                  <CalendarDays className="h-3 w-3" />
+                  {format(new Date(String(sub.dueDate)), "dd MMM")}
+                </span>
+              )}
+              <button
+                onClick={() => removeSub(sub.id)}
+                className="opacity-0 group-hover/sub:opacity-100 transition-opacity text-slate-300 hover:text-red-500 flex-shrink-0 p-0.5"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </div>
+          </td>
+        </tr>
+      ))}
+      {/* Add sub-item input row */}
+      <tr style={{ backgroundColor: rowBase }}
+        className="[&>td]:border-y [&>td:first-child]:border-l [&>td:first-child]:rounded-l-xl [&>td:last-child]:border-r [&>td:last-child]:rounded-r-xl [&>td]:border-dashed [&>td]:border-slate-200/80">
+        <td colSpan={totalCols} className="pl-16 pr-4 py-1">
+          <div className="flex items-center gap-2">
+            <Plus className="h-3.5 w-3.5 text-slate-400 flex-shrink-0" />
+            <input
+              ref={addInputRef}
+              value={newTitle}
+              onChange={e => setNewTitle(e.target.value)}
+              onKeyDown={e => { if (e.key === "Enter") addSubtask(); if (e.key === "Escape") setNewTitle(""); }}
+              placeholder="Add sub-item…"
+              className="text-xs text-slate-600 bg-transparent border-none outline-none flex-1 placeholder:text-slate-300"
+            />
+            {newTitle.trim() && (
+              <button onClick={addSubtask}
+                className="text-xs text-red-600 hover:text-red-700 font-medium flex-shrink-0 px-2 py-0.5 rounded bg-red-50 hover:bg-red-100 transition-colors">
+                Add
+              </button>
+            )}
+          </div>
+        </td>
+      </tr>
+    </>
+  );
+}
+
 // ── Main table ───────────────────────────────────────────────────────────────
 interface ProjectTableProps {
   items: Item[];
@@ -575,6 +682,12 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
 
   // Multi-select
   const [checkedIds, setCheckedIds] = useState<Set<number>>(new Set());
+
+  // Expand/collapse sub-items
+  const [expandedItemIds, setExpandedItemIds] = useState<Set<number>>(new Set());
+  function toggleExpand(id: number) {
+    setExpandedItemIds(prev => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  }
 
   // Row drag & drop
   const [draggedId, setDraggedId] = useState<number | null>(null);
@@ -1008,20 +1121,23 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                         {/* Data cells — rendered in column order */}
                         {orderedColKeys.map(key => {
                           if (key === "title") return (
-                            <td key="title" className="px-4 py-2">
-                              <div className="flex items-center gap-1.5">
+                            <td key="title" className="px-2 py-1.5">
+                              <div className="flex items-center gap-1">
+                                <button
+                                  onClick={e => { e.stopPropagation(); toggleExpand(item.id); }}
+                                  className="flex-shrink-0 text-slate-400 hover:text-slate-700 transition-colors p-0.5 rounded"
+                                  title={expandedItemIds.has(item.id) ? "Collapse sub-items" : "Expand sub-items"}
+                                >
+                                  {expandedItemIds.has(item.id)
+                                    ? <ChevronDown className="h-3.5 w-3.5" />
+                                    : <ChevronRight className="h-3.5 w-3.5" />}
+                                </button>
                                 <div className="flex-1 min-w-0">
                                   <BuiltinCell type="text" value={item.title} onSave={v => saveItemField(item.id, { title: v ?? item.title })} />
                                 </div>
                                 <ExternalLink onClick={() => setSelectedItemId(item.id)}
                                   className="h-3.5 w-3.5 text-slate-300 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0 cursor-pointer hover:text-red-500" />
                               </div>
-                              {item.serviceNames && item.serviceNames.length > 0 && (
-                                <div className="flex flex-wrap gap-1 mt-1 px-1.5">
-                                  {item.serviceNames.slice(0, 2).map(svc => <span key={svc} className="text-[10px] px-1.5 py-0.5 bg-slate-100 text-slate-500 rounded">{svc}</span>)}
-                                  {item.serviceNames.length > 2 && <span className="text-[10px] px-1.5 py-0.5 bg-slate-100 text-slate-400 rounded">+{item.serviceNames.length - 2}</span>}
-                                </div>
-                              )}
                             </td>
                           );
                           if (key === "client") return (
@@ -1088,6 +1204,14 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                             <div className="h-0.5 bg-red-500 mx-2 rounded-full shadow-sm" />
                           </td>
                         </tr>
+                      )}
+                      {/* Sub-items (Monday.com-style expandable children) */}
+                      {expandedItemIds.has(item.id) && (
+                        <SubItemRows
+                          itemId={item.id}
+                          stageColor={stage.color ?? "#64748b"}
+                          totalCols={totalCols}
+                        />
                       )}
                       </React.Fragment>
                     );
