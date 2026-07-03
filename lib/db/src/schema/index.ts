@@ -12,3 +12,4 @@ export * from "./activity";
 export * from "./attachments";
 export * from "./teamMembers";
 export * from "./settings";
+export * from "./board-columns";

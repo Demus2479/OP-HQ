@@ -1,24 +1,43 @@
-import React, { useState } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import {
   useListStages, useListClients, useMoveItem, useCreateItem,
   getListItemsQueryKey,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ItemDrawer } from "@/components/pipeline/item-drawer";
+import {
+  useBoardColumns, useCreateBoardColumn, useDeleteBoardColumn,
+  useRenameBoardColumn, usePatchItemCustomFields, type ColumnType,
+} from "@/hooks/use-board-columns";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Label } from "@/components/ui/label";
-import { ChevronDown, ChevronRight, Plus, CalendarDays, ExternalLink } from "lucide-react";
+import {
+  ChevronDown, ChevronRight, Plus, CalendarDays, ExternalLink,
+  MoreHorizontal, Trash2, Pencil, Type, Hash, Calendar, CheckSquare, Link,
+} from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
+import { cn } from "@/lib/utils";
 
 const PRIORITY_COLORS: Record<string, string> = {
   urgent: "bg-red-100 text-red-700",
   high: "bg-orange-100 text-orange-700",
   medium: "bg-amber-100 text-amber-700",
   low: "bg-blue-100 text-blue-700",
+};
+
+const COLUMN_TYPE_ICONS: Record<ColumnType, React.ReactNode> = {
+  text: <Type className="h-3 w-3" />,
+  number: <Hash className="h-3 w-3" />,
+  date: <Calendar className="h-3 w-3" />,
+  checkbox: <CheckSquare className="h-3 w-3" />,
+  url: <Link className="h-3 w-3" />,
 };
 
 type Item = {
@@ -34,22 +53,146 @@ type Item = {
   priority?: string | null;
   siteAddress?: string | null;
   planningRef?: string | null;
+  customFields?: Record<string, unknown> | null;
   assignees?: { id: string; name: string }[];
   serviceNames?: string[];
-  subtaskCount?: number;
-  subtaskCompletedCount?: number;
 };
 
-interface StageGroup {
-  stageIds: number[];
-  label?: string;
+// ── Inline cell editor ──────────────────────────────────────────────────────
+function CustomCell({
+  itemId,
+  columnId,
+  type,
+  value,
+  onSaved,
+}: {
+  itemId: number;
+  columnId: number;
+  type: ColumnType;
+  value: unknown;
+  onSaved: (v: unknown) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(String(value ?? ""));
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => { if (editing) inputRef.current?.focus(); }, [editing]);
+
+  function commit() {
+    setEditing(false);
+    const finalVal = type === "number" ? (draft === "" ? null : Number(draft)) :
+                     type === "checkbox" ? (draft === "true") : draft || null;
+    onSaved(finalVal);
+  }
+
+  if (type === "checkbox") {
+    const checked = Boolean(value);
+    return (
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={e => onSaved(e.target.checked)}
+        className="h-4 w-4 accent-red-700 cursor-pointer"
+      />
+    );
+  }
+
+  if (!editing) {
+    const display = value == null || value === "" ? null : String(value);
+    return (
+      <button
+        onClick={() => { setDraft(String(value ?? "")); setEditing(true); }}
+        className="w-full text-left text-sm text-slate-700 hover:bg-slate-100 rounded px-1.5 py-0.5 min-h-[28px] truncate transition-colors"
+      >
+        {display ?? <span className="text-slate-300">—</span>}
+      </button>
+    );
+  }
+
+  return (
+    <input
+      ref={inputRef}
+      type={type === "number" ? "number" : type === "date" ? "date" : "text"}
+      value={draft}
+      onChange={e => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={e => { if (e.key === "Enter") commit(); if (e.key === "Escape") setEditing(false); }}
+      className="w-full text-sm border border-red-400 rounded px-1.5 py-0.5 focus:outline-none focus:ring-1 focus:ring-red-500 bg-white"
+    />
+  );
 }
 
+// ── Column header with rename / delete ──────────────────────────────────────
+function ColumnHeader({
+  col,
+  boardType,
+}: {
+  col: { id: number; name: string; type: ColumnType };
+  boardType: string;
+}) {
+  const deleteCol = useDeleteBoardColumn(boardType);
+  const renameCol = useRenameBoardColumn(boardType);
+  const [renaming, setRenaming] = useState(false);
+  const [draft, setDraft] = useState(col.name);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => { if (renaming) inputRef.current?.select(); }, [renaming]);
+
+  function commitRename() {
+    setRenaming(false);
+    if (draft.trim() && draft.trim() !== col.name) {
+      renameCol.mutate({ id: col.id, name: draft.trim() }, {
+        onError: () => toast.error("Failed to rename column"),
+      });
+    }
+  }
+
+  return (
+    <th className="text-left px-3 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wide min-w-[120px] group/col border-l border-slate-100">
+      <div className="flex items-center gap-1.5">
+        <span className="text-slate-400">{COLUMN_TYPE_ICONS[col.type]}</span>
+        {renaming ? (
+          <input
+            ref={inputRef}
+            value={draft}
+            onChange={e => setDraft(e.target.value)}
+            onBlur={commitRename}
+            onKeyDown={e => { if (e.key === "Enter") commitRename(); if (e.key === "Escape") setRenaming(false); }}
+            className="text-xs font-semibold uppercase tracking-wide border-b border-red-400 focus:outline-none bg-transparent w-24"
+          />
+        ) : (
+          <span className="flex-1">{col.name}</span>
+        )}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button className="opacity-0 group-hover/col:opacity-100 transition-opacity p-0.5 rounded hover:bg-slate-200 text-slate-400">
+              <MoreHorizontal className="h-3.5 w-3.5" />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="text-sm">
+            <DropdownMenuItem onClick={() => { setDraft(col.name); setRenaming(true); }}>
+              <Pencil className="h-3.5 w-3.5 mr-2" /> Rename
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              className="text-red-600"
+              onClick={() => deleteCol.mutate(col.id, { onError: () => toast.error("Failed to delete") })}
+            >
+              <Trash2 className="h-3.5 w-3.5 mr-2" /> Delete column
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+    </th>
+  );
+}
+
+// ── Main table ──────────────────────────────────────────────────────────────
 interface ProjectTableProps {
   items: Item[];
-  stageGroups?: StageGroup[];
   pageStageIds: number[];
   defaultNewStageId?: number;
+  boardType: string;
   emptyMessage?: string;
 }
 
@@ -57,6 +200,7 @@ export function ProjectTable({
   items,
   pageStageIds,
   defaultNewStageId,
+  boardType,
   emptyMessage = "No items yet",
 }: ProjectTableProps) {
   const queryClient = useQueryClient();
@@ -64,6 +208,9 @@ export function ProjectTable({
   const { data: clients } = useListClients();
   const moveItem = useMoveItem();
   const createItem = useCreateItem();
+  const { data: customColumns = [] } = useBoardColumns(boardType);
+  const createColumn = useCreateBoardColumn(boardType);
+  const patchCustomFields = usePatchItemCustomFields();
 
   const [collapsedStages, setCollapsedStages] = useState<Set<number>>(new Set());
   const [selectedItemId, setSelectedItemId] = useState<number | null>(null);
@@ -71,12 +218,19 @@ export function ProjectTable({
   const [createStageId, setCreateStageId] = useState<number | null>(null);
   const [createForm, setCreateForm] = useState({ title: "", clientId: "", priority: "", valueGbp: "" });
 
+  const [showAddCol, setShowAddCol] = useState(false);
+  const [newColName, setNewColName] = useState("");
+  const [newColType, setNewColType] = useState<ColumnType>("text");
+
+  // Per-item local custom field cache (optimistic UI)
+  const [localFields, setLocalFields] = useState<Record<number, Record<string, unknown>>>({});
+
   const pageStages = stages?.filter(s => pageStageIds.includes(s.id)) ?? [];
 
   function toggleStage(id: number) {
     setCollapsedStages(prev => {
       const next = new Set(prev);
-      if (next.has(id)) next.delete(id); else next.add(id);
+      next.has(id) ? next.delete(id) : next.add(id);
       return next;
     });
   }
@@ -112,7 +266,33 @@ export function ProjectTable({
     }
   }
 
-  const allStageIds = stages?.map(s => s.id) ?? [];
+  async function handleAddColumn() {
+    if (!newColName.trim()) { toast.error("Column name required"); return; }
+    await createColumn.mutateAsync(
+      { name: newColName.trim(), type: newColType },
+      { onError: () => toast.error("Failed to add column") },
+    );
+    toast.success(`Column "${newColName}" added`);
+    setShowAddCol(false);
+    setNewColName("");
+    setNewColType("text");
+  }
+
+  function handleCustomFieldSave(item: Item, colId: number, value: unknown) {
+    const key = String(colId);
+    const existing = (item.customFields as Record<string, unknown>) ?? {};
+    const merged = { ...existing, ...localFields[item.id], [key]: value };
+    setLocalFields(prev => ({ ...prev, [item.id]: merged }));
+    patchCustomFields.mutate(
+      { itemId: item.id, customFields: merged },
+      { onError: () => toast.error("Failed to save") },
+    );
+  }
+
+  function getCustomValue(item: Item, colId: number): unknown {
+    const key = String(colId);
+    return localFields[item.id]?.[key] ?? (item.customFields as Record<string, unknown>)?.[key] ?? null;
+  }
 
   if (pageStages.length === 0) {
     return <div className="text-slate-400 text-sm py-10 text-center">{emptyMessage}</div>;
@@ -121,31 +301,49 @@ export function ProjectTable({
   return (
     <>
       <div className="flex-1 overflow-auto">
-        <table className="w-full text-sm border-collapse min-w-[900px]">
-          <thead className="sticky top-0 z-10">
-            <tr className="bg-white border-b-2 border-slate-200">
-              <th className="text-left px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wide w-8"></th>
+        <table className="w-full text-sm border-collapse">
+          <thead className="sticky top-0 z-10 bg-white">
+            <tr className="border-b-2 border-slate-200">
+              <th className="w-1 p-0" />
               <th className="text-left px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wide min-w-[240px]">Title</th>
               <th className="text-left px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wide w-36">Client</th>
               <th className="text-left px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wide w-44">Status</th>
               <th className="text-left px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wide w-28">Value</th>
               <th className="text-left px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wide w-28">Due Date</th>
               <th className="text-left px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wide w-24">Priority</th>
-              <th className="text-left px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wide w-32">Site</th>
-              <th className="w-8"></th>
+              <th className="text-left px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wide w-36">Site</th>
+
+              {/* Custom columns */}
+              {customColumns.map(col => (
+                <ColumnHeader key={col.id} col={col} boardType={boardType} />
+              ))}
+
+              {/* Add column button */}
+              <th className="px-2 py-2.5 border-l border-slate-100">
+                <button
+                  onClick={() => setShowAddCol(true)}
+                  className="flex items-center gap-1 text-xs text-slate-400 hover:text-red-600 transition-colors px-2 py-1 rounded hover:bg-red-50 whitespace-nowrap"
+                  title="Add column"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>Add column</span>
+                </button>
+              </th>
             </tr>
           </thead>
+
           <tbody>
             {pageStages.map(stage => {
               const stageItems = items.filter(i => i.stageId === stage.id);
               const isCollapsed = collapsedStages.has(stage.id);
               const totalValue = stageItems.reduce((s, i) => s + (i.valueGbp ? Number(i.valueGbp) : 0), 0);
+              const extraColspan = customColumns.length + 1; // custom cols + add-col btn
 
               return (
                 <React.Fragment key={`stage-group-${stage.id}`}>
                   {/* Group header */}
                   <tr className="bg-slate-50 border-y border-slate-200">
-                    <td colSpan={9}>
+                    <td colSpan={8 + extraColspan}>
                       <div className="flex items-center gap-3 px-4 py-2.5">
                         <div className="w-3 h-3 rounded-sm flex-shrink-0" style={{ backgroundColor: stage.color }} />
                         <button
@@ -154,8 +352,7 @@ export function ProjectTable({
                         >
                           {isCollapsed
                             ? <ChevronRight className="h-4 w-4 text-slate-400" />
-                            : <ChevronDown className="h-4 w-4 text-slate-400" />
-                          }
+                            : <ChevronDown className="h-4 w-4 text-slate-400" />}
                           {stage.name}
                         </button>
                         <span className="text-xs bg-slate-200 text-slate-600 px-2 py-0.5 rounded-full font-medium">{stageItems.length}</span>
@@ -170,12 +367,14 @@ export function ProjectTable({
                   {!isCollapsed && stageItems.map((item, idx) => (
                     <tr
                       key={item.id}
-                      data-testid={`row-item-${item.id}`}
-                      className={`group border-b border-slate-100 hover:bg-red-50/40 transition-colors cursor-pointer ${idx % 2 === 0 ? "bg-white" : "bg-slate-50/30"}`}
+                      className={cn(
+                        "group border-b border-slate-100 hover:bg-red-50/30 transition-colors",
+                        idx % 2 === 0 ? "bg-white" : "bg-slate-50/20",
+                      )}
                     >
-                      {/* Left stage color bar */}
+                      {/* Stage colour bar */}
                       <td className="w-1 p-0">
-                        <div className="w-1 h-full min-h-[44px]" style={{ backgroundColor: stage.color + "60" }} />
+                        <div className="w-1 min-h-[44px]" style={{ backgroundColor: stage.color + "80" }} />
                       </td>
 
                       {/* Title */}
@@ -183,16 +382,14 @@ export function ProjectTable({
                         <div className="flex items-center gap-2">
                           <button
                             onClick={() => setSelectedItemId(item.id)}
-                            className="font-medium text-slate-900 hover:text-red-700 transition-colors text-left leading-tight line-clamp-2"
+                            className="font-medium text-slate-900 hover:text-red-700 transition-colors text-left leading-snug line-clamp-2"
                           >
                             {item.title}
                           </button>
-                          <button
+                          <ExternalLink
                             onClick={() => setSelectedItemId(item.id)}
-                            className="opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0"
-                          >
-                            <ExternalLink className="h-3.5 w-3.5 text-slate-400" />
-                          </button>
+                            className="h-3.5 w-3.5 text-slate-300 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0 cursor-pointer"
+                          />
                         </div>
                         {item.serviceNames && item.serviceNames.length > 0 && (
                           <div className="flex flex-wrap gap-1 mt-1">
@@ -208,10 +405,12 @@ export function ProjectTable({
 
                       {/* Client */}
                       <td className="px-4 py-2.5">
-                        <span className="text-slate-600 text-sm truncate block max-w-[140px]">{item.clientName ?? <span className="text-slate-300">—</span>}</span>
+                        <span className="text-slate-600 text-sm truncate block max-w-[140px]">
+                          {item.clientName ?? <span className="text-slate-300">—</span>}
+                        </span>
                       </td>
 
-                      {/* Status — inline stage selector */}
+                      {/* Status */}
                       <td className="px-4 py-2.5" onClick={e => e.stopPropagation()}>
                         <Select
                           value={String(item.stageId)}
@@ -237,53 +436,56 @@ export function ProjectTable({
                       </td>
 
                       {/* Value */}
-                      <td className="px-4 py-2.5">
-                        <span className="font-semibold text-slate-800">
-                          {item.valueGbp != null ? `£${Number(item.valueGbp).toLocaleString("en-GB")}` : <span className="text-slate-300">—</span>}
-                        </span>
+                      <td className="px-4 py-2.5 font-semibold text-slate-800">
+                        {item.valueGbp != null
+                          ? `£${Number(item.valueGbp).toLocaleString("en-GB")}`
+                          : <span className="text-slate-300 font-normal">—</span>}
                       </td>
 
                       {/* Due Date */}
                       <td className="px-4 py-2.5">
                         {item.dueDate
-                          ? <span className="flex items-center gap-1 text-slate-600"><CalendarDays className="h-3 w-3 text-slate-400" />{format(new Date(item.dueDate), "dd MMM yy")}</span>
-                          : <span className="text-slate-300">—</span>
-                        }
+                          ? <span className="flex items-center gap-1 text-slate-600"><CalendarDays className="h-3 w-3 text-slate-400 flex-shrink-0" />{format(new Date(item.dueDate), "dd MMM yy")}</span>
+                          : <span className="text-slate-300">—</span>}
                       </td>
 
                       {/* Priority */}
                       <td className="px-4 py-2.5">
                         {item.priority
-                          ? <span className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-medium capitalize ${PRIORITY_COLORS[item.priority] ?? ""}`}>{item.priority}</span>
-                          : <span className="text-slate-300">—</span>
-                        }
+                          ? <span className={cn("inline-flex px-2 py-0.5 rounded-full text-[10px] font-medium capitalize", PRIORITY_COLORS[item.priority])}>{item.priority}</span>
+                          : <span className="text-slate-300">—</span>}
                       </td>
 
                       {/* Site */}
                       <td className="px-4 py-2.5">
-                        <span className="text-xs text-slate-500 truncate block max-w-[130px]" title={item.siteAddress ?? undefined}>
+                        <span className="text-xs text-slate-500 truncate block max-w-[140px]" title={item.siteAddress ?? undefined}>
                           {item.siteAddress ?? <span className="text-slate-300">—</span>}
                         </span>
                       </td>
 
-                      {/* Open */}
-                      <td className="px-2 py-2.5">
-                        <button
-                          onClick={() => setSelectedItemId(item.id)}
-                          className="opacity-0 group-hover:opacity-100 transition-opacity p-1.5 rounded hover:bg-slate-200 text-slate-400"
-                          title="Open detail"
-                        >
-                          <ExternalLink className="h-3.5 w-3.5" />
-                        </button>
-                      </td>
+                      {/* Custom field cells */}
+                      {customColumns.map(col => (
+                        <td key={col.id} className="px-3 py-2 border-l border-slate-100 min-w-[120px]">
+                          <CustomCell
+                            itemId={item.id}
+                            columnId={col.id}
+                            type={col.type}
+                            value={getCustomValue(item, col.id)}
+                            onSaved={v => handleCustomFieldSave(item, col.id, v)}
+                          />
+                        </td>
+                      ))}
+
+                      {/* Empty add-col cell */}
+                      <td className="border-l border-slate-100" />
                     </tr>
                   ))}
 
                   {/* Add row */}
                   {!isCollapsed && (
-                    <tr key={`add-${stage.id}`} className="border-b border-slate-100">
-                      <td></td>
-                      <td colSpan={8} className="px-4 py-1.5">
+                    <tr className="border-b border-slate-100">
+                      <td />
+                      <td colSpan={7 + extraColspan} className="px-4 py-1.5">
                         <button
                           onClick={() => { setCreateStageId(stage.id); setShowCreate(true); }}
                           className="flex items-center gap-1.5 text-xs text-slate-400 hover:text-red-600 transition-colors py-1"
@@ -299,16 +501,12 @@ export function ProjectTable({
             })}
           </tbody>
         </table>
-
-        {pageStages.every(s => items.filter(i => i.stageId === s.id).length === 0) && (
-          <div className="text-center py-16 text-slate-400">
-            <p className="text-sm">{emptyMessage}</p>
-          </div>
-        )}
       </div>
 
+      {/* Item detail drawer */}
       <ItemDrawer itemId={selectedItemId} onClose={() => setSelectedItemId(null)} />
 
+      {/* Create item dialog */}
       <Dialog open={showCreate} onOpenChange={setShowCreate}>
         <DialogContent className="max-w-md">
           <DialogHeader>
@@ -329,7 +527,6 @@ export function ProjectTable({
                 value={createForm.title}
                 onChange={e => setCreateForm(f => ({ ...f, title: e.target.value }))}
                 onKeyDown={e => e.key === "Enter" && handleCreate()}
-                data-testid="input-item-title"
                 autoFocus
               />
             </div>
@@ -363,8 +560,55 @@ export function ProjectTable({
             </div>
             <div className="flex justify-end gap-2 pt-1">
               <Button variant="outline" onClick={() => setShowCreate(false)}>Cancel</Button>
-              <Button className="bg-red-700 hover:bg-red-800" onClick={handleCreate} disabled={createItem.isPending} data-testid="button-create-item">
+              <Button className="bg-red-700 hover:bg-red-800" onClick={handleCreate} disabled={createItem.isPending}>
                 {createItem.isPending ? "Creating..." : "Create"}
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Add column dialog */}
+      <Dialog open={showAddCol} onOpenChange={setShowAddCol}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Add column</DialogTitle>
+          </DialogHeader>
+          <div className="grid gap-4 py-2">
+            <div className="grid gap-1.5">
+              <Label>Column name</Label>
+              <Input
+                placeholder="e.g. Planning Ref, Contact, Notes..."
+                value={newColName}
+                onChange={e => setNewColName(e.target.value)}
+                onKeyDown={e => e.key === "Enter" && handleAddColumn()}
+                autoFocus
+              />
+            </div>
+            <div className="grid gap-1.5">
+              <Label>Type</Label>
+              <div className="grid grid-cols-3 gap-2">
+                {(["text", "number", "date", "checkbox", "url"] as ColumnType[]).map(t => (
+                  <button
+                    key={t}
+                    onClick={() => setNewColType(t)}
+                    className={cn(
+                      "flex flex-col items-center gap-1.5 rounded-lg border-2 py-3 px-2 text-xs font-medium transition-colors capitalize",
+                      newColType === t
+                        ? "border-red-600 bg-red-50 text-red-700"
+                        : "border-slate-200 text-slate-500 hover:border-slate-300 hover:bg-slate-50",
+                    )}
+                  >
+                    {COLUMN_TYPE_ICONS[t]}
+                    {t}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-1">
+              <Button variant="outline" onClick={() => setShowAddCol(false)}>Cancel</Button>
+              <Button className="bg-red-700 hover:bg-red-800" onClick={handleAddColumn} disabled={createColumn.isPending}>
+                {createColumn.isPending ? "Adding..." : "Add column"}
               </Button>
             </div>
           </div>

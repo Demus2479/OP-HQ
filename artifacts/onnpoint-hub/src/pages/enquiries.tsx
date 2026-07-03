@@ -42,6 +42,7 @@ export default function EnquiriesPage() {
               items={enquiryItems}
               pageStageIds={enquiryStageIds}
               defaultNewStageId={enquiryStageIds[0]}
+              boardType="enquiries"
               emptyMessage="No enquiries yet — click 'New Enquiry' to add one"
             />
           ) : (

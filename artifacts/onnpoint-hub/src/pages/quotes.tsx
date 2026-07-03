@@ -38,6 +38,7 @@ export default function QuotesPage() {
               items={quoteItems}
               pageStageIds={quoteStageIds}
               defaultNewStageId={quoteStageIds[0]}
+              boardType="quotes"
               emptyMessage="No quotes yet"
             />
           ) : (

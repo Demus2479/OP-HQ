@@ -38,6 +38,7 @@ export default function LiveProjectsPage() {
               items={liveItems}
               pageStageIds={liveStageIds}
               defaultNewStageId={liveStageIds[0]}
+              boardType="live-projects"
               emptyMessage="No live projects yet"
             />
           ) : (

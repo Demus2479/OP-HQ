@@ -13,6 +13,7 @@ import activityRouter from "./activity";
 import dashboardRouter from "./dashboard";
 import teamRouter from "./team";
 import settingsRouter from "./settings";
+import boardColumnsRouter from "./board-columns";
 
 const router: IRouter = Router();
 
@@ -30,5 +31,6 @@ router.use(activityRouter);
 router.use(dashboardRouter);
 router.use(teamRouter);
 router.use(settingsRouter);
+router.use(boardColumnsRouter);
 
 export default router;
