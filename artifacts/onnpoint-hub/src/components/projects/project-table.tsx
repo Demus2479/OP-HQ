@@ -972,10 +972,14 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                         onDrop={onRowDrop}
                         className={cn(
                           "group border-b border-slate-200 transition-colors",
-                          isDragging ? "opacity-40 bg-slate-100" :
-                          isChecked ? "bg-red-50" :
-                          idx % 2 === 0 ? "bg-white hover:bg-slate-50" : "bg-slate-50 hover:bg-slate-100/80",
+                          isDragging ? "opacity-40" :
+                          isChecked ? "bg-red-50 border-red-200" : "",
                         )}
+                        style={!isDragging && !isChecked ? {
+                          backgroundColor: idx % 2 === 0
+                            ? `color-mix(in srgb, ${stage.color} 7%, white)`
+                            : `color-mix(in srgb, ${stage.color} 14%, #f1f5f9)`,
+                        } : undefined}
                       >
                         {/* Checkbox */}
                         <td className="w-8 px-2 py-2.5" onClick={e => e.stopPropagation()}>
