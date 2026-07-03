@@ -792,6 +792,7 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
 
   // Group drag & drop (reorder groups)
   const [draggedGroupId, setDraggedGroupId] = useState<number | null>(null);
+  const draggedGroupIdRef = useRef<number | null>(null); // synchronous ref so onDragOver sees latest value
   const [dropBeforeGroupId, setDropBeforeGroupId] = useState<number | "end" | null>(null);
 
   // Column drag & drop — order persisted in localStorage
@@ -995,11 +996,13 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
   function onGroupDragStart(e: React.DragEvent, stageId: number) {
     e.stopPropagation();
     e.dataTransfer.effectAllowed = "move";
+    draggedGroupIdRef.current = stageId;
     setDraggedGroupId(stageId);
   }
 
   function onGroupHeaderDragOver(e: React.DragEvent, stageId: number) {
-    if (!draggedGroupId || draggedGroupId === stageId) return;
+    const gid = draggedGroupIdRef.current;
+    if (!gid || gid === stageId) return;
     e.preventDefault();
     e.stopPropagation();
     e.dataTransfer.dropEffect = "move";
@@ -1016,8 +1019,9 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
   async function onGroupDrop(e: React.DragEvent) {
     e.preventDefault();
     e.stopPropagation();
-    const gid = draggedGroupId;
+    const gid = draggedGroupIdRef.current;
     const before = dropBeforeGroupId;
+    draggedGroupIdRef.current = null;
     setDraggedGroupId(null);
     setDropBeforeGroupId(null);
     if (!gid || before === null) return;
@@ -1152,9 +1156,9 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                   <tr
                     className={`transition-colors group/hdr${draggedGroupId === stage.id ? " opacity-40" : ""}`}
                     style={{ backgroundColor: isHeaderDropTarget ? '#fee2e2' : `color-mix(in srgb, ${stage.color} 55%, #334155)` }}
-                    onDragOver={e => draggedGroupId ? onGroupHeaderDragOver(e, stage.id) : onStageHeaderDragOver(e, stage.id)}
-                    onDragLeave={e => { if (!draggedGroupId) onStageHeaderDragLeave(e); }}
-                    onDrop={e => draggedGroupId ? onGroupDrop(e) : onStageHeaderDrop(e, stage.id)}
+                    onDragOver={e => draggedGroupIdRef.current ? onGroupHeaderDragOver(e, stage.id) : onStageHeaderDragOver(e, stage.id)}
+                    onDragLeave={e => { if (!draggedGroupIdRef.current) onStageHeaderDragLeave(e); }}
+                    onDrop={e => draggedGroupIdRef.current ? onGroupDrop(e) : onStageHeaderDrop(e, stage.id)}
                   >
                     <td colSpan={totalCols} className="rounded-xl px-0 py-0 overflow-hidden">
                       <div className="flex items-center gap-3 px-4 py-2">
@@ -1163,7 +1167,7 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                           className="cursor-grab active:cursor-grabbing text-white/30 hover:text-white/70 flex-shrink-0 transition-colors"
                           draggable
                           onDragStart={e => onGroupDragStart(e, stage.id)}
-                          onDragEnd={() => { setDraggedGroupId(null); setDropBeforeGroupId(null); }}
+                          onDragEnd={() => { draggedGroupIdRef.current = null; setDraggedGroupId(null); setDropBeforeGroupId(null); }}
                           title="Drag to reorder group"
                         >
                           <GripVertical className="h-4 w-4" />
