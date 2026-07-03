@@ -661,9 +661,9 @@ function SubItemRows({ itemId, stageColor, totalCols, onTotalChange }: {
 
       {/* Add service row */}
       <tr style={{ backgroundColor: bgRow }}
-        className="[&>td]:border-y [&>td]:border-dashed [&>td]:border-slate-200 [&>td:first-child]:border-l [&>td:first-child]:rounded-l-xl [&>td:last-child]:border-r [&>td:last-child]:rounded-r-xl">
+        className="group/addsvc [&>td]:border-y [&>td]:border-dashed [&>td]:border-slate-200 [&>td:first-child]:border-l [&>td:first-child]:rounded-l-xl [&>td:last-child]:border-r [&>td:last-child]:rounded-r-xl">
         <td colSpan={totalCols} className="pl-14 pr-4 py-1.5">
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 opacity-0 group-hover/addsvc:opacity-100 transition-opacity">
             <Plus className="h-3.5 w-3.5 text-slate-400 flex-shrink-0" />
             <select
               value=""
