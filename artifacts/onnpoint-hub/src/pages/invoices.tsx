@@ -125,7 +125,7 @@ export default function InvoicesPage() {
                 </SelectContent>
               </Select>
             </div>
-            <Button className="bg-teal-700 hover:bg-teal-800" onClick={() => setShowCreate(true)}>
+            <Button className="bg-red-700 hover:bg-red-800" onClick={() => setShowCreate(true)}>
               <Plus className="mr-2 h-4 w-4" /> New Invoice
             </Button>
           </div>
@@ -268,7 +268,7 @@ export default function InvoicesPage() {
 
             <div className="flex justify-end gap-2 pt-2">
               <Button variant="outline" onClick={() => setShowCreate(false)}>Cancel</Button>
-              <Button className="bg-teal-700 hover:bg-teal-800" onClick={handleCreate} disabled={createInvoice.isPending} data-testid="button-create-invoice">
+              <Button className="bg-red-700 hover:bg-red-800" onClick={handleCreate} disabled={createInvoice.isPending} data-testid="button-create-invoice">
                 {createInvoice.isPending ? "Creating..." : "Create Invoice"}
               </Button>
             </div>

@@ -199,7 +199,7 @@ export function ItemDrawer({ itemId, onClose }: ItemDrawerProps) {
                   </span>
                 )}
                 {item.valueGbp != null && (
-                  <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-teal-50 text-teal-700 border border-teal-100">
+                  <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-red-50 text-red-700 border border-red-100">
                     £{Number(item.valueGbp).toLocaleString("en-GB")}
                   </span>
                 )}
@@ -232,7 +232,7 @@ export function ItemDrawer({ itemId, onClose }: ItemDrawerProps) {
                   <button
                     key={tab.id}
                     onClick={() => setActiveTab(tab.id)}
-                    className={`flex items-center gap-2 px-3 py-3 text-sm font-medium border-b-2 transition-colors whitespace-nowrap -mb-px ${activeTab === tab.id ? "border-teal-600 text-teal-700" : "border-transparent text-slate-500 hover:text-slate-700"}`}
+                    className={`flex items-center gap-2 px-3 py-3 text-sm font-medium border-b-2 transition-colors whitespace-nowrap -mb-px ${activeTab === tab.id ? "border-red-600 text-red-700" : "border-transparent text-slate-500 hover:text-slate-700"}`}
                   >
                     <Icon className="h-4 w-4" />
                     {tab.label}
@@ -330,7 +330,7 @@ export function ItemDrawer({ itemId, onClose }: ItemDrawerProps) {
                           <button
                             key={member.id}
                             onClick={() => handleToggleAssignee(member.id)}
-                            className={`flex items-center gap-2 px-3 py-1.5 rounded-full text-sm border transition-all ${assigned ? "bg-teal-50 border-teal-300 text-teal-800" : "bg-slate-50 border-slate-200 text-slate-600 hover:border-slate-300"}`}
+                            className={`flex items-center gap-2 px-3 py-1.5 rounded-full text-sm border transition-all ${assigned ? "bg-red-50 border-red-300 text-red-800" : "bg-slate-50 border-slate-200 text-slate-600 hover:border-slate-300"}`}
                           >
                             <Avatar className="h-5 w-5">
                               <AvatarImage src={member.avatarUrl ?? undefined} />
@@ -469,7 +469,7 @@ export function ItemDrawer({ itemId, onClose }: ItemDrawerProps) {
                   )}
                   {activity?.map(entry => (
                     <div key={entry.id} className="flex items-start gap-3">
-                      <div className="w-2 h-2 rounded-full bg-teal-500 mt-2 flex-shrink-0" />
+                      <div className="w-2 h-2 rounded-full bg-red-500 mt-2 flex-shrink-0" />
                       <div className="flex-1 min-w-0">
                         <p className="text-sm text-slate-700">{entry.description}</p>
                         <p className="text-xs text-slate-400 mt-0.5">{format(new Date(entry.createdAt), "dd MMM yyyy, h:mm a")}</p>

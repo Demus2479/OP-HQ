@@ -73,10 +73,10 @@ export default function TeamPage() {
         ) : members && members.length > 0 ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
             {members.map(member => (
-              <div key={member.id} data-testid={`card-team-${member.id}`} className="bg-white border border-slate-200 rounded-lg p-5 flex flex-col items-center text-center gap-3 hover:border-teal-300 transition-colors relative group">
+              <div key={member.id} data-testid={`card-team-${member.id}`} className="bg-white border border-slate-200 rounded-lg p-5 flex flex-col items-center text-center gap-3 hover:border-red-300 transition-colors relative group">
                 <Avatar className="h-16 w-16 border-2 border-slate-100">
                   <AvatarImage src={member.avatarUrl ?? undefined} />
-                  <AvatarFallback className="bg-teal-100 text-teal-700 text-lg font-semibold">
+                  <AvatarFallback className="bg-red-100 text-red-700 text-lg font-semibold">
                     {member.name?.split(" ").map(n => n[0]).join("").toUpperCase().slice(0, 2)}
                   </AvatarFallback>
                 </Avatar>
@@ -125,7 +125,7 @@ export default function TeamPage() {
             </div>
             <div className="flex justify-end gap-2 pt-1">
               <Button variant="outline" onClick={() => setEditing(null)}>Cancel</Button>
-              <Button className="bg-teal-700 hover:bg-teal-800" onClick={handleUpdate} disabled={updateMember.isPending} data-testid="button-save-member">
+              <Button className="bg-red-700 hover:bg-red-800" onClick={handleUpdate} disabled={updateMember.isPending} data-testid="button-save-member">
                 {updateMember.isPending ? "Saving..." : "Save"}
               </Button>
             </div>

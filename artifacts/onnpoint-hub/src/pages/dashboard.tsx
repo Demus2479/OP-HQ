@@ -16,7 +16,7 @@ export default function DashboardPage() {
         <div className="flex items-center justify-between">
           <h1 className="text-2xl font-bold text-slate-900">Dashboard</h1>
           <div className="flex gap-2">
-            <button className="bg-teal-700 text-white px-4 py-2 rounded-md hover:bg-teal-800 transition-colors text-sm font-medium">New Quote</button>
+            <button className="bg-red-700 text-white px-4 py-2 rounded-md hover:bg-red-800 transition-colors text-sm font-medium">New Quote</button>
             <button className="bg-slate-900 text-white px-4 py-2 rounded-md hover:bg-slate-800 transition-colors text-sm font-medium">New Project</button>
           </div>
         </div>

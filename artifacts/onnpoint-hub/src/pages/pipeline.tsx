@@ -37,7 +37,7 @@ function KanbanCard({ item, onClick }: { item: any; onClick: () => void }) {
       {...listeners}
       onClick={onClick}
       data-testid={`card-item-${item.id}`}
-      className={`bg-white rounded-md shadow-sm border cursor-pointer hover:shadow-md hover:border-teal-300 transition-all ${isDragging ? "opacity-40" : ""} ${overdue ? "border-red-200" : "border-slate-200"}`}
+      className={`bg-white rounded-md shadow-sm border cursor-pointer hover:shadow-md hover:border-red-300 transition-all ${isDragging ? "opacity-40" : ""} ${overdue ? "border-red-200" : "border-slate-200"}`}
     >
       <div className="p-3">
         <div className="flex items-start justify-between gap-2 mb-2">
@@ -52,7 +52,7 @@ function KanbanCard({ item, onClick }: { item: any; onClick: () => void }) {
         {item.serviceNames?.length > 0 && (
           <div className="flex flex-wrap gap-1 mb-2">
             {item.serviceNames.slice(0, 2).map((svc: string) => (
-              <span key={svc} className="text-[10px] px-1.5 py-0.5 bg-teal-50 text-teal-700 rounded">{svc}</span>
+              <span key={svc} className="text-[10px] px-1.5 py-0.5 bg-red-50 text-red-700 rounded">{svc}</span>
             ))}
             {item.serviceNames.length > 2 && (
               <span className="text-[10px] px-1.5 py-0.5 bg-slate-100 text-slate-500 rounded">+{item.serviceNames.length - 2}</span>
@@ -62,7 +62,7 @@ function KanbanCard({ item, onClick }: { item: any; onClick: () => void }) {
         <div className="flex items-center justify-between mt-2 pt-2 border-t border-slate-100">
           <div className="flex items-center gap-1">
             {item.assignees?.slice(0, 3).map((a: any) => (
-              <div key={a.id} className="h-5 w-5 rounded-full bg-teal-600 flex items-center justify-center text-[9px] text-white font-medium border border-white" title={a.name}>
+              <div key={a.id} className="h-5 w-5 rounded-full bg-red-600 flex items-center justify-center text-[9px] text-white font-medium border border-white" title={a.name}>
                 {a.name[0]}
               </div>
             ))}
@@ -85,7 +85,7 @@ function KanbanCard({ item, onClick }: { item: any; onClick: () => void }) {
               <span>{item.subtaskCompletedCount}/{item.subtaskCount}</span>
             </div>
             <div className="h-1 bg-slate-100 rounded-full overflow-hidden">
-              <div className="h-full bg-teal-500 rounded-full" style={{ width: `${(item.subtaskCompletedCount / item.subtaskCount) * 100}%` }} />
+              <div className="h-full bg-red-500 rounded-full" style={{ width: `${(item.subtaskCompletedCount / item.subtaskCount) * 100}%` }} />
             </div>
           </div>
         )}
@@ -99,7 +99,7 @@ function KanbanColumn({ stage, items, onCardClick }: { stage: any; items: any[];
   const totalValue = items.reduce((sum: number, i: any) => sum + (i.valueGbp ? Number(i.valueGbp) : 0), 0);
 
   return (
-    <div className={`w-72 flex flex-col bg-slate-100 rounded-lg max-h-full shrink-0 transition-colors ${isOver ? "bg-teal-50 ring-2 ring-teal-300" : ""}`}>
+    <div className={`w-72 flex flex-col bg-slate-100 rounded-lg max-h-full shrink-0 transition-colors ${isOver ? "bg-red-50 ring-2 ring-red-400" : ""}`}>
       <div className="p-3 border-b border-slate-200 sticky top-0 bg-inherit rounded-t-lg z-10">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -180,7 +180,7 @@ export default function PipelinePage() {
       <div className="flex flex-col h-full gap-4">
         <div className="flex items-center justify-between shrink-0">
           <h1 className="text-2xl font-bold text-slate-900">Pipeline</h1>
-          <Button className="bg-teal-700 hover:bg-teal-800" onClick={() => setShowCreate(true)} data-testid="button-new-item">
+          <Button className="bg-red-700 hover:bg-red-800" onClick={() => setShowCreate(true)} data-testid="button-new-item">
             <Plus className="mr-2 h-4 w-4" /> New Item
           </Button>
         </div>
@@ -204,7 +204,7 @@ export default function PipelinePage() {
 
           <DragOverlay>
             {activeItem ? (
-              <div className="bg-white rounded-md shadow-xl border-2 border-teal-400 p-3 w-72 opacity-90">
+              <div className="bg-white rounded-md shadow-xl border-2 border-red-400 p-3 w-72 opacity-90">
                 <p className="font-medium text-slate-900 text-sm">{activeItem.title}</p>
                 {activeItem.clientName && <p className="text-xs text-slate-500 mt-1">{activeItem.clientName}</p>}
               </div>
@@ -262,7 +262,7 @@ export default function PipelinePage() {
             </div>
             <div className="flex justify-end gap-2 pt-1">
               <Button variant="outline" onClick={() => setShowCreate(false)}>Cancel</Button>
-              <Button className="bg-teal-700 hover:bg-teal-800" onClick={handleCreate} disabled={createItem.isPending} data-testid="button-create-item">
+              <Button className="bg-red-700 hover:bg-red-800" onClick={handleCreate} disabled={createItem.isPending} data-testid="button-create-item">
                 {createItem.isPending ? "Creating..." : "Create"}
               </Button>
             </div>

@@ -12,7 +12,7 @@ export default function ClientsPage() {
       <div className="grid gap-6">
         <div className="flex items-center justify-between">
           <h1 className="text-2xl font-bold text-slate-900">Clients</h1>
-          <Button className="bg-teal-700 hover:bg-teal-800">
+          <Button className="bg-red-700 hover:bg-red-800">
             <Plus className="mr-2 h-4 w-4" /> Add Client
           </Button>
         </div>

@@ -57,17 +57,17 @@ const clerkAppearance = {
     headerSubtitle: "text-slate-500",
     socialButtonsBlockButtonText: "text-slate-700",
     formFieldLabel: "text-slate-700 font-medium",
-    footerActionLink: "text-teal-700 hover:text-teal-600",
+    footerActionLink: "text-red-700 hover:text-red-600",
     footerActionText: "text-slate-500",
     dividerText: "text-slate-400",
-    identityPreviewEditButton: "text-teal-700",
+    identityPreviewEditButton: "text-red-700",
     formFieldSuccessText: "text-green-600",
     alertText: "text-slate-700",
     logoBox: "flex justify-center",
     logoImage: "h-10 w-auto",
     socialButtonsBlockButton: "border border-slate-200 hover:bg-slate-50",
-    formButtonPrimary: "bg-teal-700 hover:bg-teal-800 text-white",
-    formFieldInput: "border-slate-200 bg-slate-50 text-slate-900 focus:border-teal-500 focus:ring-teal-500",
+    formButtonPrimary: "bg-red-700 hover:bg-red-800 text-white",
+    formFieldInput: "border-slate-200 bg-slate-50 text-slate-900 focus:border-red-500 focus:ring-red-500",
     footerAction: "bg-slate-50 border-t border-slate-100",
     dividerLine: "bg-slate-200",
     alert: "border border-slate-200",
@@ -123,7 +123,7 @@ function HomeRedirect() {
         <div className="min-h-[100dvh] flex items-center justify-center flex-col bg-slate-50">
            <h1 className="text-4xl font-bold text-slate-900 mb-4">OnnPoint Hub</h1>
            <p className="text-lg text-slate-600 mb-8">Precision-engineered operations for civil engineering design.</p>
-           <button onClick={() => setLocation("/sign-in")} className="bg-teal-700 text-white px-6 py-3 rounded-lg font-medium hover:bg-teal-800 transition-colors">Sign In</button>
+           <button onClick={() => setLocation("/sign-in")} className="bg-red-700 text-white px-6 py-3 rounded-lg font-medium hover:bg-red-800 transition-colors">Sign In</button>
         </div>
       </Show>
     </>

@@ -131,7 +131,7 @@ export default function SettingsPage() {
         <div className="bg-white border border-slate-200 rounded-lg p-6">
           <div className="flex items-center justify-between mb-5">
             <h2 className="text-lg font-semibold text-slate-900">Company Profile</h2>
-            <Button className="bg-teal-700 hover:bg-teal-800 h-9" onClick={handleSaveSettings} disabled={updateSettings.isPending} data-testid="button-save-settings">
+            <Button className="bg-red-700 hover:bg-red-800 h-9" onClick={handleSaveSettings} disabled={updateSettings.isPending} data-testid="button-save-settings">
               <Save className="mr-2 h-4 w-4" />{updateSettings.isPending ? "Saving..." : "Save Changes"}
             </Button>
           </div>
@@ -284,7 +284,7 @@ export default function SettingsPage() {
             </div>
             <div className="flex justify-end gap-2 pt-1">
               <Button variant="outline" onClick={() => setShowStageDialog(false)}>Cancel</Button>
-              <Button className="bg-teal-700 hover:bg-teal-800" onClick={handleSaveStage} data-testid="button-save-stage">
+              <Button className="bg-red-700 hover:bg-red-800" onClick={handleSaveStage} data-testid="button-save-stage">
                 {editingStage?.id ? "Update" : "Create"}
               </Button>
             </div>
@@ -317,7 +317,7 @@ export default function SettingsPage() {
             </div>
             <div className="flex justify-end gap-2 pt-1">
               <Button variant="outline" onClick={() => setShowServiceDialog(false)}>Cancel</Button>
-              <Button className="bg-teal-700 hover:bg-teal-800" onClick={handleSaveService} data-testid="button-save-service">
+              <Button className="bg-red-700 hover:bg-red-800" onClick={handleSaveService} data-testid="button-save-service">
                 {editingService?.id ? "Update" : "Create"}
               </Button>
             </div>
