@@ -1269,16 +1269,10 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                       {orderedColKeys.map(key => {
                         if (key in BUILTIN_COL_CONFIG) {
                           const cfg = BUILTIN_COL_CONFIG[key];
-                          return (
-                            <td key={key} className={`px-3 py-1 text-[10px] font-semibold text-slate-400 uppercase tracking-wider ${cfg.minWidth}`}>
-                              {cfg.defaultLabel}
-                            </td>
-                          );
+                          return <BuiltinHeader key={key} id={key} defaultLabel={cfg.defaultLabel} boardType={boardType} minWidth={cfg.minWidth} {...colDragProps(key)} />;
                         }
                         const col = customColumns.find(c => `c${c.id}` === key);
-                        if (col) return (
-                          <td key={key} className="px-3 py-1 text-[10px] font-semibold text-slate-400 uppercase tracking-wider">{col.name}</td>
-                        );
+                        if (col) return <ColumnHeader key={key} col={col} boardType={boardType} {...colDragProps(key)} />;
                         return null;
                       })}
                     </tr>
