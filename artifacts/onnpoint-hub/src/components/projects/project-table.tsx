@@ -1128,7 +1128,7 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
         onDrop={e => { if (draggedGroupIdRef.current) onGroupDrop(e); }}
       >
         <table className="min-w-full text-sm border-separate" style={{ borderSpacing: '0 4px' }}>
-          <thead className="sticky top-0 z-10 bg-white">
+          <thead className="sticky top-0 z-10 bg-red-50">
             <tr className="border-b-2 border-slate-200">
               {/* Select-all checkbox */}
               <th className="w-8 px-2 py-2.5">
