@@ -1128,31 +1128,6 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
         onDrop={e => { if (draggedGroupIdRef.current) onGroupDrop(e); }}
       >
         <table className="min-w-full text-sm border-separate" style={{ borderSpacing: '0 4px' }}>
-          <thead className="sticky top-0 z-10 bg-red-50">
-            <tr className="border-b-2 border-slate-200">
-              {/* Select-all checkbox */}
-              <th className="w-8 px-2 py-2.5">
-                <input
-                  type="checkbox"
-                  checked={allChecked}
-                  ref={el => { if (el) el.indeterminate = someChecked && !allChecked; }}
-                  onChange={toggleAll}
-                  className="h-3.5 w-3.5 accent-red-700 cursor-pointer rounded"
-                />
-              </th>
-              <th className="w-4 p-0" />
-              <th className="w-1 p-0" />
-              {orderedColKeys.map(key => {
-                if (key in BUILTIN_COL_CONFIG) {
-                  const cfg = BUILTIN_COL_CONFIG[key];
-                  return <BuiltinHeader key={key} id={key} defaultLabel={cfg.defaultLabel} boardType={boardType} minWidth={cfg.minWidth} {...colDragProps(key)} />;
-                }
-                const col = customColumns.find(c => `c${c.id}` === key);
-                if (col) return <ColumnHeader key={key} col={col} boardType={boardType} {...colDragProps(key)} />;
-                return null;
-              })}
-            </tr>
-          </thead>
 
           <tbody>
             {pageStages.map(stage => {
@@ -1276,6 +1251,38 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                       </div>
                     </td>
                   </tr>
+
+                  {/* Per-group column labels */}
+                  {!isCollapsed && (
+                    <tr style={{ backgroundColor: `color-mix(in srgb, ${stage.color} 10%, #f8fafc)` }}>
+                      <td className="w-8 px-2 py-1">
+                        <input
+                          type="checkbox"
+                          checked={allChecked}
+                          ref={el => { if (el) el.indeterminate = someChecked && !allChecked; }}
+                          onChange={toggleAll}
+                          className="h-3.5 w-3.5 accent-red-700 cursor-pointer rounded"
+                        />
+                      </td>
+                      <td className="w-4 p-0" />
+                      <td className="w-1 p-0" />
+                      {orderedColKeys.map(key => {
+                        if (key in BUILTIN_COL_CONFIG) {
+                          const cfg = BUILTIN_COL_CONFIG[key];
+                          return (
+                            <td key={key} className={`px-3 py-1 text-[10px] font-semibold text-slate-400 uppercase tracking-wider ${cfg.minWidth}`}>
+                              {cfg.defaultLabel}
+                            </td>
+                          );
+                        }
+                        const col = customColumns.find(c => `c${c.id}` === key);
+                        if (col) return (
+                          <td key={key} className="px-3 py-1 text-[10px] font-semibold text-slate-400 uppercase tracking-wider">{col.name}</td>
+                        );
+                        return null;
+                      })}
+                    </tr>
+                  )}
 
                   {/* Top-of-group drop indicator (insert before first item) */}
                   {!isCollapsed && draggedId && dropIndicator?.stageId === stage.id && dropIndicator?.afterId === null && (
