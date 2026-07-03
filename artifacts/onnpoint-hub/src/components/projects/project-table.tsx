@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect, useMemo } from "react";
 import {
   useListStages, useListClients, useMoveItem, useCreateItem,
-  useUpdateStage, useCreateStage, useDeleteStage, useUpdateItem, useDeleteItem,
+  useUpdateStage, useCreateStage, useDeleteStage, useReorderStages, useUpdateItem, useDeleteItem,
   useGetItemServices, useSetItemServices, useListServices,
   getListItemsQueryKey, getListStagesQueryKey, getGetItemServicesQueryKey,
 } from "@workspace/api-client-react";
@@ -724,6 +724,7 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
   const updateStage = useUpdateStage();
   const createStage = useCreateStage();
   const deleteStage = useDeleteStage();
+  const reorderStages = useReorderStages();
   const updateItem = useUpdateItem();
   const deleteItem = useDeleteItem();
 
@@ -788,6 +789,10 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
   // dropIndicator: where the insertion line is shown
   // afterId = null → insert at top of the stage
   const [dropIndicator, setDropIndicator] = useState<{ stageId: number; afterId: number | null } | null>(null);
+
+  // Group drag & drop (reorder groups)
+  const [draggedGroupId, setDraggedGroupId] = useState<number | null>(null);
+  const [dropBeforeGroupId, setDropBeforeGroupId] = useState<number | "end" | null>(null);
 
   // Column drag & drop — order persisted in localStorage
   const colOrderStorageKey = `col-order-${boardType}`;
@@ -986,6 +991,49 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
     await executeReorder(id, stageId, lastId);
   }
 
+  // ── Group reorder drag handlers ──────────────────────────────────────────
+  function onGroupDragStart(e: React.DragEvent, stageId: number) {
+    e.stopPropagation();
+    e.dataTransfer.effectAllowed = "move";
+    setDraggedGroupId(stageId);
+  }
+
+  function onGroupHeaderDragOver(e: React.DragEvent, stageId: number) {
+    if (!draggedGroupId || draggedGroupId === stageId) return;
+    e.preventDefault();
+    e.stopPropagation();
+    e.dataTransfer.dropEffect = "move";
+    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    if (e.clientY < rect.top + rect.height / 2) {
+      setDropBeforeGroupId(stageId);
+    } else {
+      const idx = pageStages.findIndex(s => s.id === stageId);
+      const next = pageStages[idx + 1];
+      setDropBeforeGroupId(next ? next.id : "end");
+    }
+  }
+
+  async function onGroupDrop(e: React.DragEvent) {
+    e.preventDefault();
+    e.stopPropagation();
+    const gid = draggedGroupId;
+    const before = dropBeforeGroupId;
+    setDraggedGroupId(null);
+    setDropBeforeGroupId(null);
+    if (!gid || before === null) return;
+    const sorted = [...pageStages];
+    const dragged = sorted.find(s => s.id === gid);
+    if (!dragged) return;
+    const without = sorted.filter(s => s.id !== gid);
+    const newOrder = before === "end"
+      ? [...without, dragged]
+      : (() => { const i = without.findIndex(s => s.id === before); return i === -1 ? [...without, dragged] : [...without.slice(0, i), dragged, ...without.slice(i)]; })();
+    try {
+      await reorderStages.mutateAsync({ data: { stageIds: newOrder.map(s => s.id) } });
+      queryClient.invalidateQueries({ queryKey: getListStagesQueryKey() });
+    } catch { toast.error("Failed to reorder groups"); }
+  }
+
   async function handleCreate() {
     if (!createForm.title.trim()) { toast.error("Title is required"); return; }
     const stageId = createStageId ?? defaultNewStageId ?? pageStageIds[0];
@@ -1092,16 +1140,34 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
 
               return (
                 <React.Fragment key={`sg-${stage.id}`}>
+                  {/* Group drop indicator — above this group */}
+                  {dropBeforeGroupId === stage.id && (
+                    <tr className="pointer-events-none">
+                      <td colSpan={totalCols} className="p-0 pb-0.5">
+                        <div className="h-0.5 bg-blue-400 mx-2 rounded-full shadow" />
+                      </td>
+                    </tr>
+                  )}
                   {/* Group header — drop zone + inline rename */}
                   <tr
-                    className="transition-colors group/hdr"
+                    className={`transition-colors group/hdr${draggedGroupId === stage.id ? " opacity-40" : ""}`}
                     style={{ backgroundColor: isHeaderDropTarget ? '#fee2e2' : `color-mix(in srgb, ${stage.color} 55%, #334155)` }}
-                    onDragOver={e => onStageHeaderDragOver(e, stage.id)}
-                    onDragLeave={e => onStageHeaderDragLeave(e)}
-                    onDrop={e => onStageHeaderDrop(e, stage.id)}
+                    onDragOver={e => draggedGroupId ? onGroupHeaderDragOver(e, stage.id) : onStageHeaderDragOver(e, stage.id)}
+                    onDragLeave={e => { if (!draggedGroupId) onStageHeaderDragLeave(e); }}
+                    onDrop={e => draggedGroupId ? onGroupDrop(e) : onStageHeaderDrop(e, stage.id)}
                   >
                     <td colSpan={totalCols} className="rounded-xl px-0 py-0 overflow-hidden">
                       <div className="flex items-center gap-3 px-4 py-2">
+                        {/* Drag handle */}
+                        <div
+                          className="cursor-grab active:cursor-grabbing text-white/30 hover:text-white/70 flex-shrink-0 transition-colors"
+                          draggable
+                          onDragStart={e => onGroupDragStart(e, stage.id)}
+                          onDragEnd={() => { setDraggedGroupId(null); setDropBeforeGroupId(null); }}
+                          title="Drag to reorder group"
+                        >
+                          <GripVertical className="h-4 w-4" />
+                        </div>
                         <label
                           className="w-3 h-3 rounded-sm flex-shrink-0 cursor-pointer ring-1 ring-white/30 hover:ring-2 hover:ring-white/60 transition-shadow"
                           style={{ backgroundColor: stage.color }}
@@ -1362,6 +1428,15 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                 </React.Fragment>
               );
             })}
+
+            {/* Group drop indicator — after all groups */}
+            {dropBeforeGroupId === "end" && (
+              <tr className="pointer-events-none">
+                <td colSpan={totalCols} className="p-0 pb-0.5">
+                  <div className="h-0.5 bg-blue-400 mx-2 rounded-full shadow" />
+                </td>
+              </tr>
+            )}
 
             {/* Add group row — bottom of table */}
             <tr>
