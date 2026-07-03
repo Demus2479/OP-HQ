@@ -505,8 +505,8 @@ function BuiltinCell({ type, value, onSave, options, placeholder = "—" }: {
 // ── Sub-item rows — item services with Monday.com-style columns ───────────────
 type SvcRow = { serviceId: number; serviceName: string; description: string; qty: string; unitPrice: string; };
 
-function SubItemRows({ itemId, stageColor, totalCols }: {
-  itemId: number; stageColor: string; totalCols: number;
+function SubItemRows({ itemId, stageColor, totalCols, onTotalChange }: {
+  itemId: number; stageColor: string; totalCols: number; onTotalChange?: (total: number) => void;
 }) {
   const queryClient = useQueryClient();
   const { data: apiRows = [], isLoading } = useGetItemServices(itemId);
@@ -515,19 +515,22 @@ function SubItemRows({ itemId, stageColor, totalCols }: {
 
   const [rows, setRows] = useState<SvcRow[]>([]);
   const rowsRef = useRef<SvcRow[]>([]);
+  // Keep catalog in a ref so it doesn't re-trigger the sync effect on every render
+  const catalogRef = useRef(catalog);
+  useEffect(() => { catalogRef.current = catalog; }, [catalog]);
 
-  // Sync local rows when API data arrives / changes
+  // Sync local rows only when API data changes (use catalogRef to avoid infinite loop)
   useEffect(() => {
     const mapped: SvcRow[] = apiRows.map(s => ({
       serviceId: s.serviceId,
       serviceName: s.serviceName,
-      description: catalog.find(c => c.id === s.serviceId)?.description ?? "",
+      description: catalogRef.current.find(c => c.id === s.serviceId)?.description ?? "",
       qty: s.qty != null ? String(s.qty) : "1",
       unitPrice: s.unitPrice != null ? String(s.unitPrice) : "",
     }));
     setRows(mapped);
     rowsRef.current = mapped;
-  }, [apiRows, catalog]);
+  }, [apiRows]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function persist(updated: SvcRow[]) {
     try {
@@ -542,6 +545,8 @@ function SubItemRows({ itemId, stageColor, totalCols }: {
         },
       });
       queryClient.invalidateQueries({ queryKey: getGetItemServicesQueryKey(itemId) });
+      const newTotal = updated.reduce((s, r) => s + (parseFloat(r.qty) || 0) * (parseFloat(r.unitPrice) || 0), 0);
+      onTotalChange?.(newTotal);
     } catch { toast.error("Failed to save services"); }
   }
 
@@ -1299,6 +1304,7 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                           itemId={item.id}
                           stageColor={stage.color ?? "#64748b"}
                           totalCols={totalCols}
+                          onTotalChange={total => saveItemField(item.id, { valueGbp: total })}
                         />
                       )}
                       </React.Fragment>
