@@ -1176,7 +1176,7 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                   <tr
                     ref={el => { if (el) groupHeaderRefs.current.set(stage.id, el); else groupHeaderRefs.current.delete(stage.id); }}
                     className={`transition-colors group/hdr${draggedGroupId === stage.id ? " opacity-40" : ""}`}
-                    style={{ backgroundColor: isHeaderDropTarget ? '#fee2e2' : `color-mix(in srgb, ${stage.color} 55%, #334155)` }}
+                    style={{ backgroundColor: isHeaderDropTarget ? '#fee2e2' : `color-mix(in srgb, ${stage.color} 20%, #f1f5f9)` }}
                     onDragOver={e => { if (!draggedGroupIdRef.current) onStageHeaderDragOver(e, stage.id); }}
                     onDragLeave={e => { if (!draggedGroupIdRef.current) onStageHeaderDragLeave(e); }}
                     onDrop={e => { if (!draggedGroupIdRef.current) onStageHeaderDrop(e, stage.id); }}
@@ -1185,7 +1185,7 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                       <div className="flex items-center gap-3 px-4 py-2">
                         {/* Drag handle */}
                         <div
-                          className="cursor-grab active:cursor-grabbing text-white/30 hover:text-white/70 flex-shrink-0 transition-colors"
+                          className="cursor-grab active:cursor-grabbing text-slate-400 hover:text-slate-600 flex-shrink-0 transition-colors"
                           draggable
                           onDragStart={e => onGroupDragStart(e, stage.id)}
                           onDragEnd={() => { draggedGroupIdRef.current = null; setDraggedGroupId(null); setDropBeforeGroupId(null); }}
@@ -1194,7 +1194,7 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                           <GripVertical className="h-4 w-4" />
                         </div>
                         <label
-                          className="w-3 h-3 rounded-sm flex-shrink-0 cursor-pointer ring-1 ring-white/30 hover:ring-2 hover:ring-white/60 transition-shadow"
+                          className="w-3 h-3 rounded-sm flex-shrink-0 cursor-pointer ring-1 ring-black/10 hover:ring-2 hover:ring-black/20 transition-shadow"
                           style={{ backgroundColor: stage.color }}
                           title="Change group colour"
                         >
@@ -1210,7 +1210,7 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                             }}
                           />
                         </label>
-                        <button onClick={() => toggleStage(stage.id)} className="text-white/70 hover:text-white flex-shrink-0 transition-colors">
+                        <button onClick={() => toggleStage(stage.id)} className="text-slate-400 hover:text-slate-600 flex-shrink-0 transition-colors">
                           {isCollapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
                         </button>
 
@@ -1239,15 +1239,15 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                         ) : (
                           <button
                             onClick={() => { setEditingGroupId(stage.id); setGroupNameDraft(stage.name); }}
-                            className="group/name flex items-center gap-1.5 font-semibold text-white hover:text-white/90 transition-colors"
+                            className="group/name flex items-center gap-1.5 font-semibold text-slate-700 hover:text-slate-900 transition-colors"
                             title="Click to rename group"
                           >
                             {stage.name}
-                            <Pencil className="h-3 w-3 text-white/40 opacity-0 group-hover/name:opacity-100 transition-opacity" />
+                            <Pencil className="h-3 w-3 text-slate-400 opacity-0 group-hover/name:opacity-100 transition-opacity" />
                           </button>
                         )}
 
-                        <span className="text-xs bg-white/20 text-white px-2 py-0.5 rounded-full font-medium">{stageItems.length}</span>
+                        <span className="text-xs bg-slate-200 text-slate-600 px-2 py-0.5 rounded-full font-medium">{stageItems.length}</span>
                         {isHeaderDropTarget && draggedId && (
                           <span className="text-xs text-red-600 font-medium ml-1 flex items-center gap-1">
                             <MoveRight className="h-3.5 w-3.5" /> Drop to move here
@@ -1268,7 +1268,7 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                               toast.success("Group deleted");
                             } catch { toast.error("Failed to delete group"); }
                           }}
-                          className="opacity-0 group-hover/hdr:opacity-100 transition-opacity text-white/50 hover:text-white p-1 rounded hover:bg-white/10 flex-shrink-0 mr-1"
+                          className="opacity-0 group-hover/hdr:opacity-100 transition-opacity text-slate-400 hover:text-red-500 p-1 rounded hover:bg-red-50 flex-shrink-0 mr-1"
                           title="Delete group"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
