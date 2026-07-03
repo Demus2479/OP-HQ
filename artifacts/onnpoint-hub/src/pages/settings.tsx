@@ -1,0 +1,329 @@
+import { useState, useEffect } from "react";
+import { AppShell } from "@/components/layout/app-shell";
+import {
+  useGetSettings, useUpdateSettings, useListStages, useListServices,
+  useCreateStage, useUpdateStage, useDeleteStage, useReorderStages,
+  useCreateService, useUpdateService, useDeleteService,
+  getGetSettingsQueryKey, getListStagesQueryKey, getListServicesQueryKey,
+} from "@workspace/api-client-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Pencil, Trash2, Plus, GripVertical, Save } from "lucide-react";
+import { toast } from "sonner";
+
+export default function SettingsPage() {
+  const queryClient = useQueryClient();
+  const { data: settings, isLoading: settingsLoading } = useGetSettings();
+  const { data: stages, isLoading: stagesLoading } = useListStages();
+  const { data: services, isLoading: servicesLoading } = useListServices();
+
+  const updateSettings = useUpdateSettings();
+  const createStage = useCreateStage();
+  const updateStage = useUpdateStage();
+  const deleteStage = useDeleteStage();
+  const createService = useCreateService();
+  const updateService = useUpdateService();
+  const deleteService = useDeleteService();
+
+  const [settingsForm, setSettingsForm] = useState({
+    companyName: "", address: "", phone: "", email: "", website: "",
+    vatNumber: "", invoicePrefix: "", bankDetails: "", defaultPaymentTerms: "", defaultVatRate: "",
+  });
+
+  useEffect(() => {
+    if (settings) {
+      setSettingsForm({
+        companyName: settings.companyName || "",
+        address: settings.address || "",
+        phone: settings.phone || "",
+        email: settings.email || "",
+        website: settings.website || "",
+        vatNumber: settings.vatNumber || "",
+        invoicePrefix: settings.invoicePrefix || "",
+        bankDetails: settings.bankDetails || "",
+        defaultPaymentTerms: settings.defaultPaymentTerms || "",
+        defaultVatRate: String(settings.defaultVatRate || ""),
+      });
+    }
+  }, [settings]);
+
+  async function handleSaveSettings() {
+    try {
+      await updateSettings.mutateAsync({ data: settingsForm as Parameters<typeof updateSettings.mutateAsync>[0]["data"] });
+      queryClient.invalidateQueries({ queryKey: getGetSettingsQueryKey() });
+      toast.success("Settings saved");
+    } catch {
+      toast.error("Failed to save settings");
+    }
+  }
+
+  const [showStageDialog, setShowStageDialog] = useState(false);
+  const [editingStage, setEditingStage] = useState<{ id?: number; name: string; color: string } | null>(null);
+
+  async function handleSaveStage() {
+    if (!editingStage) return;
+    try {
+      if (editingStage.id) {
+        await updateStage.mutateAsync({ data: { name: editingStage.name, color: editingStage.color }, params: { id: editingStage.id } });
+      } else {
+        await createStage.mutateAsync({ data: { name: editingStage.name, color: editingStage.color } });
+      }
+      queryClient.invalidateQueries({ queryKey: getListStagesQueryKey() });
+      toast.success(editingStage.id ? "Stage updated" : "Stage created");
+      setShowStageDialog(false);
+    } catch {
+      toast.error("Failed to save stage");
+    }
+  }
+
+  async function handleDeleteStage(id: number) {
+    if (!confirm("Delete this stage? Items in this stage must be moved first.")) return;
+    try {
+      await deleteStage.mutateAsync({ params: { id } });
+      queryClient.invalidateQueries({ queryKey: getListStagesQueryKey() });
+      toast.success("Stage deleted");
+    } catch {
+      toast.error("Failed to delete stage");
+    }
+  }
+
+  const [showServiceDialog, setShowServiceDialog] = useState(false);
+  const [editingService, setEditingService] = useState<{ id?: number; name: string; description: string; defaultPrice: string; category: string } | null>(null);
+
+  async function handleSaveService() {
+    if (!editingService) return;
+    try {
+      if (editingService.id) {
+        await updateService.mutateAsync({ data: { name: editingService.name, description: editingService.description, defaultPrice: editingService.defaultPrice, category: editingService.category }, params: { id: editingService.id } });
+      } else {
+        await createService.mutateAsync({ data: { name: editingService.name, description: editingService.description, defaultPrice: editingService.defaultPrice, category: editingService.category } });
+      }
+      queryClient.invalidateQueries({ queryKey: getListServicesQueryKey() });
+      toast.success(editingService.id ? "Service updated" : "Service created");
+      setShowServiceDialog(false);
+    } catch {
+      toast.error("Failed to save service");
+    }
+  }
+
+  async function handleDeleteService(id: number) {
+    if (!confirm("Delete this service?")) return;
+    try {
+      await deleteService.mutateAsync({ params: { id } });
+      queryClient.invalidateQueries({ queryKey: getListServicesQueryKey() });
+      toast.success("Service deleted");
+    } catch {
+      toast.error("Failed to delete service");
+    }
+  }
+
+  return (
+    <AppShell>
+      <div className="grid gap-8 max-w-5xl">
+        <h1 className="text-2xl font-bold text-slate-900">Settings</h1>
+
+        {/* Company Profile */}
+        <div className="bg-white border border-slate-200 rounded-lg p-6">
+          <div className="flex items-center justify-between mb-5">
+            <h2 className="text-lg font-semibold text-slate-900">Company Profile</h2>
+            <Button className="bg-teal-700 hover:bg-teal-800 h-9" onClick={handleSaveSettings} disabled={updateSettings.isPending} data-testid="button-save-settings">
+              <Save className="mr-2 h-4 w-4" />{updateSettings.isPending ? "Saving..." : "Save Changes"}
+            </Button>
+          </div>
+          {settingsLoading ? (
+            <div className="h-48 bg-slate-50 animate-pulse rounded-md" />
+          ) : (
+            <div className="grid grid-cols-2 gap-4">
+              <div className="grid gap-1.5">
+                <Label>Company Name</Label>
+                <Input value={settingsForm.companyName} onChange={e => setSettingsForm(f => ({ ...f, companyName: e.target.value }))} data-testid="input-company-name" />
+              </div>
+              <div className="grid gap-1.5">
+                <Label>Email</Label>
+                <Input type="email" value={settingsForm.email} onChange={e => setSettingsForm(f => ({ ...f, email: e.target.value }))} />
+              </div>
+              <div className="grid gap-1.5">
+                <Label>Phone</Label>
+                <Input value={settingsForm.phone} onChange={e => setSettingsForm(f => ({ ...f, phone: e.target.value }))} />
+              </div>
+              <div className="grid gap-1.5">
+                <Label>Website</Label>
+                <Input value={settingsForm.website} onChange={e => setSettingsForm(f => ({ ...f, website: e.target.value }))} />
+              </div>
+              <div className="col-span-2 grid gap-1.5">
+                <Label>Address</Label>
+                <Input value={settingsForm.address} onChange={e => setSettingsForm(f => ({ ...f, address: e.target.value }))} />
+              </div>
+              <div className="grid gap-1.5">
+                <Label>VAT Number</Label>
+                <Input value={settingsForm.vatNumber} onChange={e => setSettingsForm(f => ({ ...f, vatNumber: e.target.value }))} />
+              </div>
+              <div className="grid gap-1.5">
+                <Label>Default VAT Rate (%)</Label>
+                <Input type="number" value={settingsForm.defaultVatRate} onChange={e => setSettingsForm(f => ({ ...f, defaultVatRate: e.target.value }))} />
+              </div>
+              <div className="grid gap-1.5">
+                <Label>Invoice Prefix</Label>
+                <Input value={settingsForm.invoicePrefix} onChange={e => setSettingsForm(f => ({ ...f, invoicePrefix: e.target.value }))} placeholder="OPN" />
+              </div>
+              <div className="grid gap-1.5">
+                <Label>Payment Terms</Label>
+                <Input value={settingsForm.defaultPaymentTerms} onChange={e => setSettingsForm(f => ({ ...f, defaultPaymentTerms: e.target.value }))} />
+              </div>
+              <div className="col-span-2 grid gap-1.5">
+                <Label>Bank Details</Label>
+                <Textarea rows={2} value={settingsForm.bankDetails} onChange={e => setSettingsForm(f => ({ ...f, bankDetails: e.target.value }))} placeholder="Bank, Sort Code, Account Number" />
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Pipeline Stages */}
+        <div className="bg-white border border-slate-200 rounded-lg p-6">
+          <div className="flex items-center justify-between mb-5">
+            <h2 className="text-lg font-semibold text-slate-900">Pipeline Stages</h2>
+            <Button variant="outline" className="h-9" onClick={() => { setEditingStage({ name: "", color: "#6B7280" }); setShowStageDialog(true); }}>
+              <Plus className="mr-2 h-4 w-4" /> Add Stage
+            </Button>
+          </div>
+          {stagesLoading ? (
+            <div className="h-32 bg-slate-50 animate-pulse rounded-md" />
+          ) : (
+            <div className="space-y-2">
+              {stages?.map((stage, idx) => (
+                <div key={stage.id} data-testid={`row-stage-${stage.id}`} className="flex items-center gap-3 py-2 px-3 rounded-md hover:bg-slate-50 border border-slate-100">
+                  <GripVertical className="h-4 w-4 text-slate-300 flex-shrink-0" />
+                  <div className="w-4 h-4 rounded-full flex-shrink-0" style={{ backgroundColor: stage.color }} />
+                  <span className="flex-1 font-medium text-slate-800">{stage.name}</span>
+                  <span className="text-xs text-slate-400">Order {idx + 1}</span>
+                  <Button variant="ghost" size="icon" className="h-7 w-7 text-slate-400 hover:text-slate-700" onClick={() => { setEditingStage({ id: stage.id, name: stage.name, color: stage.color }); setShowStageDialog(true); }}>
+                    <Pencil className="h-3.5 w-3.5" />
+                  </Button>
+                  <Button variant="ghost" size="icon" className="h-7 w-7 text-slate-400 hover:text-red-500" onClick={() => handleDeleteStage(stage.id)}>
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Services Catalog */}
+        <div className="bg-white border border-slate-200 rounded-lg p-6">
+          <div className="flex items-center justify-between mb-5">
+            <h2 className="text-lg font-semibold text-slate-900">Services Catalog</h2>
+            <Button variant="outline" className="h-9" onClick={() => { setEditingService({ name: "", description: "", defaultPrice: "", category: "" }); setShowServiceDialog(true); }}>
+              <Plus className="mr-2 h-4 w-4" /> Add Service
+            </Button>
+          </div>
+          {servicesLoading ? (
+            <div className="h-32 bg-slate-50 animate-pulse rounded-md" />
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Service</TableHead>
+                  <TableHead>Category</TableHead>
+                  <TableHead className="text-right">Default Price</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {services?.map(service => (
+                  <TableRow key={service.id} data-testid={`row-service-${service.id}`}>
+                    <TableCell>
+                      <div className="font-medium text-slate-900">{service.name}</div>
+                      {service.description && <div className="text-xs text-slate-500 mt-0.5">{service.description}</div>}
+                    </TableCell>
+                    <TableCell>
+                      {service.category && (
+                        <span className="inline-flex px-2 py-0.5 rounded-full text-xs bg-slate-100 text-slate-600">{service.category}</span>
+                      )}
+                    </TableCell>
+                    <TableCell className="text-right font-medium">
+                      {service.defaultPrice ? `£${Number(service.defaultPrice).toLocaleString("en-GB", { minimumFractionDigits: 2 })}` : "—"}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <div className="flex justify-end gap-1">
+                        <Button variant="ghost" size="icon" className="h-7 w-7 text-slate-400 hover:text-slate-700" onClick={() => { setEditingService({ id: service.id, name: service.name, description: service.description || "", defaultPrice: service.defaultPrice ? String(service.defaultPrice) : "", category: service.category || "" }); setShowServiceDialog(true); }}>
+                          <Pencil className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button variant="ghost" size="icon" className="h-7 w-7 text-slate-400 hover:text-red-500" onClick={() => handleDeleteService(service.id)}>
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </div>
+      </div>
+
+      {/* Stage Dialog */}
+      <Dialog open={showStageDialog} onOpenChange={setShowStageDialog}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader><DialogTitle>{editingStage?.id ? "Edit Stage" : "Add Stage"}</DialogTitle></DialogHeader>
+          <div className="grid gap-4 py-2">
+            <div className="grid gap-1.5">
+              <Label>Stage Name</Label>
+              <Input value={editingStage?.name || ""} onChange={e => setEditingStage(s => s ? { ...s, name: e.target.value } : null)} data-testid="input-stage-name" />
+            </div>
+            <div className="grid gap-1.5">
+              <Label>Colour</Label>
+              <div className="flex items-center gap-3">
+                <input type="color" value={editingStage?.color || "#6B7280"} onChange={e => setEditingStage(s => s ? { ...s, color: e.target.value } : null)} className="h-10 w-16 rounded border border-slate-200 cursor-pointer" />
+                <Input value={editingStage?.color || ""} onChange={e => setEditingStage(s => s ? { ...s, color: e.target.value } : null)} className="font-mono" />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-1">
+              <Button variant="outline" onClick={() => setShowStageDialog(false)}>Cancel</Button>
+              <Button className="bg-teal-700 hover:bg-teal-800" onClick={handleSaveStage} data-testid="button-save-stage">
+                {editingStage?.id ? "Update" : "Create"}
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Service Dialog */}
+      <Dialog open={showServiceDialog} onOpenChange={setShowServiceDialog}>
+        <DialogContent className="max-w-md">
+          <DialogHeader><DialogTitle>{editingService?.id ? "Edit Service" : "Add Service"}</DialogTitle></DialogHeader>
+          <div className="grid gap-4 py-2">
+            <div className="grid gap-1.5">
+              <Label>Service Name</Label>
+              <Input value={editingService?.name || ""} onChange={e => setEditingService(s => s ? { ...s, name: e.target.value } : null)} data-testid="input-service-name" />
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="grid gap-1.5">
+                <Label>Category</Label>
+                <Input value={editingService?.category || ""} onChange={e => setEditingService(s => s ? { ...s, category: e.target.value } : null)} placeholder="Design, Survey, etc." />
+              </div>
+              <div className="grid gap-1.5">
+                <Label>Default Price (£)</Label>
+                <Input type="number" value={editingService?.defaultPrice || ""} onChange={e => setEditingService(s => s ? { ...s, defaultPrice: e.target.value } : null)} />
+              </div>
+            </div>
+            <div className="grid gap-1.5">
+              <Label>Description</Label>
+              <Textarea rows={2} value={editingService?.description || ""} onChange={e => setEditingService(s => s ? { ...s, description: e.target.value } : null)} />
+            </div>
+            <div className="flex justify-end gap-2 pt-1">
+              <Button variant="outline" onClick={() => setShowServiceDialog(false)}>Cancel</Button>
+              <Button className="bg-teal-700 hover:bg-teal-800" onClick={handleSaveService} data-testid="button-save-service">
+                {editingService?.id ? "Update" : "Create"}
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </AppShell>
+  );
+}

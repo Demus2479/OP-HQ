@@ -1,0 +1,93 @@
+You are an expert full-stack developer who builds beautiful, production-ready SaaS applications. Build a complete, professional web application called **OnnPoint Hub** (or OnnPoint PM / OnnBoard — user can rename easily). It is a custom Monday.com-style project management and operations platform tailored specifically for Onn Point Civil Engineering Design Consultancy (www.onn-point.co.uk).
+
+The app must feel premium, clean, and intuitive like Monday.com: left sidebar navigation, top bar with global search + notifications + user avatar, main content area with board header, view toggles (Kanban | Table | Calendar), filter bar, and smooth interactions. Use a professional engineering color palette (deep navy/teal accents #0F766E or #0D9488, clean whites, subtle grays, high-quality icons from lucide-react). Include smooth animations with framer-motion, optimistic UI updates, and excellent empty states + onboarding.
+
+**Tech Stack (strictly follow this for best results):**
+- Next.js 15/16 (App Router) + TypeScript + Tailwind CSS v4
+- shadcn/ui components (use Sheet/Drawer for item detail, Dialogs, Tables, etc.)
+- Supabase (Auth with email/password or magic links, Postgres database, Realtime subscriptions, Storage for file uploads)
+- @dnd-kit for smooth Kanban drag-and-drop
+- TanStack Table (or shadcn Data Table) for powerful Table view
+- TanStack Query for data fetching/caching
+- Recharts for dashboard charts
+- date-fns for dates
+- @react-pdf/renderer or jsPDF for professional quote & invoice PDFs
+- react-hook-form + zod for forms
+- sonner or react-hot-toast for notifications
+- framer-motion for modals/drawers/animations
+- Responsive design (desktop-first but works on tablet)
+
+**Core Data Model (create proper Supabase schema with RLS where sensible for a small team):**
+- Users / Profiles (with role: Admin, Manager, Engineer, Viewer)
+- Clients (name, company, email, phone, address, notes, linked projects history)
+- One primary **Project Pipeline** board (user can create additional boards later)
+- Pipeline stages / columns (pre-configure 7–8 logical stages; make them editable in Settings: name, color, order)
+- Items (projects/quotes) with rich fields
+- Subtasks / checklists
+- Comments (realtime)
+- Attachments (Supabase Storage)
+- Appointments (linked to items)
+- Invoices (linked to items/clients)
+- Services catalog (preloaded with Onn Point services)
+- Activity log (or derive from comments + status changes)
+
+**Pre-configured Pipeline Stages (Kanban columns, left to right — make editable in Settings):**
+1. New Enquiries (gray/blue)
+2. Quotes (teal)
+3. Pending Client Approval (amber/yellow)
+4. Approved & Kickoff (green)
+5. Site Visits & Surveys (purple)
+6. Design in Progress (indigo)
+7. Review & Final Delivery (orange)
+8. Completed (emerald)
+
+Each Kanban card shows: title, client, £ value, due date (overdue = red), stacked assignee avatars, service tags (max 3 + overflow), priority indicator. Dragging a card between columns updates its stage/status instantly (optimistic + persist to DB + realtime for other users). Add a small activity log entry on move.
+
+**Item Detail View (beautiful right-hand Drawer / Sheet like Monday.com):**
+Open on card click. Include tabs or clear sections:
+- Overview / Details (all editable fields: title, description, client select/create, stage, priority, due date, value £, site address, planning ref, target submission date, notes)
+- Services & Quote Builder (multi-select from Onn Point services list + ability to add custom; optional price/qty per service; auto-calculate or manual total value)
+- Subtasks (add, assign, check off, due dates; progress bar on card)
+- Appointments & Timeline (schedule new appointment linked to this item; view linked appointments)
+- Files & Attachments (drag-drop or button upload to Supabase Storage; list with preview/download for PDFs/images)
+- Comments (realtime thread with user avatars)
+- Activity log
+
+**Key Pages / Sections (sidebar navigation):**
+- **Dashboard**: Stats cards (Active Projects, Pipeline Value £, Quotes Awaiting Response, Appointments This Week, Completion Rate). Quick actions (New Quote, New Project, Schedule Appointment). Recent activity. Small charts (pipeline by stage, revenue). Upcoming appointments list.
+- **Pipeline** (the main Monday-style board): View toggle Kanban | Table | Calendar. Powerful filters (search, by client, assignee, services, date range, priority). + New Item button (defaults to current stage or "New Enquiries"). Saved views or quick filters (e.g. "My Items", "High Value").
+- **Clients**: Table or card view of all clients. Quick "Create Quote for this client" or "New Project". History of linked items.
+- **Appointments**: List + clean calendar view. Filter upcoming/past/by type. Create from here or from item drawer. Types: Site Survey, Percolation Test, CCTV Survey, Client Meeting / Kickoff, Sign-off, Other.
+- **Invoices**: Table of all invoices (status colors: Draft, Sent, Paid, Overdue). Create from Completed project/item (prefill client, value, services). Edit line items, generate beautiful professional PDF (use company logo from Settings, Onn Point branding, payment details). Actions: Mark Sent / Paid, Download PDF. Simple payment tracking.
+- **Team**: List of users, roles, invite flow (Supabase).
+- **Settings**: Company profile (logo upload to Supabase, name "Onn Point", address, phone 01902 585 206, email enquiries@onn-point.co.uk, bank details for invoices). Edit Pipeline stages (add/remove/reorder/color). Services catalog (add/edit default prices if desired). Basic automations/rules. User management.
+
+**Business-Specific Customizations for Onn Point:**
+- Preload realistic services multi-select: Highway Design, Detailed Drainage Design, SuDS Reports/Strategies, Flood Risk Assessments (FRA), Percolation Testing (BRE 365), CCTV Drainage Surveys, Soakaway Calculations, Storm Water Attenuation, Swept Path Analysis, Junction Design, Section 38/278/104/185 Applications, Hydraulic Calculations/Modelling, Foul & Surface Water Drainage Strategies, SAB Applications, Drop Kerb Applications, etc. + ability to add custom per item.
+- Workflow focus: Quote delivery → get signed/approved → schedule appointment (kickoff/site visit) → update project → design deliverables → client review → completed → invoice.
+- "Convert Quote to Project" or "Approve & Schedule Kickoff Appointment" quick actions in item detail or on status change to Approved stage.
+- Value field in £. Professional quote/invoice PDFs with Onn Point branding.
+
+**Automations & Smart Workflows (MVP version — easy to extend):**
+- When item moved to "Approved & Kickoff": Show prominent banner "Schedule Kickoff / Site Appointment?" with quick-create form (prefill date ~3–7 days ahead, location from site address). Auto-create linked appointment record and add comment.
+- When moved to "Completed": Offer "Create Invoice from this project" (prefill data).
+- On status changes or new comments: In-app notifications + activity log. (Later: Resend email integration placeholder.)
+- Make it easy to add more rules in Settings (document in README how to extend).
+
+**PDF Generation:**
+- Professional Quote PDF and Invoice PDF using @react-pdf/renderer (or equivalent). Include logo (from Settings), company details, client details, line items/services, totals, terms, nice layout. Download or preview.
+
+**Additional Requirements:**
+- Full Supabase Auth (protected routes). Small-team friendly (everyone sees everything initially; add RLS later if needed).
+- Realtime: Moving cards, new comments, status updates visible live to other users.
+- Seeding: On first run or via script, create 4–6 sample clients, 8–12 sample items spread across stages, 3–4 appointments, 2–3 invoices, 3–4 team users. Make the app immediately demo-able.
+- Global search (items + clients).
+- Excellent mobile responsiveness and accessibility.
+- Clean folder structure, well-commented code, TypeScript everywhere.
+- Generate a comprehensive README.md with: Supabase setup steps (create project, run schema SQL, env vars), how to run locally, how to customize stages/services, how to add new automations, deployment notes, and future roadmap ideas.
+
+**Out of Scope for v1 (keep focused):** Full Gantt/timeline view, advanced permissions/RLS per item, public client portal/quote request form, Stripe payments, complex reporting exports, mobile native app, AI features (unless easy).
+
+After generating the full app, provide clear next steps for the user and a polished README.
+
+Build this exactly as described — make it feel like a high-quality Monday.com alternative built specifically for Onn Point's civil engineering workflow. Prioritize beautiful UX, reliability, and immediate usefulness for a small team.

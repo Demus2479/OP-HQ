@@ -1,0 +1,287 @@
+import { Router } from "express";
+import { db } from "@workspace/db";
+import {
+  itemsTable, stagesTable, clientsTable, teamMembersTable, itemAssigneesTable,
+  itemServicesTable, servicesTable, subtasksTable, attachmentsTable, activityTable
+} from "@workspace/db";
+import { eq, and, inArray, like, or, sql } from "drizzle-orm";
+
+const router = Router();
+
+async function buildItemRow(item: typeof itemsTable.$inferSelect) {
+  const [stage, client, assignees, services, subtaskCounts, itemServiceRows] = await Promise.all([
+    db.select().from(stagesTable).where(eq(stagesTable.id, item.stageId)).then(r => r[0]),
+    item.clientId ? db.select().from(clientsTable).where(eq(clientsTable.id, item.clientId)).then(r => r[0]) : null,
+    db.select({ userId: itemAssigneesTable.userId }).from(itemAssigneesTable).where(eq(itemAssigneesTable.itemId, item.id)),
+    db.select({ serviceId: itemServicesTable.serviceId }).from(itemServicesTable).where(eq(itemServicesTable.itemId, item.id)),
+    db.select().from(subtasksTable).where(eq(subtasksTable.itemId, item.id)),
+    db.select({ serviceId: itemServicesTable.serviceId, serviceName: servicesTable.name })
+      .from(itemServicesTable)
+      .leftJoin(servicesTable, eq(itemServicesTable.serviceId, servicesTable.id))
+      .where(eq(itemServicesTable.itemId, item.id)),
+  ]);
+
+  const assigneeUserIds = assignees.map(a => a.userId);
+  const assigneeMembers = assigneeUserIds.length > 0
+    ? await db.select().from(teamMembersTable).where(inArray(teamMembersTable.id, assigneeUserIds))
+    : [];
+
+  return {
+    ...item,
+    valueGbp: item.valueGbp ? Number(item.valueGbp) : null,
+    stageName: stage?.name ?? null,
+    stageColor: stage?.color ?? null,
+    clientName: client?.name ?? null,
+    assignees: assigneeMembers,
+    serviceNames: itemServiceRows.map(s => s.serviceName ?? ""),
+    subtaskCount: subtaskCounts.length,
+    subtaskCompletedCount: subtaskCounts.filter(s => s.completed).length,
+  };
+}
+
+router.get("/items", async (req, res) => {
+  try {
+    const { stageId, clientId, assigneeId, priority, search, serviceIds } = req.query as Record<string, string>;
+    let allItems = await db.select().from(itemsTable).orderBy(itemsTable.createdAt);
+
+    if (stageId) allItems = allItems.filter(i => i.stageId === Number(stageId));
+    if (clientId) allItems = allItems.filter(i => i.clientId === Number(clientId));
+    if (priority) allItems = allItems.filter(i => i.priority === priority);
+    if (search) allItems = allItems.filter(i => i.title.toLowerCase().includes(search.toLowerCase()) || (i.description ?? "").toLowerCase().includes(search.toLowerCase()));
+
+    if (assigneeId) {
+      const itemsWithAssignee = await db.select({ itemId: itemAssigneesTable.itemId }).from(itemAssigneesTable).where(eq(itemAssigneesTable.userId, assigneeId));
+      const ids = itemsWithAssignee.map(a => a.itemId);
+      allItems = allItems.filter(i => ids.includes(i.id));
+    }
+
+    if (serviceIds) {
+      const ids = (Array.isArray(serviceIds) ? serviceIds : [serviceIds]).map(Number);
+      const itemsWithService = await db.select({ itemId: itemServicesTable.itemId }).from(itemServicesTable).where(inArray(itemServicesTable.serviceId, ids));
+      const itemIds = itemsWithService.map(a => a.itemId);
+      allItems = allItems.filter(i => itemIds.includes(i.id));
+    }
+
+    const enriched = await Promise.all(allItems.map(buildItemRow));
+    res.json(enriched);
+  } catch (err) {
+    res.status(500).json({ error: "Failed to list items" });
+  }
+});
+
+router.post("/items", async (req, res) => {
+  try {
+    const [item] = await db.insert(itemsTable).values(req.body).returning();
+    await db.insert(activityTable).values({
+      type: "item_created",
+      description: `New item "${item.title}" created`,
+      itemId: item.id,
+    });
+    res.status(201).json(await buildItemRow(item));
+  } catch (err) {
+    res.status(400).json({ error: "Failed to create item" });
+  }
+});
+
+router.get("/items/:id", async (req, res) => {
+  try {
+    const [item] = await db.select().from(itemsTable).where(eq(itemsTable.id, Number(req.params.id)));
+    if (!item) return res.status(404).json({ error: "Item not found" });
+
+    const [stage, client, assignees, itemServiceRows] = await Promise.all([
+      db.select().from(stagesTable).where(eq(stagesTable.id, item.stageId)).then(r => r[0]),
+      item.clientId ? db.select().from(clientsTable).where(eq(clientsTable.id, item.clientId)).then(r => r[0]) : null,
+      db.select({ userId: itemAssigneesTable.userId }).from(itemAssigneesTable).where(eq(itemAssigneesTable.itemId, item.id)),
+      db.select({
+        serviceId: itemServicesTable.serviceId,
+        serviceName: servicesTable.name,
+        qty: itemServicesTable.qty,
+        unitPrice: itemServicesTable.unitPrice,
+      }).from(itemServicesTable).leftJoin(servicesTable, eq(itemServicesTable.serviceId, servicesTable.id)).where(eq(itemServicesTable.itemId, item.id)),
+    ]);
+
+    const assigneeMembers = assignees.length > 0
+      ? await db.select().from(teamMembersTable).where(inArray(teamMembersTable.id, assignees.map(a => a.userId)))
+      : [];
+
+    const subtasks = await db.select().from(subtasksTable).where(eq(subtasksTable.itemId, item.id));
+
+    res.json({
+      ...item,
+      valueGbp: item.valueGbp ? Number(item.valueGbp) : null,
+      stageName: stage?.name ?? null,
+      stageColor: stage?.color ?? null,
+      clientName: client?.name ?? null,
+      assignees: assigneeMembers,
+      services: itemServiceRows.map(s => ({
+        serviceId: s.serviceId,
+        serviceName: s.serviceName ?? "",
+        qty: s.qty ? Number(s.qty) : null,
+        unitPrice: s.unitPrice ? Number(s.unitPrice) : null,
+        lineTotal: s.qty && s.unitPrice ? Number(s.qty) * Number(s.unitPrice) : null,
+      })),
+      subtaskCount: subtasks.length,
+      subtaskCompletedCount: subtasks.filter(s => s.completed).length,
+    });
+  } catch (err) {
+    res.status(500).json({ error: "Failed to get item" });
+  }
+});
+
+router.patch("/items/:id", async (req, res) => {
+  try {
+    const [item] = await db.update(itemsTable)
+      .set({ ...req.body, updatedAt: new Date() })
+      .where(eq(itemsTable.id, Number(req.params.id)))
+      .returning();
+    if (!item) return res.status(404).json({ error: "Item not found" });
+    res.json(await buildItemRow(item));
+  } catch (err) {
+    res.status(400).json({ error: "Failed to update item" });
+  }
+});
+
+router.delete("/items/:id", async (req, res) => {
+  try {
+    await db.delete(itemsTable).where(eq(itemsTable.id, Number(req.params.id)));
+    res.status(204).send();
+  } catch (err) {
+    res.status(500).json({ error: "Failed to delete item" });
+  }
+});
+
+router.post("/items/:id/move", async (req, res) => {
+  try {
+    const { stageId } = req.body as { stageId: number };
+    const [prev] = await db.select().from(itemsTable).where(eq(itemsTable.id, Number(req.params.id)));
+    if (!prev) return res.status(404).json({ error: "Item not found" });
+
+    const [prevStage, newStage] = await Promise.all([
+      db.select().from(stagesTable).where(eq(stagesTable.id, prev.stageId)).then(r => r[0]),
+      db.select().from(stagesTable).where(eq(stagesTable.id, stageId)).then(r => r[0]),
+    ]);
+
+    const [item] = await db.update(itemsTable)
+      .set({ stageId, updatedAt: new Date() })
+      .where(eq(itemsTable.id, Number(req.params.id)))
+      .returning();
+
+    await db.insert(activityTable).values({
+      type: "stage_changed",
+      description: `"${item.title}" moved from ${prevStage?.name ?? "?"} to ${newStage?.name ?? "?"}`,
+      itemId: item.id,
+    });
+
+    res.json(await buildItemRow(item));
+  } catch (err) {
+    res.status(500).json({ error: "Failed to move item" });
+  }
+});
+
+router.get("/items/:id/services", async (req, res) => {
+  try {
+    const rows = await db.select({
+      serviceId: itemServicesTable.serviceId,
+      serviceName: servicesTable.name,
+      qty: itemServicesTable.qty,
+      unitPrice: itemServicesTable.unitPrice,
+    }).from(itemServicesTable)
+      .leftJoin(servicesTable, eq(itemServicesTable.serviceId, servicesTable.id))
+      .where(eq(itemServicesTable.itemId, Number(req.params.id)));
+    res.json(rows.map(s => ({
+      serviceId: s.serviceId,
+      serviceName: s.serviceName ?? "",
+      qty: s.qty ? Number(s.qty) : null,
+      unitPrice: s.unitPrice ? Number(s.unitPrice) : null,
+      lineTotal: s.qty && s.unitPrice ? Number(s.qty) * Number(s.unitPrice) : null,
+    })));
+  } catch (err) {
+    res.status(500).json({ error: "Failed to get item services" });
+  }
+});
+
+router.put("/items/:id/services", async (req, res) => {
+  try {
+    const { services } = req.body as { services: Array<{ serviceId: number; qty?: number; unitPrice?: number }> };
+    const itemId = Number(req.params.id);
+    await db.delete(itemServicesTable).where(eq(itemServicesTable.itemId, itemId));
+    if (services.length > 0) {
+      await db.insert(itemServicesTable).values(
+        services.map(s => ({ itemId, serviceId: s.serviceId, qty: s.qty != null ? String(s.qty) : null, unitPrice: s.unitPrice != null ? String(s.unitPrice) : null }))
+      );
+    }
+    const rows = await db.select({
+      serviceId: itemServicesTable.serviceId,
+      serviceName: servicesTable.name,
+      qty: itemServicesTable.qty,
+      unitPrice: itemServicesTable.unitPrice,
+    }).from(itemServicesTable)
+      .leftJoin(servicesTable, eq(itemServicesTable.serviceId, servicesTable.id))
+      .where(eq(itemServicesTable.itemId, itemId));
+    res.json(rows.map(s => ({
+      serviceId: s.serviceId, serviceName: s.serviceName ?? "",
+      qty: s.qty ? Number(s.qty) : null, unitPrice: s.unitPrice ? Number(s.unitPrice) : null,
+      lineTotal: s.qty && s.unitPrice ? Number(s.qty) * Number(s.unitPrice) : null,
+    })));
+  } catch (err) {
+    res.status(500).json({ error: "Failed to set item services" });
+  }
+});
+
+router.get("/items/:id/assignees", async (req, res) => {
+  try {
+    const rows = await db.select({ userId: itemAssigneesTable.userId }).from(itemAssigneesTable).where(eq(itemAssigneesTable.itemId, Number(req.params.id)));
+    const ids = rows.map(r => r.userId);
+    if (ids.length === 0) return res.json([]);
+    const members = await db.select().from(teamMembersTable).where(inArray(teamMembersTable.id, ids));
+    res.json(members);
+  } catch (err) {
+    res.status(500).json({ error: "Failed to get item assignees" });
+  }
+});
+
+router.put("/items/:id/assignees", async (req, res) => {
+  try {
+    const { userIds } = req.body as { userIds: string[] };
+    const itemId = Number(req.params.id);
+    await db.delete(itemAssigneesTable).where(eq(itemAssigneesTable.itemId, itemId));
+    if (userIds.length > 0) {
+      await db.insert(itemAssigneesTable).values(userIds.map(userId => ({ itemId, userId })));
+    }
+    const members = userIds.length > 0
+      ? await db.select().from(teamMembersTable).where(inArray(teamMembersTable.id, userIds))
+      : [];
+    res.json(members);
+  } catch (err) {
+    res.status(500).json({ error: "Failed to set item assignees" });
+  }
+});
+
+router.get("/items/:id/attachments", async (req, res) => {
+  try {
+    const attachments = await db.select().from(attachmentsTable).where(eq(attachmentsTable.itemId, Number(req.params.id)));
+    res.json(attachments);
+  } catch (err) {
+    res.status(500).json({ error: "Failed to list attachments" });
+  }
+});
+
+router.post("/items/:id/attachments", async (req, res) => {
+  try {
+    const [att] = await db.insert(attachmentsTable).values({ ...req.body, itemId: Number(req.params.id) }).returning();
+    res.status(201).json(att);
+  } catch (err) {
+    res.status(400).json({ error: "Failed to create attachment" });
+  }
+});
+
+router.delete("/items/:id/attachments/:attachmentId", async (req, res) => {
+  try {
+    await db.delete(attachmentsTable).where(and(eq(attachmentsTable.id, Number(req.params.attachmentId)), eq(attachmentsTable.itemId, Number(req.params.id))));
+    res.status(204).send();
+  } catch (err) {
+    res.status(500).json({ error: "Failed to delete attachment" });
+  }
+});
+
+export default router;

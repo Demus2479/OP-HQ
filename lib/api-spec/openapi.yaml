@@ -1,22 +1,33 @@
 openapi: 3.1.0
 info:
-  # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: OnnPoint Hub API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
-    description: Health operations
+  - name: clients
+  - name: stages
+  - name: items
+  - name: subtasks
+  - name: comments
+  - name: appointments
+  - name: invoices
+  - name: services
+  - name: activity
+  - name: dashboard
+  - name: team
+  - name: settings
+  - name: storage
+
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -24,13 +35,1596 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  # ── Clients ──────────────────────────────────────────────────────────────
+  /clients:
+    get:
+      operationId: listClients
+      tags: [clients]
+      summary: List all clients
+      parameters:
+        - in: query
+          name: search
+          schema: { type: string }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Client"
+    post:
+      operationId: createClient
+      tags: [clients]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClientInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Client"
+
+  /clients/{id}:
+    get:
+      operationId: getClient
+      tags: [clients]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Client"
+    patch:
+      operationId: updateClient
+      tags: [clients]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClientUpdate"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Client"
+    delete:
+      operationId: deleteClient
+      tags: [clients]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      responses:
+        "204":
+          description: Deleted
+
+  /clients/{id}/items:
+    get:
+      operationId: getClientItems
+      tags: [clients]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Item"
+
+  # ── Pipeline Stages ───────────────────────────────────────────────────────
+  /stages:
+    get:
+      operationId: listStages
+      tags: [stages]
+      summary: List pipeline stages in order
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Stage"
+    post:
+      operationId: createStage
+      tags: [stages]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StageInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Stage"
+
+  /stages/{id}:
+    patch:
+      operationId: updateStage
+      tags: [stages]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StageUpdate"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Stage"
+    delete:
+      operationId: deleteStage
+      tags: [stages]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      responses:
+        "204":
+          description: Deleted
+
+  /stages/reorder:
+    post:
+      operationId: reorderStages
+      tags: [stages]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StageReorder"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Stage"
+
+  # ── Items (Projects / Quotes) ─────────────────────────────────────────────
+  /items:
+    get:
+      operationId: listItems
+      tags: [items]
+      summary: List all items with optional filters
+      parameters:
+        - in: query
+          name: stageId
+          schema: { type: ["integer","null"] }
+        - in: query
+          name: clientId
+          schema: { type: ["integer","null"] }
+        - in: query
+          name: assigneeId
+          schema: { type: ["string","null"] }
+        - in: query
+          name: priority
+          schema: { type: ["string","null"] }
+        - in: query
+          name: search
+          schema: { type: ["string","null"] }
+        - in: query
+          name: serviceIds
+          schema:
+            type: array
+            items: { type: integer }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Item"
+    post:
+      operationId: createItem
+      tags: [items]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ItemInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Item"
+
+  /items/{id}:
+    get:
+      operationId: getItem
+      tags: [items]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ItemDetail"
+    patch:
+      operationId: updateItem
+      tags: [items]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ItemUpdate"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Item"
+    delete:
+      operationId: deleteItem
+      tags: [items]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      responses:
+        "204":
+          description: Deleted
+
+  /items/{id}/move:
+    post:
+      operationId: moveItem
+      tags: [items]
+      summary: Move item to a different stage
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ItemMove"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Item"
+
+  /items/{id}/services:
+    get:
+      operationId: getItemServices
+      tags: [items]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ItemService"
+    put:
+      operationId: setItemServices
+      tags: [items]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ItemServicesInput"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ItemService"
+
+  /items/{id}/assignees:
+    get:
+      operationId: getItemAssignees
+      tags: [items]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/TeamMember"
+    put:
+      operationId: setItemAssignees
+      tags: [items]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ItemAssigneesInput"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/TeamMember"
+
+  /items/{id}/attachments:
+    get:
+      operationId: listItemAttachments
+      tags: [items]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Attachment"
+    post:
+      operationId: createAttachment
+      tags: [items]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AttachmentInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Attachment"
+
+  /items/{id}/attachments/{attachmentId}:
+    delete:
+      operationId: deleteAttachment
+      tags: [items]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+        - in: path
+          name: attachmentId
+          required: true
+          schema: { type: integer }
+      responses:
+        "204":
+          description: Deleted
+
+  # ── Subtasks ─────────────────────────────────────────────────────────────
+  /items/{id}/subtasks:
+    get:
+      operationId: listSubtasks
+      tags: [subtasks]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Subtask"
+    post:
+      operationId: createSubtask
+      tags: [subtasks]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SubtaskInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Subtask"
+
+  /subtasks/{id}:
+    patch:
+      operationId: updateSubtask
+      tags: [subtasks]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SubtaskUpdate"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Subtask"
+    delete:
+      operationId: deleteSubtask
+      tags: [subtasks]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      responses:
+        "204":
+          description: Deleted
+
+  # ── Comments ──────────────────────────────────────────────────────────────
+  /items/{id}/comments:
+    get:
+      operationId: listComments
+      tags: [comments]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Comment"
+    post:
+      operationId: createComment
+      tags: [comments]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CommentInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Comment"
+
+  /comments/{id}:
+    delete:
+      operationId: deleteComment
+      tags: [comments]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      responses:
+        "204":
+          description: Deleted
+
+  # ── Appointments ──────────────────────────────────────────────────────────
+  /appointments:
+    get:
+      operationId: listAppointments
+      tags: [appointments]
+      parameters:
+        - in: query
+          name: itemId
+          schema: { type: ["integer","null"] }
+        - in: query
+          name: upcoming
+          schema: { type: ["boolean","null"] }
+        - in: query
+          name: type
+          schema: { type: ["string","null"] }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Appointment"
+    post:
+      operationId: createAppointment
+      tags: [appointments]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AppointmentInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Appointment"
+
+  /appointments/{id}:
+    get:
+      operationId: getAppointment
+      tags: [appointments]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Appointment"
+    patch:
+      operationId: updateAppointment
+      tags: [appointments]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AppointmentUpdate"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Appointment"
+    delete:
+      operationId: deleteAppointment
+      tags: [appointments]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      responses:
+        "204":
+          description: Deleted
+
+  # ── Invoices ──────────────────────────────────────────────────────────────
+  /invoices:
+    get:
+      operationId: listInvoices
+      tags: [invoices]
+      parameters:
+        - in: query
+          name: status
+          schema: { type: ["string","null"] }
+        - in: query
+          name: clientId
+          schema: { type: ["integer","null"] }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Invoice"
+    post:
+      operationId: createInvoice
+      tags: [invoices]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InvoiceInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Invoice"
+
+  /invoices/{id}:
+    get:
+      operationId: getInvoice
+      tags: [invoices]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Invoice"
+    patch:
+      operationId: updateInvoice
+      tags: [invoices]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InvoiceUpdate"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Invoice"
+    delete:
+      operationId: deleteInvoice
+      tags: [invoices]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      responses:
+        "204":
+          description: Deleted
+
+  /invoices/{id}/status:
+    patch:
+      operationId: updateInvoiceStatus
+      tags: [invoices]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InvoiceStatusUpdate"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Invoice"
+
+  # ── Services Catalog ──────────────────────────────────────────────────────
+  /services:
+    get:
+      operationId: listServices
+      tags: [services]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Service"
+    post:
+      operationId: createService
+      tags: [services]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ServiceInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Service"
+
+  /services/{id}:
+    patch:
+      operationId: updateService
+      tags: [services]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ServiceUpdate"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Service"
+    delete:
+      operationId: deleteService
+      tags: [services]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      responses:
+        "204":
+          description: Deleted
+
+  # ── Activity ──────────────────────────────────────────────────────────────
+  /activity:
+    get:
+      operationId: listActivity
+      tags: [activity]
+      parameters:
+        - in: query
+          name: itemId
+          schema: { type: ["integer","null"] }
+        - in: query
+          name: limit
+          schema: { type: ["integer","null"] }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ActivityEntry"
+
+  # ── Dashboard ─────────────────────────────────────────────────────────────
+  /dashboard/stats:
+    get:
+      operationId: getDashboardStats
+      tags: [dashboard]
+      summary: Dashboard summary stats
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardStats"
+
+  /dashboard/pipeline-breakdown:
+    get:
+      operationId: getPipelineBreakdown
+      tags: [dashboard]
+      summary: Item count and value per stage
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/StageBreakdown"
+
+  /dashboard/upcoming-appointments:
+    get:
+      operationId: getUpcomingAppointments
+      tags: [dashboard]
+      summary: Next 10 upcoming appointments
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Appointment"
+
+  /dashboard/recent-activity:
+    get:
+      operationId: getRecentActivity
+      tags: [dashboard]
+      summary: Recent 15 activity entries
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ActivityEntry"
+
+  # ── Team ──────────────────────────────────────────────────────────────────
+  /team:
+    get:
+      operationId: listTeamMembers
+      tags: [team]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/TeamMember"
+    post:
+      operationId: upsertTeamMember
+      tags: [team]
+      summary: Upsert team member profile from Clerk user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TeamMemberInput"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamMember"
+
+  /team/{id}:
+    patch:
+      operationId: updateTeamMember
+      tags: [team]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TeamMemberUpdate"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamMember"
+
+  # ── Settings ──────────────────────────────────────────────────────────────
+  /settings:
+    get:
+      operationId: getSettings
+      tags: [settings]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CompanySettings"
+    patch:
+      operationId: updateSettings
+      tags: [settings]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CompanySettingsUpdate"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CompanySettings"
+
+  # ── Storage ───────────────────────────────────────────────────────────────
+  /storage/uploads/request-url:
+    post:
+      operationId: requestUploadUrl
+      tags: [storage]
+      summary: Request a presigned upload URL
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UploadUrlRequest"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UploadUrlResponse"
+
 components:
   schemas:
     HealthStatus:
       type: object
+      required: [status]
       properties:
-        status:
-          type: string
-      required:
-        - status
+        status: { type: string }
 
+    # ── Client ──────────────────────────────────────────────────────────────
+    Client:
+      type: object
+      required: [id, name, createdAt]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        company: { type: ["string","null"] }
+        email: { type: ["string","null"] }
+        phone: { type: ["string","null"] }
+        address: { type: ["string","null"] }
+        notes: { type: ["string","null"] }
+        createdAt: { type: string }
+        updatedAt: { type: string }
+
+    ClientInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string }
+        company: { type: ["string","null"] }
+        email: { type: ["string","null"] }
+        phone: { type: ["string","null"] }
+        address: { type: ["string","null"] }
+        notes: { type: ["string","null"] }
+
+    ClientUpdate:
+      type: object
+      properties:
+        name: { type: string }
+        company: { type: ["string","null"] }
+        email: { type: ["string","null"] }
+        phone: { type: ["string","null"] }
+        address: { type: ["string","null"] }
+        notes: { type: ["string","null"] }
+
+    # ── Stage ───────────────────────────────────────────────────────────────
+    Stage:
+      type: object
+      required: [id, name, color, order]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        color: { type: string }
+        order: { type: integer }
+        createdAt: { type: string }
+
+    StageInput:
+      type: object
+      required: [name, color]
+      properties:
+        name: { type: string }
+        color: { type: string }
+        order: { type: ["integer","null"] }
+
+    StageUpdate:
+      type: object
+      properties:
+        name: { type: string }
+        color: { type: string }
+        order: { type: ["integer","null"] }
+
+    StageReorder:
+      type: object
+      required: [stageIds]
+      properties:
+        stageIds:
+          type: array
+          items: { type: integer }
+
+    # ── Item ────────────────────────────────────────────────────────────────
+    Item:
+      type: object
+      required: [id, title, stageId, createdAt]
+      properties:
+        id: { type: integer }
+        title: { type: string }
+        description: { type: ["string","null"] }
+        stageId: { type: integer }
+        stageName: { type: ["string","null"] }
+        stageColor: { type: ["string","null"] }
+        clientId: { type: ["integer","null"] }
+        clientName: { type: ["string","null"] }
+        priority: { type: ["string","null"] }
+        valueGbp: { type: ["number","null"] }
+        dueDate: { type: ["string","null"] }
+        siteAddress: { type: ["string","null"] }
+        planningRef: { type: ["string","null"] }
+        targetSubmissionDate: { type: ["string","null"] }
+        notes: { type: ["string","null"] }
+        subtaskCount: { type: ["integer","null"] }
+        subtaskCompletedCount: { type: ["integer","null"] }
+        assignees:
+          type: array
+          items:
+            $ref: "#/components/schemas/TeamMember"
+        serviceNames:
+          type: array
+          items: { type: string }
+        createdAt: { type: string }
+        updatedAt: { type: string }
+
+    ItemDetail:
+      type: object
+      required: [id, title, stageId, createdAt]
+      properties:
+        id: { type: integer }
+        title: { type: string }
+        description: { type: ["string","null"] }
+        stageId: { type: integer }
+        stageName: { type: ["string","null"] }
+        stageColor: { type: ["string","null"] }
+        clientId: { type: ["integer","null"] }
+        clientName: { type: ["string","null"] }
+        priority: { type: ["string","null"] }
+        valueGbp: { type: ["number","null"] }
+        dueDate: { type: ["string","null"] }
+        siteAddress: { type: ["string","null"] }
+        planningRef: { type: ["string","null"] }
+        targetSubmissionDate: { type: ["string","null"] }
+        notes: { type: ["string","null"] }
+        subtaskCount: { type: ["integer","null"] }
+        subtaskCompletedCount: { type: ["integer","null"] }
+        assignees:
+          type: array
+          items:
+            $ref: "#/components/schemas/TeamMember"
+        services:
+          type: array
+          items:
+            $ref: "#/components/schemas/ItemService"
+        createdAt: { type: string }
+        updatedAt: { type: string }
+
+    ItemInput:
+      type: object
+      required: [title, stageId]
+      properties:
+        title: { type: string }
+        description: { type: ["string","null"] }
+        stageId: { type: integer }
+        clientId: { type: ["integer","null"] }
+        priority: { type: ["string","null"] }
+        valueGbp: { type: ["number","null"] }
+        dueDate: { type: ["string","null"] }
+        siteAddress: { type: ["string","null"] }
+        planningRef: { type: ["string","null"] }
+        targetSubmissionDate: { type: ["string","null"] }
+        notes: { type: ["string","null"] }
+
+    ItemUpdate:
+      type: object
+      properties:
+        title: { type: string }
+        description: { type: ["string","null"] }
+        stageId: { type: ["integer","null"] }
+        clientId: { type: ["integer","null"] }
+        priority: { type: ["string","null"] }
+        valueGbp: { type: ["number","null"] }
+        dueDate: { type: ["string","null"] }
+        siteAddress: { type: ["string","null"] }
+        planningRef: { type: ["string","null"] }
+        targetSubmissionDate: { type: ["string","null"] }
+        notes: { type: ["string","null"] }
+
+    ItemMove:
+      type: object
+      required: [stageId]
+      properties:
+        stageId: { type: integer }
+
+    ItemService:
+      type: object
+      required: [serviceId, serviceName]
+      properties:
+        serviceId: { type: integer }
+        serviceName: { type: string }
+        qty: { type: ["number","null"] }
+        unitPrice: { type: ["number","null"] }
+        lineTotal: { type: ["number","null"] }
+
+    ItemServicesInput:
+      type: object
+      required: [services]
+      properties:
+        services:
+          type: array
+          items:
+            type: object
+            required: [serviceId]
+            properties:
+              serviceId: { type: integer }
+              qty: { type: ["number","null"] }
+              unitPrice: { type: ["number","null"] }
+
+    ItemAssigneesInput:
+      type: object
+      required: [userIds]
+      properties:
+        userIds:
+          type: array
+          items: { type: string }
+
+    # ── Subtask ─────────────────────────────────────────────────────────────
+    Subtask:
+      type: object
+      required: [id, itemId, title, completed]
+      properties:
+        id: { type: integer }
+        itemId: { type: integer }
+        title: { type: string }
+        completed: { type: boolean }
+        assigneeId: { type: ["string","null"] }
+        assigneeName: { type: ["string","null"] }
+        dueDate: { type: ["string","null"] }
+        createdAt: { type: string }
+
+    SubtaskInput:
+      type: object
+      required: [title]
+      properties:
+        title: { type: string }
+        assigneeId: { type: ["string","null"] }
+        dueDate: { type: ["string","null"] }
+
+    SubtaskUpdate:
+      type: object
+      properties:
+        title: { type: string }
+        completed: { type: boolean }
+        assigneeId: { type: ["string","null"] }
+        dueDate: { type: ["string","null"] }
+
+    # ── Comment ─────────────────────────────────────────────────────────────
+    Comment:
+      type: object
+      required: [id, itemId, body, authorId, createdAt]
+      properties:
+        id: { type: integer }
+        itemId: { type: integer }
+        body: { type: string }
+        authorId: { type: string }
+        authorName: { type: ["string","null"] }
+        authorAvatar: { type: ["string","null"] }
+        createdAt: { type: string }
+
+    CommentInput:
+      type: object
+      required: [body, authorId]
+      properties:
+        body: { type: string }
+        authorId: { type: string }
+
+    # ── Appointment ─────────────────────────────────────────────────────────
+    Appointment:
+      type: object
+      required: [id, title, type, scheduledAt, createdAt]
+      properties:
+        id: { type: integer }
+        title: { type: string }
+        type: { type: string }
+        scheduledAt: { type: string }
+        duration: { type: ["integer","null"] }
+        location: { type: ["string","null"] }
+        notes: { type: ["string","null"] }
+        itemId: { type: ["integer","null"] }
+        itemTitle: { type: ["string","null"] }
+        clientId: { type: ["integer","null"] }
+        clientName: { type: ["string","null"] }
+        assigneeId: { type: ["string","null"] }
+        assigneeName: { type: ["string","null"] }
+        createdAt: { type: string }
+
+    AppointmentInput:
+      type: object
+      required: [title, type, scheduledAt]
+      properties:
+        title: { type: string }
+        type: { type: string }
+        scheduledAt: { type: string }
+        duration: { type: ["integer","null"] }
+        location: { type: ["string","null"] }
+        notes: { type: ["string","null"] }
+        itemId: { type: ["integer","null"] }
+        clientId: { type: ["integer","null"] }
+        assigneeId: { type: ["string","null"] }
+
+    AppointmentUpdate:
+      type: object
+      properties:
+        title: { type: string }
+        type: { type: string }
+        scheduledAt: { type: string }
+        duration: { type: ["integer","null"] }
+        location: { type: ["string","null"] }
+        notes: { type: ["string","null"] }
+        itemId: { type: ["integer","null"] }
+        clientId: { type: ["integer","null"] }
+        assigneeId: { type: ["string","null"] }
+
+    # ── Invoice ─────────────────────────────────────────────────────────────
+    Invoice:
+      type: object
+      required: [id, invoiceNumber, status, createdAt]
+      properties:
+        id: { type: integer }
+        invoiceNumber: { type: string }
+        status: { type: string }
+        clientId: { type: ["integer","null"] }
+        clientName: { type: ["string","null"] }
+        itemId: { type: ["integer","null"] }
+        itemTitle: { type: ["string","null"] }
+        issueDate: { type: ["string","null"] }
+        dueDate: { type: ["string","null"] }
+        subtotal: { type: ["number","null"] }
+        vatRate: { type: ["number","null"] }
+        total: { type: ["number","null"] }
+        notes: { type: ["string","null"] }
+        paymentTerms: { type: ["string","null"] }
+        lineItems:
+          type: ["array","null"]
+          items:
+            $ref: "#/components/schemas/InvoiceLineItem"
+        paidAt: { type: ["string","null"] }
+        createdAt: { type: string }
+        updatedAt: { type: string }
+
+    InvoiceLineItem:
+      type: object
+      required: [description, qty, unitPrice, lineTotal]
+      properties:
+        description: { type: string }
+        qty: { type: number }
+        unitPrice: { type: number }
+        lineTotal: { type: number }
+
+    InvoiceInput:
+      type: object
+      required: [invoiceNumber]
+      properties:
+        invoiceNumber: { type: string }
+        clientId: { type: ["integer","null"] }
+        itemId: { type: ["integer","null"] }
+        issueDate: { type: ["string","null"] }
+        dueDate: { type: ["string","null"] }
+        vatRate: { type: ["number","null"] }
+        notes: { type: ["string","null"] }
+        paymentTerms: { type: ["string","null"] }
+        lineItems:
+          type: ["array","null"]
+          items:
+            $ref: "#/components/schemas/InvoiceLineItem"
+
+    InvoiceUpdate:
+      type: object
+      properties:
+        invoiceNumber: { type: string }
+        clientId: { type: ["integer","null"] }
+        itemId: { type: ["integer","null"] }
+        issueDate: { type: ["string","null"] }
+        dueDate: { type: ["string","null"] }
+        vatRate: { type: ["number","null"] }
+        notes: { type: ["string","null"] }
+        paymentTerms: { type: ["string","null"] }
+        lineItems:
+          type: ["array","null"]
+          items:
+            $ref: "#/components/schemas/InvoiceLineItem"
+
+    InvoiceStatusUpdate:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string }
+        paidAt: { type: ["string","null"] }
+
+    # ── Service ─────────────────────────────────────────────────────────────
+    Service:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        description: { type: ["string","null"] }
+        defaultPrice: { type: ["number","null"] }
+        category: { type: ["string","null"] }
+        createdAt: { type: string }
+
+    ServiceInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string }
+        description: { type: ["string","null"] }
+        defaultPrice: { type: ["number","null"] }
+        category: { type: ["string","null"] }
+
+    ServiceUpdate:
+      type: object
+      properties:
+        name: { type: string }
+        description: { type: ["string","null"] }
+        defaultPrice: { type: ["number","null"] }
+        category: { type: ["string","null"] }
+
+    # ── Activity ─────────────────────────────────────────────────────────────
+    ActivityEntry:
+      type: object
+      required: [id, type, description, createdAt]
+      properties:
+        id: { type: integer }
+        type: { type: string }
+        description: { type: string }
+        itemId: { type: ["integer","null"] }
+        itemTitle: { type: ["string","null"] }
+        userId: { type: ["string","null"] }
+        userName: { type: ["string","null"] }
+        metadata: { type: ["string","null"] }
+        createdAt: { type: string }
+
+    # ── Dashboard ─────────────────────────────────────────────────────────────
+    DashboardStats:
+      type: object
+      required: [activeProjects, pipelineValueGbp, quotesAwaitingResponse, appointmentsThisWeek, completionRate, overdueItems, totalClients, draftInvoices]
+      properties:
+        activeProjects: { type: integer }
+        pipelineValueGbp: { type: number }
+        quotesAwaitingResponse: { type: integer }
+        appointmentsThisWeek: { type: integer }
+        completionRate: { type: number }
+        overdueItems: { type: integer }
+        totalClients: { type: integer }
+        draftInvoices: { type: integer }
+
+    StageBreakdown:
+      type: object
+      required: [stageId, stageName, stageColor, count, valueGbp]
+      properties:
+        stageId: { type: integer }
+        stageName: { type: string }
+        stageColor: { type: string }
+        count: { type: integer }
+        valueGbp: { type: number }
+
+    # ── Team ─────────────────────────────────────────────────────────────────
+    TeamMember:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        email: { type: ["string","null"] }
+        role: { type: ["string","null"] }
+        avatarUrl: { type: ["string","null"] }
+        createdAt: { type: ["string","null"] }
+
+    TeamMemberInput:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        email: { type: ["string","null"] }
+        avatarUrl: { type: ["string","null"] }
+        role: { type: ["string","null"] }
+
+    TeamMemberUpdate:
+      type: object
+      properties:
+        name: { type: string }
+        role: { type: ["string","null"] }
+        avatarUrl: { type: ["string","null"] }
+
+    # ── Settings ─────────────────────────────────────────────────────────────
+    CompanySettings:
+      type: object
+      required: [id, companyName]
+      properties:
+        id: { type: integer }
+        companyName: { type: string }
+        address: { type: ["string","null"] }
+        phone: { type: ["string","null"] }
+        email: { type: ["string","null"] }
+        website: { type: ["string","null"] }
+        logoUrl: { type: ["string","null"] }
+        bankDetails: { type: ["string","null"] }
+        vatNumber: { type: ["string","null"] }
+        invoicePrefix: { type: ["string","null"] }
+        invoiceNextNumber: { type: ["integer","null"] }
+        defaultPaymentTerms: { type: ["string","null"] }
+        defaultVatRate: { type: ["number","null"] }
+        updatedAt: { type: ["string","null"] }
+
+    CompanySettingsUpdate:
+      type: object
+      properties:
+        companyName: { type: string }
+        address: { type: ["string","null"] }
+        phone: { type: ["string","null"] }
+        email: { type: ["string","null"] }
+        website: { type: ["string","null"] }
+        logoUrl: { type: ["string","null"] }
+        bankDetails: { type: ["string","null"] }
+        vatNumber: { type: ["string","null"] }
+        invoicePrefix: { type: ["string","null"] }
+        invoiceNextNumber: { type: ["integer","null"] }
+        defaultPaymentTerms: { type: ["string","null"] }
+        defaultVatRate: { type: ["number","null"] }
+
+    # ── Attachment ─────────────────────────────────────────────────────────
+    Attachment:
+      type: object
+      required: [id, itemId, filename, storagePath, createdAt]
+      properties:
+        id: { type: integer }
+        itemId: { type: integer }
+        filename: { type: string }
+        storagePath: { type: string }
+        mimeType: { type: ["string","null"] }
+        sizeBytes: { type: ["integer","null"] }
+        uploadedBy: { type: ["string","null"] }
+        createdAt: { type: string }
+
+    AttachmentInput:
+      type: object
+      required: [filename, storagePath]
+      properties:
+        filename: { type: string }
+        storagePath: { type: string }
+        mimeType: { type: ["string","null"] }
+        sizeBytes: { type: ["integer","null"] }
+        uploadedBy: { type: ["string","null"] }
+
+    # ── Storage ─────────────────────────────────────────────────────────────
+    UploadUrlRequest:
+      type: object
+      required: [filename, contentType]
+      properties:
+        filename: { type: string }
+        contentType: { type: string }
+        folder: { type: ["string","null"] }
+
+    UploadUrlResponse:
+      type: object
+      required: [uploadUrl, objectPath]
+      properties:
+        uploadUrl: { type: string }
+        objectPath: { type: string }
