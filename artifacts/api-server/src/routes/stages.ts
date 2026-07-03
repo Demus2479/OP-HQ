@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
-import { stagesTable } from "@workspace/db";
+import { stagesTable, itemsTable } from "@workspace/db";
 import { eq, asc } from "drizzle-orm";
 
 const router = Router();
@@ -40,7 +40,10 @@ router.patch("/stages/:id", async (req, res) => {
 
 router.delete("/stages/:id", async (req, res) => {
   try {
-    await db.delete(stagesTable).where(eq(stagesTable.id, Number(req.params.id)));
+    const id = Number(req.params.id);
+    // Delete items in this stage first (child tables cascade from items)
+    await db.delete(itemsTable).where(eq(itemsTable.stageId, id));
+    await db.delete(stagesTable).where(eq(stagesTable.id, id));
     res.status(204).send();
   } catch (err) {
     res.status(500).json({ error: "Failed to delete stage" });

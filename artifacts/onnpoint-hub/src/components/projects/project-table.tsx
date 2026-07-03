@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect, useMemo } from "react";
 import {
   useListStages, useListClients, useMoveItem, useCreateItem,
-  useUpdateStage, useCreateStage, useUpdateItem, useDeleteItem,
+  useUpdateStage, useCreateStage, useDeleteStage, useUpdateItem, useDeleteItem,
   useGetItemServices, useSetItemServices, useListServices,
   getListItemsQueryKey, getListStagesQueryKey, getGetItemServicesQueryKey,
 } from "@workspace/api-client-react";
@@ -723,6 +723,7 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
   // UI state
   const updateStage = useUpdateStage();
   const createStage = useCreateStage();
+  const deleteStage = useDeleteStage();
   const updateItem = useUpdateItem();
   const deleteItem = useDeleteItem();
 
@@ -1093,7 +1094,7 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                 <React.Fragment key={`sg-${stage.id}`}>
                   {/* Group header — drop zone + inline rename */}
                   <tr
-                    className="transition-colors"
+                    className="transition-colors group/hdr"
                     style={{ backgroundColor: isHeaderDropTarget ? '#fee2e2' : `color-mix(in srgb, ${stage.color} 55%, #334155)` }}
                     onDragOver={e => onStageHeaderDragOver(e, stage.id)}
                     onDragLeave={e => onStageHeaderDragLeave(e)}
@@ -1161,7 +1162,27 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                             <MoveRight className="h-3.5 w-3.5" /> Drop to move here
                           </span>
                         )}
-                        {totalValue > 0 && <span className="text-xs text-white/80 ml-auto pr-2 font-medium">£{totalValue.toLocaleString("en-GB")}</span>}
+                        <span className="ml-auto" />
+                        {totalValue > 0 && <span className="text-xs text-white/80 pr-2 font-medium">£{totalValue.toLocaleString("en-GB")}</span>}
+                        <button
+                          onClick={async () => {
+                            if (stageItems.length > 0) {
+                              if (!confirm(`"${stage.name}" has ${stageItems.length} item${stageItems.length !== 1 ? "s" : ""}. Delete the group and all its items?`)) return;
+                            } else {
+                              if (!confirm(`Delete group "${stage.name}"?`)) return;
+                            }
+                            try {
+                              await deleteStage.mutateAsync({ params: { id: stage.id } });
+                              queryClient.invalidateQueries({ queryKey: getListStagesQueryKey() });
+                              queryClient.invalidateQueries({ queryKey: getListItemsQueryKey() });
+                              toast.success("Group deleted");
+                            } catch { toast.error("Failed to delete group"); }
+                          }}
+                          className="opacity-0 group-hover/hdr:opacity-100 transition-opacity text-white/50 hover:text-white p-1 rounded hover:bg-white/10 flex-shrink-0 mr-1"
+                          title="Delete group"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
                       </div>
                     </td>
                   </tr>
