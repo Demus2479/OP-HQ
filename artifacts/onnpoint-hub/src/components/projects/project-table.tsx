@@ -1101,7 +1101,23 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                   >
                     <td colSpan={totalCols} className="rounded-xl px-0 py-0 overflow-hidden">
                       <div className="flex items-center gap-3 px-4 py-2">
-                        <div className="w-3 h-3 rounded-sm flex-shrink-0" style={{ backgroundColor: stage.color }} />
+                        <label
+                          className="w-3 h-3 rounded-sm flex-shrink-0 cursor-pointer ring-1 ring-black/10 hover:ring-2 hover:ring-black/20 transition-shadow"
+                          style={{ backgroundColor: stage.color }}
+                          title="Change group colour"
+                        >
+                          <input
+                            type="color"
+                            value={stage.color}
+                            className="sr-only"
+                            onChange={async e => {
+                              try {
+                                await updateStage.mutateAsync({ id: stage.id, data: { color: e.target.value } });
+                                queryClient.invalidateQueries({ queryKey: getListStagesQueryKey() });
+                              } catch { toast.error("Failed to update colour"); }
+                            }}
+                          />
+                        </label>
                         <button onClick={() => toggleStage(stage.id)} className="text-slate-400 hover:text-slate-600 flex-shrink-0 transition-colors">
                           {isCollapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
                         </button>
