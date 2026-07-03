@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from "react";
+import React, { useState, useRef, useEffect, useMemo } from "react";
 import {
   useListStages, useListClients, useMoveItem, useCreateItem,
   useUpdateStage, useCreateStage, useUpdateItem, useDeleteItem,
@@ -34,6 +34,17 @@ const PRIORITY_COLORS: Record<string, string> = {
   high: "bg-orange-100 text-orange-700",
   medium: "bg-amber-100 text-amber-700",
   low: "bg-blue-100 text-blue-700",
+};
+
+const BUILTIN_COL_KEYS = ["title", "client", "status", "value", "dueDate", "priority", "site"] as const;
+const BUILTIN_COL_CONFIG: Record<string, { defaultLabel: string; minWidth: string }> = {
+  title:    { defaultLabel: "Title",    minWidth: "min-w-[240px]" },
+  client:   { defaultLabel: "Client",   minWidth: "min-w-[130px]" },
+  status:   { defaultLabel: "Status",   minWidth: "min-w-[170px]" },
+  value:    { defaultLabel: "Value",    minWidth: "min-w-[100px]" },
+  dueDate:  { defaultLabel: "Due Date", minWidth: "min-w-[110px]" },
+  priority: { defaultLabel: "Priority", minWidth: "min-w-[90px]"  },
+  site:     { defaultLabel: "Site",     minWidth: "min-w-[140px]" },
 };
 
 const ALL_TYPES: { type: ColumnType; label: string; icon: React.ReactNode; needsOptions?: boolean }[] = [
@@ -199,7 +210,18 @@ function CustomCell({ itemId, col, value, onSaved }: {
 }
 
 // ── Column header ────────────────────────────────────────────────────────────
-function ColumnHeader({ col, boardType }: { col: BoardColumn; boardType: string }) {
+interface ColDragProps {
+  colKey: string;
+  draggedColKey: string | null;
+  dropBeforeColKey: string | null;
+  onColDragStart: (key: string) => void;
+  onColDragOver: (e: React.DragEvent, key: string) => void;
+  onColDragLeave: () => void;
+  onColDrop: (e: React.DragEvent, key: string) => void;
+  onColDragEnd: () => void;
+}
+
+function ColumnHeader({ col, boardType, colKey, draggedColKey, dropBeforeColKey, onColDragStart, onColDragOver, onColDragLeave, onColDrop, onColDragEnd }: { col: BoardColumn; boardType: string } & ColDragProps) {
   const deleteCol = useDeleteBoardColumn(boardType);
   const updateCol = useUpdateBoardColumn(boardType);
   const [renaming, setRenaming] = useState(false);
@@ -213,9 +235,27 @@ function ColumnHeader({ col, boardType }: { col: BoardColumn; boardType: string 
       updateCol.mutate({ id: col.id, name: draft.trim() }, { onError: () => toast.error("Failed to rename") });
   }
 
+  const isDropLeft = dropBeforeColKey === colKey;
+  const isDropRight = dropBeforeColKey === `>${colKey}`;
+  const isDragging = draggedColKey === colKey;
+
   return (
-    <th className="text-left px-3 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wide min-w-[130px] group/col border-l border-slate-100">
+    <th
+      draggable
+      onDragStart={() => onColDragStart(colKey)}
+      onDragOver={e => onColDragOver(e, colKey)}
+      onDragLeave={onColDragLeave}
+      onDrop={e => onColDrop(e, colKey)}
+      onDragEnd={onColDragEnd}
+      className={cn(
+        "text-left px-3 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wide min-w-[130px] group/col border-l border-slate-100 cursor-grab active:cursor-grabbing select-none transition-all",
+        isDragging && "opacity-40",
+        isDropLeft && "border-l-2 border-red-500",
+        isDropRight && "border-r-2 border-red-500",
+      )}
+    >
       <div className="flex items-center gap-1.5">
+        <GripVertical className="h-3 w-3 text-slate-300 opacity-0 group-hover/col:opacity-100 flex-shrink-0" />
         <span className="text-slate-400 flex-shrink-0">{TYPE_ICON[col.type]}</span>
         {renaming ? (
           <input ref={inputRef} value={draft} onChange={e => setDraft(e.target.value)}
@@ -226,7 +266,8 @@ function ColumnHeader({ col, boardType }: { col: BoardColumn; boardType: string 
         )}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <button className="opacity-0 group-hover/col:opacity-100 transition-opacity p-0.5 rounded hover:bg-slate-200 text-slate-400 flex-shrink-0">
+            <button className="opacity-0 group-hover/col:opacity-100 transition-opacity p-0.5 rounded hover:bg-slate-200 text-slate-400 flex-shrink-0"
+              onMouseDown={e => e.stopPropagation()} onClick={e => e.stopPropagation()}>
               <MoreHorizontal className="h-3.5 w-3.5" />
             </button>
           </DropdownMenuTrigger>
@@ -326,9 +367,9 @@ function OptionsEditor({ type, options, onChange }: {
 }
 
 // ── Built-in column header (click to rename, stored in localStorage) ─────────
-function BuiltinHeader({ id, defaultLabel, boardType, minWidth = "min-w-[100px]" }: {
+function BuiltinHeader({ id, defaultLabel, boardType, minWidth = "min-w-[100px]", colKey, draggedColKey, dropBeforeColKey, onColDragStart, onColDragOver, onColDragLeave, onColDrop, onColDragEnd }: {
   id: string; defaultLabel: string; boardType: string; minWidth?: string;
-}) {
+} & ColDragProps) {
   const storageKey = `col-labels-${boardType}`;
   const [label, setLabel] = useState(() => {
     try { return JSON.parse(localStorage.getItem(storageKey) ?? "{}")[id] ?? defaultLabel; }
@@ -349,8 +390,26 @@ function BuiltinHeader({ id, defaultLabel, boardType, minWidth = "min-w-[100px]"
     } catch {}
   }
 
+  const isDropLeft = dropBeforeColKey === colKey;
+  const isDropRight = dropBeforeColKey === `>${colKey}`;
+  const isDragging = draggedColKey === colKey;
+
   return (
-    <th className={cn("text-left px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wide group/bh", minWidth)}>
+    <th
+      draggable
+      onDragStart={() => onColDragStart(colKey)}
+      onDragOver={e => onColDragOver(e, colKey)}
+      onDragLeave={onColDragLeave}
+      onDrop={e => onColDrop(e, colKey)}
+      onDragEnd={onColDragEnd}
+      className={cn(
+        "text-left px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wide group/bh cursor-grab active:cursor-grabbing select-none transition-all",
+        minWidth,
+        isDragging && "opacity-40",
+        isDropLeft && "border-l-2 border-red-500",
+        isDropRight && "border-r-2 border-red-500",
+      )}
+    >
       {editing ? (
         <input
           ref={inputRef} value={draft} onChange={e => setDraft(e.target.value)}
@@ -360,6 +419,7 @@ function BuiltinHeader({ id, defaultLabel, boardType, minWidth = "min-w-[100px]"
       ) : (
         <button onClick={() => { setDraft(label); setEditing(true); }}
           className="flex items-center gap-1 hover:text-slate-700 transition-colors w-full text-left">
+          <GripVertical className="h-3 w-3 text-slate-300 opacity-0 group-hover/bh:opacity-100 flex-shrink-0" />
           {label}
           <Pencil className="h-2.5 w-2.5 opacity-0 group-hover/bh:opacity-100 transition-opacity flex-shrink-0" />
         </button>
@@ -516,11 +576,61 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
   // Multi-select
   const [checkedIds, setCheckedIds] = useState<Set<number>>(new Set());
 
-  // Drag & drop
+  // Row drag & drop
   const [draggedId, setDraggedId] = useState<number | null>(null);
   // dropIndicator: where the insertion line is shown
   // afterId = null → insert at top of the stage
   const [dropIndicator, setDropIndicator] = useState<{ stageId: number; afterId: number | null } | null>(null);
+
+  // Column drag & drop — order persisted in localStorage
+  const colOrderStorageKey = `col-order-${boardType}`;
+  const [colOrder, setColOrder] = useState<string[]>(() => {
+    try { return JSON.parse(localStorage.getItem(`col-order-${boardType}`) ?? "[]"); } catch { return []; }
+  });
+  const [draggedColKey, setDraggedColKey] = useState<string | null>(null);
+  const [dropBeforeColKey, setDropBeforeColKey] = useState<string | null>(null);
+
+  // Merge stored order with current columns (append any new ones, drop removed ones)
+  const orderedColKeys = useMemo(() => {
+    const defaultKeys = [...BUILTIN_COL_KEYS as readonly string[], ...customColumns.map(c => `c${c.id}`)];
+    if (!colOrder.length) return defaultKeys;
+    const validSet = new Set(defaultKeys);
+    const filtered = colOrder.filter(k => validSet.has(k));
+    const missing = defaultKeys.filter(k => !colOrder.includes(k));
+    return [...filtered, ...missing];
+  }, [colOrder, customColumns]);
+
+  function onColDragStart(key: string) { setDraggedColKey(key); }
+
+  function onColDragOver(e: React.DragEvent, key: string) {
+    e.preventDefault();
+    if (key === draggedColKey) return;
+    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const isRightHalf = e.clientX >= rect.left + rect.width / 2;
+    setDropBeforeColKey(isRightHalf ? `>${key}` : key);
+  }
+
+  function onColDragLeave() { setDropBeforeColKey(null); }
+  function onColDragEnd() { setDraggedColKey(null); setDropBeforeColKey(null); }
+
+  function onColDrop(e: React.DragEvent, key: string) {
+    e.preventDefault();
+    if (!draggedColKey || draggedColKey === key) { setDraggedColKey(null); setDropBeforeColKey(null); return; }
+    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const isRightHalf = e.clientX >= rect.left + rect.width / 2;
+    const newOrder = orderedColKeys.filter(k => k !== draggedColKey);
+    const targetIdx = newOrder.indexOf(key);
+    newOrder.splice(isRightHalf ? targetIdx + 1 : targetIdx, 0, draggedColKey);
+    setColOrder(newOrder);
+    try { localStorage.setItem(colOrderStorageKey, JSON.stringify(newOrder)); } catch {}
+    setDraggedColKey(null);
+    setDropBeforeColKey(null);
+  }
+
+  const colDragProps = (key: string): ColDragProps => ({
+    colKey: key, draggedColKey, dropBeforeColKey,
+    onColDragStart, onColDragOver, onColDragLeave, onColDrop, onColDragEnd,
+  });
 
   // Add column
   const [showAddCol, setShowAddCol] = useState(false);
@@ -753,14 +863,15 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
               </th>
               <th className="w-4 p-0" />
               <th className="w-1 p-0" />
-              <BuiltinHeader id="title"    defaultLabel="Title"    boardType={boardType} minWidth="min-w-[240px]" />
-              <BuiltinHeader id="client"   defaultLabel="Client"   boardType={boardType} minWidth="min-w-[130px]" />
-              <BuiltinHeader id="status"   defaultLabel="Status"   boardType={boardType} minWidth="min-w-[170px]" />
-              <BuiltinHeader id="value"    defaultLabel="Value"    boardType={boardType} minWidth="min-w-[100px]" />
-              <BuiltinHeader id="dueDate"  defaultLabel="Due Date" boardType={boardType} minWidth="min-w-[110px]" />
-              <BuiltinHeader id="priority" defaultLabel="Priority" boardType={boardType} minWidth="min-w-[90px]" />
-              <BuiltinHeader id="site"     defaultLabel="Site"     boardType={boardType} minWidth="min-w-[140px]" />
-              {customColumns.map(col => <ColumnHeader key={col.id} col={col} boardType={boardType} />)}
+              {orderedColKeys.map(key => {
+                if (key in BUILTIN_COL_CONFIG) {
+                  const cfg = BUILTIN_COL_CONFIG[key];
+                  return <BuiltinHeader key={key} id={key} defaultLabel={cfg.defaultLabel} boardType={boardType} minWidth={cfg.minWidth} {...colDragProps(key)} />;
+                }
+                const col = customColumns.find(c => `c${c.id}` === key);
+                if (col) return <ColumnHeader key={key} col={col} boardType={boardType} {...colDragProps(key)} />;
+                return null;
+              })}
             </tr>
           </thead>
 
@@ -888,93 +999,81 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                           <div className="w-1 min-h-[44px]" style={{ backgroundColor: stage.color + "80" }} />
                         </td>
 
-                        {/* Title — inline editable */}
-                        <td className="px-4 py-2">
-                          <div className="flex items-center gap-1.5">
-                            <div className="flex-1 min-w-0">
-                              <BuiltinCell
-                                type="text" value={item.title}
-                                onSave={v => saveItemField(item.id, { title: v ?? item.title })}
+                        {/* Data cells — rendered in column order */}
+                        {orderedColKeys.map(key => {
+                          if (key === "title") return (
+                            <td key="title" className="px-4 py-2">
+                              <div className="flex items-center gap-1.5">
+                                <div className="flex-1 min-w-0">
+                                  <BuiltinCell type="text" value={item.title} onSave={v => saveItemField(item.id, { title: v ?? item.title })} />
+                                </div>
+                                <ExternalLink onClick={() => setSelectedItemId(item.id)}
+                                  className="h-3.5 w-3.5 text-slate-300 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0 cursor-pointer hover:text-red-500" />
+                              </div>
+                              {item.serviceNames && item.serviceNames.length > 0 && (
+                                <div className="flex flex-wrap gap-1 mt-1 px-1.5">
+                                  {item.serviceNames.slice(0, 2).map(svc => <span key={svc} className="text-[10px] px-1.5 py-0.5 bg-slate-100 text-slate-500 rounded">{svc}</span>)}
+                                  {item.serviceNames.length > 2 && <span className="text-[10px] px-1.5 py-0.5 bg-slate-100 text-slate-400 rounded">+{item.serviceNames.length - 2}</span>}
+                                </div>
+                              )}
+                            </td>
+                          );
+                          if (key === "client") return (
+                            <td key="client" className="px-2 py-2" onClick={e => e.stopPropagation()}>
+                              <BuiltinCell type="select" value={String(item.clientId ?? "")}
+                                onSave={v => saveItemField(item.id, { clientId: v ? Number(v) : null })}
+                                options={[{ value: "", label: "No client" }, ...(clients?.map(c => ({ value: String(c.id), label: c.name })) ?? [])]}
                               />
-                            </div>
-                            <ExternalLink onClick={() => setSelectedItemId(item.id)}
-                              className="h-3.5 w-3.5 text-slate-300 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0 cursor-pointer hover:text-red-500" />
-                          </div>
-                          {item.serviceNames && item.serviceNames.length > 0 && (
-                            <div className="flex flex-wrap gap-1 mt-1 px-1.5">
-                              {item.serviceNames.slice(0, 2).map(svc => <span key={svc} className="text-[10px] px-1.5 py-0.5 bg-slate-100 text-slate-500 rounded">{svc}</span>)}
-                              {item.serviceNames.length > 2 && <span className="text-[10px] px-1.5 py-0.5 bg-slate-100 text-slate-400 rounded">+{item.serviceNames.length - 2}</span>}
-                            </div>
-                          )}
-                        </td>
-
-                        {/* Client — inline select */}
-                        <td className="px-2 py-2" onClick={e => e.stopPropagation()}>
-                          <BuiltinCell
-                            type="select" value={String(item.clientId ?? "")}
-                            onSave={v => saveItemField(item.id, { clientId: v ? Number(v) : null })}
-                            options={[
-                              { value: "", label: "No client" },
-                              ...(clients?.map(c => ({ value: String(c.id), label: c.name })) ?? []),
-                            ]}
-                          />
-                        </td>
-
-                        {/* Status / Stage — inline select */}
-                        <td className="px-2 py-2" onClick={e => e.stopPropagation()}>
-                          <BuiltinCell
-                            type="select" value={String(item.stageId)}
-                            onSave={v => v && handleStageChange(item.id, Number(v))}
-                            options={stages?.map(s => ({ value: String(s.id), label: s.name, color: s.color })) ?? []}
-                          />
-                        </td>
-
-                        {/* Value — inline number */}
-                        <td className="px-2 py-2">
-                          <BuiltinCell
-                            type="number" value={item.valueGbp != null ? Number(item.valueGbp) : null}
-                            onSave={v => saveItemField(item.id, { valueGbp: v })}
-                          />
-                        </td>
-
-                        {/* Due date — inline date */}
-                        <td className="px-2 py-2">
-                          <BuiltinCell
-                            type="date" value={item.dueDate ? item.dueDate.slice(0, 10) : null}
-                            onSave={v => saveItemField(item.id, { dueDate: v })}
-                          />
-                        </td>
-
-                        {/* Priority — inline select with colour badges */}
-                        <td className="px-2 py-2" onClick={e => e.stopPropagation()}>
-                          <BuiltinCell
-                            type="select" value={item.priority ?? ""}
-                            onSave={v => saveItemField(item.id, { priority: v })}
-                            options={[
-                              { value: "", label: "None" },
-                              { value: "urgent", label: "Urgent",  color: "#EF4444" },
-                              { value: "high",   label: "High",    color: "#F97316" },
-                              { value: "medium", label: "Medium",  color: "#EAB308" },
-                              { value: "low",    label: "Low",     color: "#3B82F6" },
-                            ]}
-                          />
-                        </td>
-
-                        {/* Site — inline text */}
-                        <td className="px-2 py-2">
-                          <BuiltinCell
-                            type="text" value={item.siteAddress ?? null}
-                            onSave={v => saveItemField(item.id, { siteAddress: v })}
-                            placeholder="—"
-                          />
-                        </td>
-
-                        {/* Custom columns */}
-                        {customColumns.map(col => (
-                          <td key={col.id} className="px-3 py-2 border-l border-slate-100 min-w-[130px]">
-                            <CustomCell col={col} itemId={item.id} value={getCustomValue(item, col.id)} onSaved={v => handleCustomFieldSave(item, col.id, v)} />
-                          </td>
-                        ))}
+                            </td>
+                          );
+                          if (key === "status") return (
+                            <td key="status" className="px-2 py-2" onClick={e => e.stopPropagation()}>
+                              <BuiltinCell type="select" value={String(item.stageId)}
+                                onSave={v => v && handleStageChange(item.id, Number(v))}
+                                options={stages?.map(s => ({ value: String(s.id), label: s.name, color: s.color })) ?? []}
+                              />
+                            </td>
+                          );
+                          if (key === "value") return (
+                            <td key="value" className="px-2 py-2">
+                              <BuiltinCell type="number" value={item.valueGbp != null ? Number(item.valueGbp) : null}
+                                onSave={v => saveItemField(item.id, { valueGbp: v })} />
+                            </td>
+                          );
+                          if (key === "dueDate") return (
+                            <td key="dueDate" className="px-2 py-2">
+                              <BuiltinCell type="date" value={item.dueDate ? item.dueDate.slice(0, 10) : null}
+                                onSave={v => saveItemField(item.id, { dueDate: v })} />
+                            </td>
+                          );
+                          if (key === "priority") return (
+                            <td key="priority" className="px-2 py-2" onClick={e => e.stopPropagation()}>
+                              <BuiltinCell type="select" value={item.priority ?? ""}
+                                onSave={v => saveItemField(item.id, { priority: v })}
+                                options={[
+                                  { value: "", label: "None" },
+                                  { value: "urgent", label: "Urgent", color: "#EF4444" },
+                                  { value: "high",   label: "High",   color: "#F97316" },
+                                  { value: "medium", label: "Medium", color: "#EAB308" },
+                                  { value: "low",    label: "Low",    color: "#3B82F6" },
+                                ]}
+                              />
+                            </td>
+                          );
+                          if (key === "site") return (
+                            <td key="site" className="px-2 py-2">
+                              <BuiltinCell type="text" value={item.siteAddress ?? null}
+                                onSave={v => saveItemField(item.id, { siteAddress: v })} placeholder="—" />
+                            </td>
+                          );
+                          const col = customColumns.find(c => `c${c.id}` === key);
+                          if (col) return (
+                            <td key={key} className="px-3 py-2 border-l border-slate-100 min-w-[130px]">
+                              <CustomCell col={col} itemId={item.id} value={getCustomValue(item, col.id)} onSaved={v => handleCustomFieldSave(item, col.id, v)} />
+                            </td>
+                          );
+                          return null;
+                        })}
                       </tr>
                       {/* Drop indicator line below this row */}
                       {showIndicatorAfter && (
