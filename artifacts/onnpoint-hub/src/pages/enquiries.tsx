@@ -1,0 +1,54 @@
+import { AppShell } from "@/components/layout/app-shell";
+import { ProjectTable } from "@/components/projects/project-table";
+import { useListItems, useListStages } from "@workspace/api-client-react";
+import { Button } from "@/components/ui/button";
+import { Plus } from "lucide-react";
+import { useState } from "react";
+
+export default function EnquiriesPage() {
+  const { data: stages } = useListStages();
+  const { data: items } = useListItems();
+  const [showCreate, setShowCreate] = useState(false);
+
+  const enquiryStages = stages?.filter(s =>
+    /enquir/i.test(s.name)
+  ) ?? [];
+  const enquiryStageIds = enquiryStages.map(s => s.id);
+
+  const enquiryItems = items?.filter(i => enquiryStageIds.includes(i.stageId)) ?? [];
+  const totalValue = enquiryItems.reduce((s, i) => s + (i.valueGbp ? Number(i.valueGbp) : 0), 0);
+
+  return (
+    <AppShell>
+      <div className="flex flex-col h-full gap-0 -m-6">
+        {/* Page header */}
+        <div className="flex items-center justify-between px-6 py-4 bg-white border-b border-slate-200 shrink-0">
+          <div>
+            <h1 className="text-xl font-bold text-slate-900">Enquiries</h1>
+            <p className="text-xs text-slate-500 mt-0.5">
+              {enquiryItems.length} enquir{enquiryItems.length === 1 ? "y" : "ies"}
+              {totalValue > 0 && ` · £${totalValue.toLocaleString("en-GB")} potential`}
+            </p>
+          </div>
+          <Button className="bg-red-700 hover:bg-red-800 h-9" data-testid="button-new-enquiry">
+            <Plus className="mr-2 h-4 w-4" /> New Enquiry
+          </Button>
+        </div>
+
+        {/* Table */}
+        <div className="flex-1 overflow-auto">
+          {enquiryStageIds.length > 0 ? (
+            <ProjectTable
+              items={enquiryItems}
+              pageStageIds={enquiryStageIds}
+              defaultNewStageId={enquiryStageIds[0]}
+              emptyMessage="No enquiries yet — click 'New Enquiry' to add one"
+            />
+          ) : (
+            <div className="text-center py-16 text-slate-400 text-sm">Loading stages...</div>
+          )}
+        </div>
+      </div>
+    </AppShell>
+  );
+}

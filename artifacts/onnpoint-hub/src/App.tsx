@@ -6,7 +6,9 @@ import { Switch, Route, useLocation, Router as WouterRouter } from 'wouter';
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import NotFoundPage from "@/pages/not-found";
 import DashboardPage from "@/pages/dashboard";
-import PipelinePage from "@/pages/pipeline";
+import EnquiriesPage from "@/pages/enquiries";
+import QuotesPage from "@/pages/quotes";
+import LiveProjectsPage from "@/pages/live-projects";
 import ClientsPage from "@/pages/clients";
 import AppointmentsPage from "@/pages/appointments";
 import InvoicesPage from "@/pages/invoices";
@@ -150,7 +152,9 @@ function ClerkProviderWithRoutes() {
           <Route path="/sign-in/*?" component={SignInPage} />
           <Route path="/sign-up/*?" component={SignUpPage} />
           <Route path="/dashboard" component={DashboardPage} />
-          <Route path="/pipeline" component={PipelinePage} />
+          <Route path="/enquiries" component={EnquiriesPage} />
+          <Route path="/quotes" component={QuotesPage} />
+          <Route path="/live-projects" component={LiveProjectsPage} />
           <Route path="/clients" component={ClientsPage} />
           <Route path="/appointments" component={AppointmentsPage} />
           <Route path="/invoices" component={InvoicesPage} />
