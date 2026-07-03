@@ -794,6 +794,7 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
   const [draggedGroupId, setDraggedGroupId] = useState<number | null>(null);
   const draggedGroupIdRef = useRef<number | null>(null); // synchronous ref so onDragOver sees latest value
   const [dropBeforeGroupId, setDropBeforeGroupId] = useState<number | "end" | null>(null);
+  const groupHeaderRefs = useRef<Map<number, HTMLTableRowElement>>(new Map());
 
   // Column drag & drop — order persisted in localStorage
   const colOrderStorageKey = `col-order-${boardType}`;
@@ -925,6 +926,7 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
 
   // Called on each item row — figure out if pointer is in top or bottom half
   function onRowDragOver(e: React.DragEvent, stageId: number, itemId: number, stageItemsSorted: { id: number }[]) {
+    if (draggedGroupIdRef.current) return; // let event bubble to container for group drag
     e.preventDefault();
     e.stopPropagation();
     e.dataTransfer.dropEffect = "move";
@@ -1106,7 +1108,25 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
       </div>
 
       {/* Scrollable table */}
-      <div className="flex-1 overflow-auto">
+      <div
+        className="flex-1 overflow-auto"
+        onDragOver={e => {
+          if (!draggedGroupIdRef.current) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = "move";
+          const mouseY = e.clientY;
+          let found: number | "end" = "end";
+          for (const s of pageStages) {
+            if (s.id === draggedGroupIdRef.current) continue;
+            const el = groupHeaderRefs.current.get(s.id);
+            if (!el) continue;
+            const rect = el.getBoundingClientRect();
+            if (mouseY < rect.top + rect.height / 2) { found = s.id; break; }
+          }
+          setDropBeforeGroupId(found);
+        }}
+        onDrop={e => { if (draggedGroupIdRef.current) onGroupDrop(e); }}
+      >
         <table className="min-w-full text-sm border-separate" style={{ borderSpacing: '0 4px' }}>
           <thead className="sticky top-0 z-10 bg-white">
             <tr className="border-b-2 border-slate-200">
@@ -1154,11 +1174,12 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                   )}
                   {/* Group header — drop zone + inline rename */}
                   <tr
+                    ref={el => { if (el) groupHeaderRefs.current.set(stage.id, el); else groupHeaderRefs.current.delete(stage.id); }}
                     className={`transition-colors group/hdr${draggedGroupId === stage.id ? " opacity-40" : ""}`}
                     style={{ backgroundColor: isHeaderDropTarget ? '#fee2e2' : `color-mix(in srgb, ${stage.color} 55%, #334155)` }}
-                    onDragOver={e => draggedGroupIdRef.current ? onGroupHeaderDragOver(e, stage.id) : onStageHeaderDragOver(e, stage.id)}
+                    onDragOver={e => { if (!draggedGroupIdRef.current) onStageHeaderDragOver(e, stage.id); }}
                     onDragLeave={e => { if (!draggedGroupIdRef.current) onStageHeaderDragLeave(e); }}
-                    onDrop={e => draggedGroupIdRef.current ? onGroupDrop(e) : onStageHeaderDrop(e, stage.id)}
+                    onDrop={e => { if (!draggedGroupIdRef.current) onStageHeaderDrop(e, stage.id); }}
                   >
                     <td colSpan={totalCols} className="rounded-xl px-0 py-0 overflow-hidden">
                       <div className="flex items-center gap-3 px-4 py-2">
