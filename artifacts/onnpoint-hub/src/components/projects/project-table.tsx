@@ -1313,11 +1313,11 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
 
                   {/* Add item row */}
                   {!isCollapsed && (
-                    <tr className="border-b border-slate-100">
+                    <tr className="border-b border-slate-100 group/addrow">
                       <td colSpan={3} />
                       <td colSpan={totalCols - 3} className="px-4 py-1.5">
                         <button onClick={() => { setCreateStageId(stage.id); setShowCreate(true); }}
-                          className="flex items-center gap-1.5 text-xs text-slate-400 hover:text-red-600 transition-colors py-1">
+                          className="flex items-center gap-1.5 text-xs text-slate-400 hover:text-red-600 transition-colors py-1 opacity-0 group-hover/addrow:opacity-100">
                           <Plus className="h-3.5 w-3.5" /> Add item
                         </button>
                       </td>
