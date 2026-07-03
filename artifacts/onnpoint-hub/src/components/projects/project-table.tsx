@@ -1,7 +1,8 @@
 import React, { useState, useRef, useEffect } from "react";
 import {
   useListStages, useListClients, useMoveItem, useCreateItem,
-  getListItemsQueryKey,
+  useUpdateStage, useCreateStage,
+  getListItemsQueryKey, getListStagesQueryKey,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ItemDrawer } from "@/components/pipeline/item-drawer";
@@ -10,7 +11,6 @@ import {
   useUpdateBoardColumn, usePatchItemCustomFields,
   type ColumnType, type StatusOption, type BoardColumn,
 } from "@/hooks/use-board-columns";
-import { StageManager } from "@/components/projects/stage-manager";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -22,8 +22,8 @@ import { Label } from "@/components/ui/label";
 import {
   ChevronDown, ChevronRight, Plus, CalendarDays, ExternalLink,
   MoreHorizontal, Trash2, Pencil, Type, Hash, Calendar, CheckSquare,
-  Link, Tag, Paperclip, Mail, Phone, MousePointerClick, List, Layers,
-  X, GripVertical, MoveRight,
+  Link, Tag, Paperclip, Mail, Phone, MousePointerClick, List,
+  X, GripVertical, MoveRight, Check,
 } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
@@ -345,12 +345,26 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
   const patchCustomFields = usePatchItemCustomFields();
 
   // UI state
+  const updateStage = useUpdateStage();
+  const createStage = useCreateStage();
+
   const [collapsedStages, setCollapsedStages] = useState<Set<number>>(new Set());
   const [selectedItemId, setSelectedItemId] = useState<number | null>(null);
   const [showCreate, setShowCreate] = useState(false);
   const [createStageId, setCreateStageId] = useState<number | null>(null);
   const [createForm, setCreateForm] = useState({ title: "", clientId: "", priority: "", valueGbp: "" });
-  const [showStageManager, setShowStageManager] = useState(false);
+
+  // Inline group name editing
+  const [editingGroupId, setEditingGroupId] = useState<number | null>(null);
+  const [groupNameDraft, setGroupNameDraft] = useState("");
+  const groupNameInputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (editingGroupId !== null) groupNameInputRef.current?.select(); }, [editingGroupId]);
+
+  // Add group
+  const [addingGroup, setAddingGroup] = useState(false);
+  const [newGroupName, setNewGroupName] = useState("");
+  const newGroupInputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (addingGroup) newGroupInputRef.current?.focus(); }, [addingGroup]);
 
   // Multi-select
   const [checkedIds, setCheckedIds] = useState<Set<number>>(new Set());
@@ -384,6 +398,28 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
   function toggleAll() {
     if (allChecked) setCheckedIds(new Set());
     else setCheckedIds(new Set(visibleItems.map(i => i.id)));
+  }
+
+  async function saveGroupName(stageId: number) {
+    const name = groupNameDraft.trim();
+    setEditingGroupId(null);
+    if (!name) return;
+    try {
+      await updateStage.mutateAsync({ id: stageId, data: { name } });
+      queryClient.invalidateQueries({ queryKey: getListStagesQueryKey() });
+    } catch { toast.error("Failed to rename group"); }
+  }
+
+  async function createNewGroup() {
+    const name = newGroupName.trim();
+    if (!name) { setAddingGroup(false); return; }
+    try {
+      await createStage.mutateAsync({ data: { name, color: "#6B7280", order: stages?.length ?? 0 } });
+      queryClient.invalidateQueries({ queryKey: getListStagesQueryKey() });
+      toast.success(`Group "${name}" created`);
+    } catch { toast.error("Failed to create group"); }
+    setAddingGroup(false);
+    setNewGroupName("");
   }
 
   async function handleStageChange(itemId: number, newStageId: number) {
@@ -496,10 +532,6 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
           className="flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-red-600 transition-colors px-3 py-1.5 rounded-md border border-slate-200 hover:border-red-300 hover:bg-red-50 bg-white">
           <Plus className="h-3.5 w-3.5" /> Add column
         </button>
-        <button onClick={() => setShowStageManager(true)}
-          className="flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-red-600 transition-colors px-3 py-1.5 rounded-md border border-slate-200 hover:border-red-300 hover:bg-red-50 bg-white">
-          <Layers className="h-3.5 w-3.5" /> Manage stages
-        </button>
         {someChecked && (
           <span className="ml-auto text-xs text-slate-600 font-medium">
             {checkedIds.size} selected
@@ -546,7 +578,7 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
 
               return (
                 <React.Fragment key={`sg-${stage.id}`}>
-                  {/* Stage group header — drop zone */}
+                  {/* Group header — drop zone + inline rename */}
                   <tr
                     className={cn(
                       "border-y border-slate-200 transition-colors",
@@ -557,13 +589,45 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                     onDrop={e => onStageHeaderDrop(e, stage.id)}
                   >
                     <td colSpan={totalCols}>
-                      <div className="flex items-center gap-3 px-4 py-2.5">
+                      <div className="flex items-center gap-3 px-4 py-2">
                         <div className="w-3 h-3 rounded-sm flex-shrink-0" style={{ backgroundColor: stage.color }} />
-                        <button onClick={() => toggleStage(stage.id)}
-                          className="flex items-center gap-2 font-semibold text-slate-800 hover:text-slate-900 transition-colors">
-                          {isCollapsed ? <ChevronRight className="h-4 w-4 text-slate-400" /> : <ChevronDown className="h-4 w-4 text-slate-400" />}
-                          {stage.name}
+                        <button onClick={() => toggleStage(stage.id)} className="text-slate-400 hover:text-slate-600 flex-shrink-0 transition-colors">
+                          {isCollapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
                         </button>
+
+                        {/* Inline editable group name */}
+                        {editingGroupId === stage.id ? (
+                          <div className="flex items-center gap-1">
+                            <input
+                              ref={groupNameInputRef}
+                              value={groupNameDraft}
+                              onChange={e => setGroupNameDraft(e.target.value)}
+                              onBlur={() => saveGroupName(stage.id)}
+                              onKeyDown={e => {
+                                if (e.key === "Enter") saveGroupName(stage.id);
+                                if (e.key === "Escape") setEditingGroupId(null);
+                              }}
+                              className="font-semibold text-slate-800 text-sm bg-white border-b-2 border-red-500 focus:outline-none px-1 py-0 min-w-[80px] max-w-[300px]"
+                              style={{ width: `${Math.max(groupNameDraft.length, 4)}ch` }}
+                            />
+                            <button onClick={() => saveGroupName(stage.id)} className="text-green-600 hover:text-green-700 p-0.5">
+                              <Check className="h-3.5 w-3.5" />
+                            </button>
+                            <button onClick={() => setEditingGroupId(null)} className="text-slate-400 hover:text-slate-600 p-0.5">
+                              <X className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            onClick={() => { setEditingGroupId(stage.id); setGroupNameDraft(stage.name); }}
+                            className="group/name flex items-center gap-1.5 font-semibold text-slate-800 hover:text-slate-900 transition-colors"
+                            title="Click to rename group"
+                          >
+                            {stage.name}
+                            <Pencil className="h-3 w-3 text-slate-300 opacity-0 group-hover/name:opacity-100 transition-opacity" />
+                          </button>
+                        )}
+
                         <span className="text-xs bg-slate-200 text-slate-600 px-2 py-0.5 rounded-full font-medium">{stageItems.length}</span>
                         {isDropTarget && draggedId && (
                           <span className="text-xs text-red-600 font-medium ml-1 flex items-center gap-1">
@@ -710,6 +774,39 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                 </React.Fragment>
               );
             })}
+
+            {/* Add group row — bottom of table */}
+            <tr>
+              <td colSpan={totalCols} className="px-4 pt-2 pb-4">
+                {addingGroup ? (
+                  <div className="flex items-center gap-2 mt-1">
+                    <div className="w-3 h-3 rounded-sm bg-slate-400 flex-shrink-0" />
+                    <input
+                      ref={newGroupInputRef}
+                      value={newGroupName}
+                      onChange={e => setNewGroupName(e.target.value)}
+                      onBlur={createNewGroup}
+                      onKeyDown={e => { if (e.key === "Enter") createNewGroup(); if (e.key === "Escape") { setAddingGroup(false); setNewGroupName(""); } }}
+                      placeholder="Group name..."
+                      className="text-sm font-semibold text-slate-800 bg-white border-b-2 border-red-500 focus:outline-none px-1 py-0 w-48"
+                    />
+                    <button onClick={createNewGroup} className="text-green-600 hover:text-green-700 p-0.5">
+                      <Check className="h-3.5 w-3.5" />
+                    </button>
+                    <button onClick={() => { setAddingGroup(false); setNewGroupName(""); }} className="text-slate-400 hover:text-slate-600 p-0.5">
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    onClick={() => setAddingGroup(true)}
+                    className="flex items-center gap-1.5 text-xs text-slate-400 hover:text-red-600 transition-colors py-1 mt-1"
+                  >
+                    <Plus className="h-3.5 w-3.5" /> Add group
+                  </button>
+                )}
+              </td>
+            </tr>
           </tbody>
         </table>
       </div>
@@ -744,9 +841,6 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
           </button>
         </div>
       )}
-
-      {/* Stage manager */}
-      <StageManager open={showStageManager} onClose={() => setShowStageManager(false)} />
 
       {/* Item drawer */}
       <ItemDrawer itemId={selectedItemId} onClose={() => setSelectedItemId(null)} />
