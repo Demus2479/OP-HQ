@@ -37,9 +37,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex h-screen bg-slate-50">
       {/* Sidebar */}
-      <aside className="w-64 bg-black text-zinc-400 flex flex-col border-r border-zinc-800">
+      <aside className="w-64 bg-red-50 text-slate-700 flex flex-col border-r border-red-100">
         {/* Logo */}
-        <div className="px-5 py-5 border-b border-zinc-800">
+        <div className="px-5 py-5 border-b border-red-100">
           <img src="/logo-onn-point.png" alt="Onn Point Civil Engineering" className="h-9 w-auto" />
         </div>
         
@@ -54,7 +54,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 className={`flex items-center gap-3 px-3 py-2.5 rounded-md text-sm font-medium transition-colors ${
                   isActive
                     ? "bg-red-700 text-white"
-                    : "text-zinc-400 hover:bg-zinc-900 hover:text-white"
+                    : "text-slate-600 hover:bg-red-100 hover:text-slate-900"
                 }`}
               >
                 <Icon className="h-4.5 w-4.5 shrink-0" />
@@ -64,20 +64,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           })}
         </nav>
 
-        <div className="p-4 border-t border-zinc-800">
+        <div className="p-4 border-t border-red-100">
           <div className="flex items-center gap-3 mb-3">
-            <Avatar className="h-8 w-8 border border-zinc-700">
+            <Avatar className="h-8 w-8 border border-red-200">
               <AvatarImage src={user?.imageUrl} />
-              <AvatarFallback className="bg-zinc-800 text-zinc-300 text-xs">{user?.firstName?.[0]}</AvatarFallback>
+              <AvatarFallback className="bg-red-100 text-red-700 text-xs">{user?.firstName?.[0]}</AvatarFallback>
             </Avatar>
             <div className="flex-1 min-w-0">
-              <p className="text-xs font-medium text-white truncate">{user?.fullName}</p>
-              <p className="text-[11px] text-zinc-500 truncate">{user?.primaryEmailAddress?.emailAddress}</p>
+              <p className="text-xs font-medium text-slate-900 truncate">{user?.fullName}</p>
+              <p className="text-[11px] text-slate-500 truncate">{user?.primaryEmailAddress?.emailAddress}</p>
             </div>
           </div>
           <button
             onClick={() => signOut({ redirectUrl: "/" })}
-            className="flex items-center gap-2 text-xs text-zinc-500 hover:text-white transition-colors w-full px-1 py-1"
+            className="flex items-center gap-2 text-xs text-slate-500 hover:text-red-700 transition-colors w-full px-1 py-1"
           >
             <LogOut className="h-3.5 w-3.5" />
             Sign Out
