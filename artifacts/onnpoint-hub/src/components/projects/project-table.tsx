@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from "react";
 import {
   useListStages, useListClients, useMoveItem, useCreateItem,
-  useUpdateStage, useCreateStage, useUpdateItem,
+  useUpdateStage, useCreateStage, useUpdateItem, useDeleteItem,
   getListItemsQueryKey, getListStagesQueryKey,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -23,7 +23,7 @@ import {
   ChevronDown, ChevronRight, Plus, CalendarDays, ExternalLink,
   MoreHorizontal, Trash2, Pencil, Type, Hash, Calendar, CheckSquare,
   Link, Tag, Paperclip, Mail, Phone, MousePointerClick, List,
-  X, GripVertical, MoveRight, Check,
+  X, GripVertical, MoveRight, Check, Copy,
 } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
@@ -464,12 +464,35 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
   const updateStage = useUpdateStage();
   const createStage = useCreateStage();
   const updateItem = useUpdateItem();
+  const deleteItem = useDeleteItem();
 
   async function saveItemField(itemId: number, field: Record<string, unknown>) {
     try {
       await updateItem.mutateAsync({ id: itemId, data: field as Parameters<typeof updateItem.mutateAsync>[0]["data"] });
       queryClient.invalidateQueries({ queryKey: getListItemsQueryKey() });
     } catch { toast.error("Failed to save"); }
+  }
+
+  async function handleBulkDelete() {
+    if (!window.confirm(`Delete ${checkedIds.size} item${checkedIds.size > 1 ? "s" : ""}? This cannot be undone.`)) return;
+    try {
+      await Promise.all([...checkedIds].map(id => deleteItem.mutateAsync({ id })));
+      setCheckedIds(new Set());
+      queryClient.invalidateQueries({ queryKey: getListItemsQueryKey() });
+      toast.success(`Deleted ${checkedIds.size} item${checkedIds.size > 1 ? "s" : ""}`);
+    } catch { toast.error("Failed to delete items"); }
+  }
+
+  async function handleBulkDuplicate() {
+    const ids = [...checkedIds];
+    try {
+      await Promise.all(ids.map(id =>
+        fetch(`/api/items/${id}/duplicate`, { method: "POST" }).then(r => { if (!r.ok) throw new Error(); })
+      ));
+      setCheckedIds(new Set());
+      queryClient.invalidateQueries({ queryKey: getListItemsQueryKey() });
+      toast.success(`Duplicated ${ids.length} item${ids.length > 1 ? "s" : ""}`);
+    } catch { toast.error("Failed to duplicate items"); }
   }
 
   const [collapsedStages, setCollapsedStages] = useState<Set<number>>(new Set());
@@ -946,13 +969,13 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
       {/* Bulk action bar */}
       {someChecked && (
         <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-30 flex items-center gap-3 bg-slate-900 text-white rounded-xl px-4 py-2.5 shadow-2xl border border-slate-700">
-          <span className="text-sm font-medium text-slate-200">
+          <span className="text-sm font-medium text-slate-200 whitespace-nowrap">
             {checkedIds.size} selected
           </span>
           <div className="h-4 w-px bg-slate-600" />
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <button className="flex items-center gap-1.5 text-sm text-white hover:text-red-300 transition-colors font-medium">
+              <button className="flex items-center gap-1.5 text-sm text-white hover:text-red-300 transition-colors font-medium whitespace-nowrap">
                 <MoveRight className="h-4 w-4" /> Move to stage
               </button>
             </DropdownMenuTrigger>
@@ -968,7 +991,21 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
             </DropdownMenuContent>
           </DropdownMenu>
           <div className="h-4 w-px bg-slate-600" />
-          <button onClick={() => setCheckedIds(new Set())} className="text-sm text-slate-400 hover:text-white transition-colors">
+          <button
+            onClick={handleBulkDuplicate}
+            className="flex items-center gap-1.5 text-sm text-white hover:text-blue-300 transition-colors font-medium whitespace-nowrap"
+          >
+            <Copy className="h-4 w-4" /> Duplicate
+          </button>
+          <div className="h-4 w-px bg-slate-600" />
+          <button
+            onClick={handleBulkDelete}
+            className="flex items-center gap-1.5 text-sm text-white hover:text-red-400 transition-colors font-medium whitespace-nowrap"
+          >
+            <Trash2 className="h-4 w-4" /> Delete
+          </button>
+          <div className="h-4 w-px bg-slate-600" />
+          <button onClick={() => setCheckedIds(new Set())} className="text-slate-400 hover:text-white transition-colors">
             <X className="h-4 w-4" />
           </button>
         </div>

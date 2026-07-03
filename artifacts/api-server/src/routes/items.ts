@@ -150,6 +150,19 @@ router.delete("/items/:id", async (req, res) => {
   }
 });
 
+router.post("/items/:id/duplicate", async (req, res) => {
+  try {
+    const [orig] = await db.select().from(itemsTable).where(eq(itemsTable.id, Number(req.params.id)));
+    if (!orig) return res.status(404).json({ error: "Item not found" });
+    const { id, createdAt, updatedAt, ...rest } = orig;
+    const [copy] = await db.insert(itemsTable).values({ ...rest, title: `${orig.title} (copy)`, createdAt: new Date(), updatedAt: new Date() }).returning();
+    await db.insert(activityTable).values({ type: "item_created", description: `Duplicated "${orig.title}"`, itemId: copy.id });
+    res.status(201).json(await buildItemRow(copy));
+  } catch (err) {
+    res.status(500).json({ error: "Failed to duplicate item" });
+  }
+});
+
 router.post("/items/:id/move", async (req, res) => {
   try {
     const { stageId } = req.body as { stageId: number };
