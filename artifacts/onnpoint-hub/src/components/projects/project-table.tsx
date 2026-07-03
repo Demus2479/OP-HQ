@@ -1163,7 +1163,6 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                           </span>
                         )}
                         <span className="ml-auto" />
-                        {totalValue > 0 && <span className="text-xs text-white/80 pr-2 font-medium">£{totalValue.toLocaleString("en-GB")}</span>}
                         <button
                           onClick={async () => {
                             if (stageItems.length > 0) {
