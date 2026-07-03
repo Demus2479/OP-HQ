@@ -300,35 +300,38 @@ export function ProjectTable({
 
   return (
     <>
+      {/* Toolbar — always visible, never scrolls away */}
+      <div className="flex items-center gap-2 px-4 py-2 border-b border-slate-100 bg-white shrink-0">
+        <button
+          onClick={() => setShowAddCol(true)}
+          className="flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-red-600 transition-colors px-3 py-1.5 rounded-md border border-slate-200 hover:border-red-300 hover:bg-red-50 bg-white"
+        >
+          <Plus className="h-3.5 w-3.5" />
+          Add column
+        </button>
+        {customColumns.length > 0 && (
+          <span className="text-xs text-slate-400">{customColumns.length} custom column{customColumns.length !== 1 ? "s" : ""}</span>
+        )}
+      </div>
+
+      {/* Scrollable table */}
       <div className="flex-1 overflow-auto">
-        <table className="w-full text-sm border-collapse">
+        <table className="min-w-full text-sm border-collapse">
           <thead className="sticky top-0 z-10 bg-white">
             <tr className="border-b-2 border-slate-200">
               <th className="w-1 p-0" />
               <th className="text-left px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wide min-w-[240px]">Title</th>
-              <th className="text-left px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wide w-36">Client</th>
-              <th className="text-left px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wide w-44">Status</th>
-              <th className="text-left px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wide w-28">Value</th>
-              <th className="text-left px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wide w-28">Due Date</th>
-              <th className="text-left px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wide w-24">Priority</th>
-              <th className="text-left px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wide w-36">Site</th>
+              <th className="text-left px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wide min-w-[130px]">Client</th>
+              <th className="text-left px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wide min-w-[170px]">Status</th>
+              <th className="text-left px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wide min-w-[100px]">Value</th>
+              <th className="text-left px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wide min-w-[110px]">Due Date</th>
+              <th className="text-left px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wide min-w-[90px]">Priority</th>
+              <th className="text-left px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wide min-w-[140px]">Site</th>
 
               {/* Custom columns */}
               {customColumns.map(col => (
                 <ColumnHeader key={col.id} col={col} boardType={boardType} />
               ))}
-
-              {/* Add column button */}
-              <th className="px-2 py-2.5 border-l border-slate-100">
-                <button
-                  onClick={() => setShowAddCol(true)}
-                  className="flex items-center gap-1 text-xs text-slate-400 hover:text-red-600 transition-colors px-2 py-1 rounded hover:bg-red-50 whitespace-nowrap"
-                  title="Add column"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  <span>Add column</span>
-                </button>
-              </th>
             </tr>
           </thead>
 
@@ -337,7 +340,7 @@ export function ProjectTable({
               const stageItems = items.filter(i => i.stageId === stage.id);
               const isCollapsed = collapsedStages.has(stage.id);
               const totalValue = stageItems.reduce((s, i) => s + (i.valueGbp ? Number(i.valueGbp) : 0), 0);
-              const extraColspan = customColumns.length + 1; // custom cols + add-col btn
+              const extraColspan = customColumns.length;
 
               return (
                 <React.Fragment key={`stage-group-${stage.id}`}>
@@ -476,8 +479,6 @@ export function ProjectTable({
                         </td>
                       ))}
 
-                      {/* Empty add-col cell */}
-                      <td className="border-l border-slate-100" />
                     </tr>
                   ))}
 
@@ -485,7 +486,7 @@ export function ProjectTable({
                   {!isCollapsed && (
                     <tr className="border-b border-slate-100">
                       <td />
-                      <td colSpan={7 + extraColspan} className="px-4 py-1.5">
+                      <td colSpan={7 + extraColspan + 1} className="px-4 py-1.5">
                         <button
                           onClick={() => { setCreateStageId(stage.id); setShowCreate(true); }}
                           className="flex items-center gap-1.5 text-xs text-slate-400 hover:text-red-600 transition-colors py-1"

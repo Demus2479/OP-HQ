@@ -36,7 +36,7 @@ export default function EnquiriesPage() {
         </div>
 
         {/* Table */}
-        <div className="flex-1 overflow-auto">
+        <div className="flex-1 flex flex-col overflow-hidden">
           {enquiryStageIds.length > 0 ? (
             <ProjectTable
               items={enquiryItems}

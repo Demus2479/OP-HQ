@@ -32,7 +32,7 @@ export default function LiveProjectsPage() {
           </Button>
         </div>
 
-        <div className="flex-1 overflow-auto">
+        <div className="flex-1 flex flex-col overflow-hidden">
           {liveStageIds.length > 0 ? (
             <ProjectTable
               items={liveItems}
