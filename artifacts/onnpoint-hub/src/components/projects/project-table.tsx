@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from "react";
 import {
   useListStages, useListClients, useMoveItem, useCreateItem,
-  useUpdateStage, useCreateStage,
+  useUpdateStage, useCreateStage, useUpdateItem,
   getListItemsQueryKey, getListStagesQueryKey,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -325,6 +325,122 @@ function OptionsEditor({ type, options, onChange }: {
   return null;
 }
 
+// ── Built-in column header (click to rename, stored in localStorage) ─────────
+function BuiltinHeader({ id, defaultLabel, boardType, minWidth = "min-w-[100px]" }: {
+  id: string; defaultLabel: string; boardType: string; minWidth?: string;
+}) {
+  const storageKey = `col-labels-${boardType}`;
+  const [label, setLabel] = useState(() => {
+    try { return JSON.parse(localStorage.getItem(storageKey) ?? "{}")[id] ?? defaultLabel; }
+    catch { return defaultLabel; }
+  });
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(label);
+  const inputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (editing) inputRef.current?.select(); }, [editing]);
+
+  function save() {
+    const next = draft.trim() || defaultLabel;
+    setLabel(next);
+    setEditing(false);
+    try {
+      const existing = JSON.parse(localStorage.getItem(storageKey) ?? "{}");
+      localStorage.setItem(storageKey, JSON.stringify({ ...existing, [id]: next }));
+    } catch {}
+  }
+
+  return (
+    <th className={cn("text-left px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wide group/bh", minWidth)}>
+      {editing ? (
+        <input
+          ref={inputRef} value={draft} onChange={e => setDraft(e.target.value)}
+          onBlur={save} onKeyDown={e => { if (e.key === "Enter") save(); if (e.key === "Escape") setEditing(false); }}
+          className="text-xs font-semibold uppercase tracking-wide text-slate-500 border-b border-red-400 focus:outline-none bg-transparent w-full"
+        />
+      ) : (
+        <button onClick={() => { setDraft(label); setEditing(true); }}
+          className="flex items-center gap-1 hover:text-slate-700 transition-colors w-full text-left">
+          {label}
+          <Pencil className="h-2.5 w-2.5 opacity-0 group-hover/bh:opacity-100 transition-opacity flex-shrink-0" />
+        </button>
+      )}
+    </th>
+  );
+}
+
+// ── Built-in item cell (inline editable) ────────────────────────────────────
+function BuiltinCell({ type, value, onSave, options, placeholder = "—" }: {
+  type: "text" | "number" | "date" | "select";
+  value: string | number | null | undefined;
+  onSave: (v: string | number | null) => void;
+  options?: { value: string; label: string; color?: string }[];
+  placeholder?: string;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(String(value ?? ""));
+  const inputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (editing && type !== "select") inputRef.current?.focus(); }, [editing, type]);
+
+  function commit(raw?: string) {
+    setEditing(false);
+    const v = raw ?? draft;
+    if (type === "number") onSave(v === "" ? null : Number(v));
+    else onSave(v || null);
+  }
+
+  if (type === "select" && options) {
+    const current = options.find(o => o.value === String(value ?? ""));
+    return (
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button className="flex items-center gap-1.5 text-xs hover:bg-slate-100 rounded px-1.5 py-1 transition-colors w-full text-left min-h-[26px]">
+            {current?.color && <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: current.color }} />}
+            <span className={current ? "text-slate-700" : "text-slate-300"}>{current?.label ?? placeholder}</span>
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start">
+          {options.map(o => (
+            <DropdownMenuItem key={o.value} onClick={() => onSave(o.value || null)}>
+              <div className="flex items-center gap-2">
+                {o.color && <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: o.color }} />}
+                {o.label}
+              </div>
+            </DropdownMenuItem>
+          ))}
+          {value && <><DropdownMenuSeparator /><DropdownMenuItem onClick={() => onSave(null)} className="text-slate-400">Clear</DropdownMenuItem></>}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    );
+  }
+
+  if (!editing) {
+    let display: React.ReactNode = <span className="text-slate-300">{placeholder}</span>;
+    if (value != null && value !== "") {
+      if (type === "date") display = <span className="flex items-center gap-1"><CalendarDays className="h-3 w-3 text-slate-400 flex-shrink-0" />{format(new Date(String(value)), "dd MMM yy")}</span>;
+      else if (type === "number") display = `£${Number(value).toLocaleString("en-GB")}`;
+      else display = String(value);
+    }
+    return (
+      <button onClick={() => { setDraft(String(value ?? "")); setEditing(true); }}
+        className="w-full text-left text-xs text-slate-700 hover:bg-slate-100 rounded px-1.5 py-1 min-h-[26px] truncate transition-colors block">
+        {display}
+      </button>
+    );
+  }
+
+  return (
+    <input
+      ref={inputRef}
+      type={type === "number" ? "number" : type === "date" ? "date" : "text"}
+      value={draft}
+      onChange={e => setDraft(e.target.value)}
+      onBlur={() => commit()}
+      onKeyDown={e => { if (e.key === "Enter") commit(); if (e.key === "Escape") setEditing(false); }}
+      className="w-full text-xs border border-red-400 rounded px-1.5 py-1 focus:outline-none focus:ring-1 focus:ring-red-500 bg-white"
+    />
+  );
+}
+
 // ── Main table ───────────────────────────────────────────────────────────────
 interface ProjectTableProps {
   items: Item[];
@@ -347,6 +463,14 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
   // UI state
   const updateStage = useUpdateStage();
   const createStage = useCreateStage();
+  const updateItem = useUpdateItem();
+
+  async function saveItemField(itemId: number, field: Record<string, unknown>) {
+    try {
+      await updateItem.mutateAsync({ id: itemId, data: field as Parameters<typeof updateItem.mutateAsync>[0]["data"] });
+      queryClient.invalidateQueries({ queryKey: getListItemsQueryKey() });
+    } catch { toast.error("Failed to save"); }
+  }
 
   const [collapsedStages, setCollapsedStages] = useState<Set<number>>(new Set());
   const [selectedItemId, setSelectedItemId] = useState<number | null>(null);
@@ -554,17 +678,15 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                   className="h-3.5 w-3.5 accent-red-700 cursor-pointer rounded"
                 />
               </th>
-              {/* Drag handle col */}
               <th className="w-4 p-0" />
-              {/* Colour bar col */}
               <th className="w-1 p-0" />
-              <th className="text-left px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wide min-w-[240px]">Title</th>
-              <th className="text-left px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wide min-w-[130px]">Client</th>
-              <th className="text-left px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wide min-w-[170px]">Status</th>
-              <th className="text-left px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wide min-w-[100px]">Value</th>
-              <th className="text-left px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wide min-w-[110px]">Due Date</th>
-              <th className="text-left px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wide min-w-[90px]">Priority</th>
-              <th className="text-left px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wide min-w-[140px]">Site</th>
+              <BuiltinHeader id="title"    defaultLabel="Title"    boardType={boardType} minWidth="min-w-[240px]" />
+              <BuiltinHeader id="client"   defaultLabel="Client"   boardType={boardType} minWidth="min-w-[130px]" />
+              <BuiltinHeader id="status"   defaultLabel="Status"   boardType={boardType} minWidth="min-w-[170px]" />
+              <BuiltinHeader id="value"    defaultLabel="Value"    boardType={boardType} minWidth="min-w-[100px]" />
+              <BuiltinHeader id="dueDate"  defaultLabel="Due Date" boardType={boardType} minWidth="min-w-[110px]" />
+              <BuiltinHeader id="priority" defaultLabel="Priority" boardType={boardType} minWidth="min-w-[90px]" />
+              <BuiltinHeader id="site"     defaultLabel="Site"     boardType={boardType} minWidth="min-w-[140px]" />
               {customColumns.map(col => <ColumnHeader key={col.id} col={col} boardType={boardType} />)}
             </tr>
           </thead>
@@ -678,75 +800,85 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                           <div className="w-1 min-h-[44px]" style={{ backgroundColor: stage.color + "80" }} />
                         </td>
 
-                        {/* Title */}
-                        <td className="px-4 py-2.5">
-                          <div className="flex items-center gap-2">
-                            <button onClick={() => setSelectedItemId(item.id)}
-                              className="font-medium text-slate-900 hover:text-red-700 transition-colors text-left leading-snug line-clamp-2">
-                              {item.title}
-                            </button>
+                        {/* Title — inline editable */}
+                        <td className="px-4 py-2">
+                          <div className="flex items-center gap-1.5">
+                            <div className="flex-1 min-w-0">
+                              <BuiltinCell
+                                type="text" value={item.title}
+                                onSave={v => saveItemField(item.id, { title: v ?? item.title })}
+                              />
+                            </div>
                             <ExternalLink onClick={() => setSelectedItemId(item.id)}
-                              className="h-3.5 w-3.5 text-slate-300 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0 cursor-pointer" />
+                              className="h-3.5 w-3.5 text-slate-300 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0 cursor-pointer hover:text-red-500" />
                           </div>
                           {item.serviceNames && item.serviceNames.length > 0 && (
-                            <div className="flex flex-wrap gap-1 mt-1">
+                            <div className="flex flex-wrap gap-1 mt-1 px-1.5">
                               {item.serviceNames.slice(0, 2).map(svc => <span key={svc} className="text-[10px] px-1.5 py-0.5 bg-slate-100 text-slate-500 rounded">{svc}</span>)}
                               {item.serviceNames.length > 2 && <span className="text-[10px] px-1.5 py-0.5 bg-slate-100 text-slate-400 rounded">+{item.serviceNames.length - 2}</span>}
                             </div>
                           )}
                         </td>
 
-                        {/* Client */}
-                        <td className="px-4 py-2.5">
-                          <span className="text-slate-600 text-sm truncate block max-w-[130px]">{item.clientName ?? <span className="text-slate-300">—</span>}</span>
+                        {/* Client — inline select */}
+                        <td className="px-2 py-2" onClick={e => e.stopPropagation()}>
+                          <BuiltinCell
+                            type="select" value={String(item.clientId ?? "")}
+                            onSave={v => saveItemField(item.id, { clientId: v ? Number(v) : null })}
+                            options={[
+                              { value: "", label: "No client" },
+                              ...(clients?.map(c => ({ value: String(c.id), label: c.name })) ?? []),
+                            ]}
+                          />
                         </td>
 
-                        {/* Stage select */}
-                        <td className="px-4 py-2.5" onClick={e => e.stopPropagation()}>
-                          <Select value={String(item.stageId)} onValueChange={v => handleStageChange(item.id, Number(v))}>
-                            <SelectTrigger className="h-7 text-xs border-0 bg-transparent hover:bg-slate-100 px-2 gap-1 focus:ring-0 w-auto max-w-[170px]">
-                              <div className="flex items-center gap-1.5 min-w-0">
-                                <div className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: item.stageColor ?? "#6B7280" }} />
-                                <span className="truncate">{item.stageName}</span>
-                              </div>
-                            </SelectTrigger>
-                            <SelectContent>
-                              {stages?.map(s => (
-                                <SelectItem key={s.id} value={String(s.id)}>
-                                  <div className="flex items-center gap-2">
-                                    <div className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: s.color }} />
-                                    {s.name}
-                                  </div>
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
+                        {/* Status / Stage — inline select */}
+                        <td className="px-2 py-2" onClick={e => e.stopPropagation()}>
+                          <BuiltinCell
+                            type="select" value={String(item.stageId)}
+                            onSave={v => v && handleStageChange(item.id, Number(v))}
+                            options={stages?.map(s => ({ value: String(s.id), label: s.name, color: s.color })) ?? []}
+                          />
                         </td>
 
-                        {/* Value */}
-                        <td className="px-4 py-2.5 font-semibold text-slate-800">
-                          {item.valueGbp != null ? `£${Number(item.valueGbp).toLocaleString("en-GB")}` : <span className="text-slate-300 font-normal">—</span>}
+                        {/* Value — inline number */}
+                        <td className="px-2 py-2">
+                          <BuiltinCell
+                            type="number" value={item.valueGbp != null ? Number(item.valueGbp) : null}
+                            onSave={v => saveItemField(item.id, { valueGbp: v })}
+                          />
                         </td>
 
-                        {/* Due date */}
-                        <td className="px-4 py-2.5">
-                          {item.dueDate
-                            ? <span className="flex items-center gap-1 text-slate-600"><CalendarDays className="h-3 w-3 text-slate-400 flex-shrink-0" />{format(new Date(item.dueDate), "dd MMM yy")}</span>
-                            : <span className="text-slate-300">—</span>}
+                        {/* Due date — inline date */}
+                        <td className="px-2 py-2">
+                          <BuiltinCell
+                            type="date" value={item.dueDate ? item.dueDate.slice(0, 10) : null}
+                            onSave={v => saveItemField(item.id, { dueDate: v })}
+                          />
                         </td>
 
-                        {/* Priority */}
-                        <td className="px-4 py-2.5">
-                          {item.priority
-                            ? <span className={cn("inline-flex px-2 py-0.5 rounded-full text-[10px] font-medium capitalize", PRIORITY_COLORS[item.priority])}>{item.priority}</span>
-                            : <span className="text-slate-300">—</span>}
+                        {/* Priority — inline select with colour badges */}
+                        <td className="px-2 py-2" onClick={e => e.stopPropagation()}>
+                          <BuiltinCell
+                            type="select" value={item.priority ?? ""}
+                            onSave={v => saveItemField(item.id, { priority: v })}
+                            options={[
+                              { value: "", label: "None" },
+                              { value: "urgent", label: "Urgent",  color: "#EF4444" },
+                              { value: "high",   label: "High",    color: "#F97316" },
+                              { value: "medium", label: "Medium",  color: "#EAB308" },
+                              { value: "low",    label: "Low",     color: "#3B82F6" },
+                            ]}
+                          />
                         </td>
 
-                        {/* Site */}
-                        <td className="px-4 py-2.5">
-                          <span className="text-xs text-slate-500 truncate block max-w-[140px]" title={item.siteAddress ?? undefined}>
-                            {item.siteAddress ?? <span className="text-slate-300">—</span>}
-                          </span>
+                        {/* Site — inline text */}
+                        <td className="px-2 py-2">
+                          <BuiltinCell
+                            type="text" value={item.siteAddress ?? null}
+                            onSave={v => saveItemField(item.id, { siteAddress: v })}
+                            placeholder="—"
+                          />
                         </td>
 
                         {/* Custom columns */}
