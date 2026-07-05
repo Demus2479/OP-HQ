@@ -24,7 +24,7 @@ import {
   ChevronDown, ChevronRight, Plus, CalendarDays, ExternalLink,
   MoreHorizontal, Trash2, Pencil, Type, Hash, Calendar, CheckSquare,
   Link, Tag, Paperclip, Mail, Phone, MousePointerClick, List,
-  X, GripVertical, MoveRight, Check, Copy,
+  X, GripVertical, MoveRight, Check, Copy, FileSignature,
 } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
@@ -1365,6 +1365,37 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                                 </div>
                                 <ExternalLink onClick={() => setSelectedItemId(item.id)}
                                   className="h-3.5 w-3.5 text-slate-300 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0 cursor-pointer hover:text-red-500" />
+                                <DropdownMenu>
+                                  <DropdownMenuTrigger asChild>
+                                    <button
+                                      onClick={e => e.stopPropagation()}
+                                      className="opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0 p-0.5 rounded hover:bg-slate-200 text-slate-300 hover:text-slate-600"
+                                    >
+                                      <MoreHorizontal className="h-3.5 w-3.5" />
+                                    </button>
+                                  </DropdownMenuTrigger>
+                                  <DropdownMenuContent align="end" className="text-sm min-w-[180px]">
+                                    {boardType === "enquiries" && (() => {
+                                      const firstQuoteStage = stages?.find(s => s.boardType === "quotes");
+                                      if (!firstQuoteStage) return null;
+                                      return (
+                                        <DropdownMenuItem
+                                          onClick={e => { e.stopPropagation(); handleStageChange(item.id, firstQuoteStage.id); toast.success("Moved to Quotes"); }}
+                                          className="text-blue-700 focus:text-blue-700"
+                                        >
+                                          <FileSignature className="h-3.5 w-3.5 mr-2" /> Convert to Quote
+                                        </DropdownMenuItem>
+                                      );
+                                    })()}
+                                    {boardType === "enquiries" && <DropdownMenuSeparator />}
+                                    <DropdownMenuItem
+                                      onClick={e => { e.stopPropagation(); if (confirm(`Delete "${item.title}"?`)) { deleteItem.mutate({ id: item.id }, { onSuccess: () => { queryClient.invalidateQueries({ queryKey: getListItemsQueryKey() }); toast.success("Deleted"); }, onError: () => toast.error("Failed to delete") }); } }}
+                                      className="text-red-600 focus:text-red-600"
+                                    >
+                                      <Trash2 className="h-3.5 w-3.5 mr-2" /> Delete
+                                    </DropdownMenuItem>
+                                  </DropdownMenuContent>
+                                </DropdownMenu>
                               </div>
                             </td>
                           );
