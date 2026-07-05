@@ -35,6 +35,7 @@ function useQuoteToken(itemId: number | null) {
   return data;
 }
 import { Sheet, SheetContent, SheetHeader } from "@/components/ui/sheet";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -44,12 +45,15 @@ import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Progress } from "@/components/ui/progress";
 import {
-  CheckSquare, MessageSquare, Paperclip, Activity, Briefcase, Users,
-  Calendar, Plus, Trash2, Send, Clock, X, ChevronDown, FileDown, CheckCircle2,
+  CheckSquare, MessageSquare, Paperclip, Activity, Briefcase,
+  Calendar, Plus, Trash2, Send, Clock, X, FileDown, CheckCircle2,
+  Receipt, FileText, DollarSign, Loader2, MailCheck,
 } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
 import { useUser } from "@clerk/react";
+import { generateInvoicePdf, type InvoiceLineItem } from "@/lib/generateInvoicePdf";
+import { fetchLogoDataUrl } from "@/lib/generateQuotePdf";
 
 const PRIORITY_COLORS: Record<string, string> = {
   urgent: "bg-red-100 text-red-700 border-red-200",
@@ -60,11 +64,39 @@ const PRIORITY_COLORS: Record<string, string> = {
 
 const TABS = [
   { id: "overview", label: "Overview", icon: Briefcase },
+  { id: "invoices", label: "Invoices", icon: Receipt },
   { id: "subtasks", label: "Subtasks", icon: CheckSquare },
   { id: "comments", label: "Comments", icon: MessageSquare },
   { id: "attachments", label: "Files", icon: Paperclip },
   { id: "activity", label: "Activity", icon: Activity },
 ] as const;
+
+interface InvoiceRecord {
+  id: number;
+  invoiceNumber: string;
+  status: string;
+  issueDate: string | null;
+  dueDate: string | null;
+  subtotal: number | null;
+  vatRate: number | null;
+  vatAmount: number | null;
+  total: number | null;
+  lineItems: InvoiceLineItem[] | null;
+  notes: string | null;
+  paymentTerms: string | null;
+  clientId: number | null;
+  pdfPath: string | null;
+  sentAt: string | null;
+  paidAt: string | null;
+}
+
+interface ModalLineItem {
+  id: string;
+  description: string;
+  qty: number;
+  unitPrice: number;
+  included: boolean;
+}
 
 type Tab = typeof TABS[number]["id"];
 
@@ -104,6 +136,20 @@ export function ItemDrawer({ itemId, onClose }: ItemDrawerProps) {
   });
 
   const quoteToken = useQuoteToken(itemId);
+
+  // Invoice state
+  const [invoices, setInvoices] = useState<InvoiceRecord[]>([]);
+  const [invoicesLoading, setInvoicesLoading] = useState(false);
+  const [showRaiseModal, setShowRaiseModal] = useState(false);
+  const [modalLineItems, setModalLineItems] = useState<ModalLineItem[]>([]);
+  const [invoiceIssueDate, setInvoiceIssueDate] = useState(new Date().toISOString().split("T")[0]);
+  const [invoiceDueDate, setInvoiceDueDate] = useState(() => {
+    const d = new Date(); d.setDate(d.getDate() + 30); return d.toISOString().split("T")[0];
+  });
+  const [invoiceNotes, setInvoiceNotes] = useState("");
+  const [invoiceVatRate, setInvoiceVatRate] = useState(20);
+  const [raisingInvoice, setRaisingInvoice] = useState(false);
+  const [sendingInvoiceId, setSendingInvoiceId] = useState<number | null>(null);
 
   const updateItem = useUpdateItem();
   const moveItem = useMoveItem();
@@ -190,6 +236,166 @@ export function ItemDrawer({ itemId, onClose }: ItemDrawerProps) {
     }
   }
 
+  // Fetch invoices when itemId changes or activeTab is invoices
+  const fetchInvoices = async () => {
+    if (!itemId) return;
+    setInvoicesLoading(true);
+    try {
+      const r = await fetch(`${API}/api/items/${itemId}/invoices`);
+      const data = await r.json();
+      setInvoices(Array.isArray(data) ? data : []);
+    } catch { /* ignore */ }
+    setInvoicesLoading(false);
+  };
+
+  useEffect(() => {
+    if (activeTab === "invoices" && itemId) fetchInvoices();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab, itemId]);
+
+  // Open raise invoice modal: pre-populate from item services
+  async function openRaiseModal() {
+    if (!itemId) return;
+    try {
+      const r = await fetch(`${API}/api/items/${itemId}`);
+      const data = await r.json();
+      const services = (data.services ?? []) as Array<{ name?: string; serviceName?: string; qty?: number; unitPrice?: number }>;
+      setModalLineItems(
+        services.length > 0
+          ? services.map((s, i) => ({
+              id: String(i),
+              description: s.name ?? s.serviceName ?? "",
+              qty: Number(s.qty) || 1,
+              unitPrice: Number(s.unitPrice) || 0,
+              included: true,
+            }))
+          : [{ id: "0", description: "", qty: 1, unitPrice: 0, included: true }]
+      );
+    } catch {
+      setModalLineItems([{ id: "0", description: "", qty: 1, unitPrice: 0, included: true }]);
+    }
+    setInvoiceIssueDate(new Date().toISOString().split("T")[0]);
+    const due = new Date(); due.setDate(due.getDate() + 30);
+    setInvoiceDueDate(due.toISOString().split("T")[0]);
+    setInvoiceNotes("");
+    setShowRaiseModal(true);
+  }
+
+  async function handleCreateInvoice() {
+    if (!itemId) return;
+    const lines = modalLineItems.filter(li => li.included && li.description.trim());
+    if (lines.length === 0) { toast.error("Add at least one line item"); return; }
+    setRaisingInvoice(true);
+    try {
+      const resp = await fetch(`${API}/api/invoices`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          itemId,
+          lineItems: lines.map(li => ({ description: li.description, qty: li.qty, unitPrice: li.unitPrice, lineTotal: li.qty * li.unitPrice })),
+          notes: invoiceNotes,
+          issueDate: invoiceIssueDate,
+          dueDate: invoiceDueDate,
+          vatRate: invoiceVatRate,
+        }),
+      });
+      if (!resp.ok) throw new Error("Failed");
+      toast.success("Invoice created");
+      setShowRaiseModal(false);
+      await fetchInvoices();
+    } catch { toast.error("Failed to create invoice"); }
+    setRaisingInvoice(false);
+  }
+
+  async function buildInvoicePdf(invoice: InvoiceRecord) {
+    const [settingsResp] = await Promise.all([fetch(`${API}/api/settings`)]);
+    const settings = await settingsResp.json();
+    const client = clients?.find(c => c.id === invoice.clientId);
+    let logoDataUrl: string | undefined;
+    if (settings.logoUrl) logoDataUrl = await fetchLogoDataUrl(settings.logoUrl, API);
+    return generateInvoicePdf({
+      invoiceNumber: invoice.invoiceNumber,
+      issueDate: invoice.issueDate ?? undefined,
+      dueDate: invoice.dueDate ?? undefined,
+      clientName: client?.name,
+      clientCompany: (client as unknown as Record<string, string>)?.company ?? undefined,
+      clientEmail: client?.email ?? undefined,
+      clientAddress: client?.address ?? undefined,
+      projectTitle: item?.title,
+      lineItems: invoice.lineItems ?? [],
+      subtotal: invoice.subtotal ?? 0,
+      vatAmount: invoice.vatAmount ?? 0,
+      total: invoice.total ?? 0,
+      vatRate: invoice.vatRate ?? 20,
+      notes: invoice.notes ?? undefined,
+      paymentTerms: invoice.paymentTerms ?? undefined,
+      companyName: settings.companyName,
+      companyAddress: settings.address,
+      companyPhone: settings.phone,
+      companyEmail: settings.email,
+      companyWebsite: settings.website,
+      vatNumber: settings.vatNumber,
+      bankDetails: settings.bankDetails,
+      logoDataUrl,
+    });
+  }
+
+  async function handleDownloadInvoice(invoice: InvoiceRecord) {
+    try {
+      const pdf = await buildInvoicePdf(invoice);
+      pdf.save(`Invoice-${invoice.invoiceNumber}.pdf`);
+    } catch { toast.error("Failed to generate PDF"); }
+  }
+
+  async function handleSendInvoice(invoice: InvoiceRecord) {
+    setSendingInvoiceId(invoice.id);
+    try {
+      const pdf = await buildInvoicePdf(invoice);
+      const pdfBlob = pdf.output("blob");
+
+      // Upload PDF to object storage
+      const urlResp = await fetch(`${API}/api/storage/uploads/request-url`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: `invoice-${invoice.invoiceNumber}.pdf`, size: pdfBlob.size, contentType: "application/pdf" }),
+      });
+      if (!urlResp.ok) throw new Error("Could not get upload URL");
+      const { uploadURL, objectPath } = await urlResp.json();
+      await fetch(uploadURL, { method: "PUT", headers: { "Content-Type": "application/pdf" }, body: pdfBlob });
+
+      // Tell backend to send the email
+      const sendResp = await fetch(`${API}/api/invoices/${invoice.id}/send`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pdfPath: objectPath }),
+      });
+      if (!sendResp.ok) { const e = await sendResp.json(); throw new Error(e.error ?? "Send failed"); }
+
+      toast.success("Invoice sent to client");
+      await fetchInvoices();
+    } catch (e: unknown) {
+      toast.error(e instanceof Error ? e.message : "Failed to send invoice");
+    }
+    setSendingInvoiceId(null);
+  }
+
+  async function handleMarkPaid(invoiceId: number) {
+    try {
+      await fetch(`${API}/api/invoices/${invoiceId}/mark-paid`, { method: "PATCH" });
+      toast.success("Invoice marked as paid");
+      await fetchInvoices();
+    } catch { toast.error("Failed to mark as paid"); }
+  }
+
+  async function handleDeleteInvoice(invoiceId: number) {
+    if (!confirm("Delete this invoice? This cannot be undone.")) return;
+    try {
+      await fetch(`${API}/api/invoices/${invoiceId}`, { method: "DELETE" });
+      toast.success("Invoice deleted");
+      await fetchInvoices();
+    } catch { toast.error("Failed to delete invoice"); }
+  }
+
   const completedSubtasks = subtasks?.filter(s => s.completed).length ?? 0;
   const totalSubtasks = subtasks?.length ?? 0;
   const progressPct = totalSubtasks > 0 ? (completedSubtasks / totalSubtasks) * 100 : 0;
@@ -198,6 +404,7 @@ export function ItemDrawer({ itemId, onClose }: ItemDrawerProps) {
   const isCompleted = stages?.find(s => s.id === item?.stageId)?.name?.toLowerCase().includes("complet");
 
   return (
+    <>
     <Sheet open={!!itemId} onOpenChange={open => !open && onClose()}>
       <SheetContent className="w-[680px] max-w-full sm:max-w-[680px] p-0 flex flex-col gap-0 overflow-hidden">
         {isLoading ? (
@@ -516,6 +723,97 @@ export function ItemDrawer({ itemId, onClose }: ItemDrawerProps) {
                 </div>
               )}
 
+              {activeTab === "invoices" && (
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between">
+                    <p className="text-sm text-slate-500">{invoices.length} invoice{invoices.length !== 1 ? "s" : ""}</p>
+                    <Button size="sm" className="bg-red-700 hover:bg-red-800 h-8" onClick={openRaiseModal}>
+                      <Plus className="h-3.5 w-3.5 mr-1.5" /> Raise Invoice
+                    </Button>
+                  </div>
+
+                  {invoicesLoading ? (
+                    <div className="flex items-center justify-center py-10"><Loader2 className="h-5 w-5 animate-spin text-slate-400" /></div>
+                  ) : invoices.length === 0 ? (
+                    <div className="text-center py-12 text-slate-400">
+                      <Receipt className="h-8 w-8 mx-auto mb-2" />
+                      <p className="text-sm">No invoices yet</p>
+                      <p className="text-xs mt-1">Click &quot;Raise Invoice&quot; to create one</p>
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {invoices.map(inv => {
+                        const statusColors: Record<string, string> = {
+                          draft: "bg-slate-100 text-slate-600",
+                          sent: "bg-blue-100 text-blue-700",
+                          paid: "bg-green-100 text-green-700",
+                          void: "bg-red-100 text-red-600",
+                        };
+                        const isSending = sendingInvoiceId === inv.id;
+                        return (
+                          <div key={inv.id} className="rounded-lg border border-slate-200 bg-white p-4 space-y-3">
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <span className="font-semibold text-slate-900 text-sm">{inv.invoiceNumber}</span>
+                                  <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium ${statusColors[inv.status] ?? "bg-slate-100 text-slate-600"}`}>
+                                    {inv.status.charAt(0).toUpperCase() + inv.status.slice(1)}
+                                  </span>
+                                </div>
+                                <p className="text-xs text-slate-400 mt-1">
+                                  {inv.issueDate ? format(new Date(inv.issueDate), "dd MMM yyyy") : "No date"}
+                                  {inv.dueDate && ` · Due ${format(new Date(inv.dueDate), "dd MMM yyyy")}`}
+                                </p>
+                              </div>
+                              <div className="text-right flex-shrink-0">
+                                <p className="font-bold text-slate-900 text-sm">£{Number(inv.total ?? 0).toLocaleString("en-GB", { minimumFractionDigits: 2 })}</p>
+                                <p className="text-xs text-slate-400">inc. VAT</p>
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <Button variant="outline" size="sm" className="h-7 text-xs gap-1" onClick={() => handleDownloadInvoice(inv)}>
+                                <FileDown className="h-3 w-3" /> Download PDF
+                              </Button>
+                              {inv.status !== "paid" && inv.status !== "void" && (
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  className="h-7 text-xs gap-1"
+                                  disabled={isSending}
+                                  onClick={() => handleSendInvoice(inv)}
+                                >
+                                  {isSending ? <Loader2 className="h-3 w-3 animate-spin" /> : <MailCheck className="h-3 w-3" />}
+                                  {isSending ? "Sending…" : inv.sentAt ? "Resend" : "Send to Client"}
+                                </Button>
+                              )}
+                              {inv.status === "sent" && (
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  className="h-7 text-xs gap-1 text-green-700 border-green-200 hover:bg-green-50"
+                                  onClick={() => handleMarkPaid(inv.id)}
+                                >
+                                  <DollarSign className="h-3 w-3" /> Mark Paid
+                                </Button>
+                              )}
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-7 text-xs text-red-600 hover:text-red-700 hover:bg-red-50"
+                                onClick={() => handleDeleteInvoice(inv.id)}
+                              >
+                                <Trash2 className="h-3 w-3" />
+                              </Button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+
               {activeTab === "activity" && (
                 <div className="space-y-3">
                   {activity?.length === 0 && (
@@ -540,5 +838,148 @@ export function ItemDrawer({ itemId, onClose }: ItemDrawerProps) {
         ) : null}
       </SheetContent>
     </Sheet>
+
+    {/* Raise Invoice Modal */}
+    <Dialog open={showRaiseModal} onOpenChange={setShowRaiseModal}>
+      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <FileText className="h-5 w-5 text-red-600" /> Raise Invoice
+          </DialogTitle>
+        </DialogHeader>
+
+        <div className="space-y-5 py-2">
+          {/* Dates + VAT */}
+          <div className="grid grid-cols-3 gap-3">
+            <div className="grid gap-1.5">
+              <label className="text-xs font-medium text-slate-600">Issue Date</label>
+              <Input type="date" value={invoiceIssueDate} onChange={e => setInvoiceIssueDate(e.target.value)} className="h-9" />
+            </div>
+            <div className="grid gap-1.5">
+              <label className="text-xs font-medium text-slate-600">Due Date</label>
+              <Input type="date" value={invoiceDueDate} onChange={e => setInvoiceDueDate(e.target.value)} className="h-9" />
+            </div>
+            <div className="grid gap-1.5">
+              <label className="text-xs font-medium text-slate-600">VAT Rate (%)</label>
+              <Input type="number" value={invoiceVatRate} onChange={e => setInvoiceVatRate(Number(e.target.value))} className="h-9" />
+            </div>
+          </div>
+
+          {/* Line Items */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-medium text-slate-600 uppercase tracking-wide">Line Items</label>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-7 text-xs"
+                onClick={() => setModalLineItems(prev => [...prev, { id: String(Date.now()), description: "", qty: 1, unitPrice: 0, included: true }])}
+              >
+                <Plus className="h-3 w-3 mr-1" /> Add Line
+              </Button>
+            </div>
+
+            {/* Header row */}
+            <div className="grid gap-1">
+              <div className="grid grid-cols-[20px_1fr_60px_90px_24px] gap-2 px-1">
+                <span />
+                <span className="text-[10px] text-slate-400 uppercase">Description</span>
+                <span className="text-[10px] text-slate-400 uppercase text-center">Qty</span>
+                <span className="text-[10px] text-slate-400 uppercase text-right">Unit Price</span>
+                <span />
+              </div>
+
+              {modalLineItems.map((li, idx) => (
+                <div key={li.id} className="grid grid-cols-[20px_1fr_60px_90px_24px] gap-2 items-center">
+                  <Checkbox
+                    checked={li.included}
+                    onCheckedChange={checked => setModalLineItems(prev => prev.map((l, i) => i === idx ? { ...l, included: !!checked } : l))}
+                  />
+                  <Input
+                    className="h-8 text-sm"
+                    placeholder="Service description"
+                    value={li.description}
+                    onChange={e => setModalLineItems(prev => prev.map((l, i) => i === idx ? { ...l, description: e.target.value } : l))}
+                  />
+                  <Input
+                    type="number"
+                    className="h-8 text-sm text-center"
+                    value={li.qty}
+                    min={0}
+                    step={0.5}
+                    onChange={e => setModalLineItems(prev => prev.map((l, i) => i === idx ? { ...l, qty: Number(e.target.value) } : l))}
+                  />
+                  <Input
+                    type="number"
+                    className="h-8 text-sm text-right"
+                    value={li.unitPrice}
+                    min={0}
+                    step={0.01}
+                    onChange={e => setModalLineItems(prev => prev.map((l, i) => i === idx ? { ...l, unitPrice: Number(e.target.value) } : l))}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setModalLineItems(prev => prev.filter((_, i) => i !== idx))}
+                    className="text-slate-300 hover:text-red-500 transition-colors"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Totals */}
+          {(() => {
+            const subtotal = modalLineItems
+              .filter(li => li.included)
+              .reduce((s, li) => s + li.qty * li.unitPrice, 0);
+            const vatAmount = subtotal * invoiceVatRate / 100;
+            const total = subtotal + vatAmount;
+            return (
+              <div className="rounded-lg bg-slate-50 border border-slate-200 p-4 space-y-1.5 text-sm">
+                <div className="flex justify-between text-slate-600">
+                  <span>Subtotal (ex. VAT)</span>
+                  <span>£{subtotal.toLocaleString("en-GB", { minimumFractionDigits: 2 })}</span>
+                </div>
+                <div className="flex justify-between text-slate-600">
+                  <span>VAT ({invoiceVatRate}%)</span>
+                  <span>£{vatAmount.toLocaleString("en-GB", { minimumFractionDigits: 2 })}</span>
+                </div>
+                <div className="flex justify-between font-semibold text-slate-900 pt-1 border-t border-slate-200">
+                  <span>Total inc. VAT</span>
+                  <span>£{total.toLocaleString("en-GB", { minimumFractionDigits: 2 })}</span>
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* Notes */}
+          <div className="grid gap-1.5">
+            <label className="text-xs font-medium text-slate-600">Notes (optional)</label>
+            <Textarea
+              rows={2}
+              placeholder="Any additional notes for this invoice..."
+              value={invoiceNotes}
+              onChange={e => setInvoiceNotes(e.target.value)}
+            />
+          </div>
+
+          {/* Actions */}
+          <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+            <Button variant="outline" onClick={() => setShowRaiseModal(false)}>Cancel</Button>
+            <Button
+              className="bg-red-700 hover:bg-red-800"
+              onClick={handleCreateInvoice}
+              disabled={raisingInvoice}
+            >
+              {raisingInvoice ? <><Loader2 className="h-4 w-4 animate-spin mr-2" />Creating…</> : "Create Invoice"}
+            </Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+    </>
   );
 }

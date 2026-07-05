@@ -1,26 +1,58 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
-import { invoicesTable, clientsTable, itemsTable } from "@workspace/db";
-import { eq, and } from "drizzle-orm";
+import { invoicesTable, clientsTable, itemsTable, settingsTable, activityTable } from "@workspace/db";
+import { eq, desc, and } from "drizzle-orm";
+import { ObjectStorageService } from "../lib/objectStorage";
 
 const router = Router();
 
-async function enrichInvoice(inv: typeof invoicesTable.$inferSelect) {
-  const [client, item] = await Promise.all([
-    inv.clientId ? db.select().from(clientsTable).where(eq(clientsTable.id, inv.clientId)).then(r => r[0]) : null,
-    inv.itemId ? db.select().from(itemsTable).where(eq(itemsTable.id, inv.itemId)).then(r => r[0]) : null,
-  ]);
+async function resendPost(body: object) {
+  const apiKey = process.env.ONNPOINT_RESEND_KEY;
+  if (!apiKey) throw new Error("ONNPOINT_RESEND_KEY is not set");
+  const resp = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Authorization": `Bearer ${apiKey}` },
+    body: JSON.stringify(body),
+  });
+  if (!resp.ok) {
+    const text = await resp.text();
+    throw new Error(`Resend error ${resp.status}: ${text}`);
+  }
+  return resp.json();
+}
+
+const objectStorageService = new ObjectStorageService();
+
+async function fetchObjectAsBase64(objectPath: string): Promise<string | null> {
+  try {
+    const objectFile = await objectStorageService.getObjectEntityFile(objectPath);
+    const response = await objectStorageService.downloadObject(objectFile);
+    if (!response.body) return null;
+    const chunks: Uint8Array[] = [];
+    const reader = (response.body as ReadableStream<Uint8Array>).getReader();
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value) chunks.push(value);
+    }
+    return Buffer.concat(chunks.map(c => Buffer.from(c))).toString("base64");
+  } catch {
+    return null;
+  }
+}
+
+function enrichInvoice(inv: typeof invoicesTable.$inferSelect & Record<string, unknown>) {
   return {
     ...inv,
-    clientName: client?.name ?? null,
-    itemTitle: item?.title ?? null,
     subtotal: inv.subtotal ? Number(inv.subtotal) : null,
     vatRate: inv.vatRate ? Number(inv.vatRate) : null,
+    vatAmount: inv.vatAmount ? Number(inv.vatAmount) : null,
     total: inv.total ? Number(inv.total) : null,
     lineItems: inv.lineItems as object[] | null,
   };
 }
 
+// List all invoices (optional filters)
 router.get("/invoices", async (req, res) => {
   try {
     const { status, clientId } = req.query as { status?: string; clientId?: string };
@@ -30,81 +62,248 @@ router.get("/invoices", async (req, res) => {
     const invs = await (conditions.length
       ? db.select().from(invoicesTable).where(and(...conditions))
       : db.select().from(invoicesTable))
-      .orderBy(invoicesTable.createdAt);
-    const enriched = await Promise.all(invs.map(enrichInvoice));
-    res.json(enriched);
-  } catch (err) {
+      .orderBy(desc(invoicesTable.createdAt));
+    res.json(invs.map(enrichInvoice));
+  } catch {
     res.status(500).json({ error: "Failed to list invoices" });
   }
 });
 
-router.post("/invoices", async (req, res) => {
+// List invoices for a specific item
+router.get("/items/:id/invoices", async (req, res) => {
   try {
-    const body = { ...req.body };
-    const lineItems = body.lineItems as Array<{ qty: number; unitPrice: number; lineTotal?: number; description: string }> | null;
-    const subtotal = lineItems?.reduce((sum, li) => sum + (li.qty * li.unitPrice), 0) ?? 0;
-    const vatRate = Number(body.vatRate ?? 20);
-    const total = subtotal * (1 + vatRate / 100);
-    const [inv] = await db.insert(invoicesTable).values({
-      ...body,
-      subtotal: String(subtotal),
-      vatRate: String(vatRate),
-      total: String(total),
-    }).returning();
-    res.status(201).json(await enrichInvoice(inv));
-  } catch (err) {
-    res.status(400).json({ error: "Failed to create invoice" });
+    const invs = await db
+      .select()
+      .from(invoicesTable)
+      .where(eq(invoicesTable.itemId, Number(req.params.id)))
+      .orderBy(desc(invoicesTable.createdAt));
+    res.json(invs.map(enrichInvoice));
+  } catch {
+    res.status(500).json({ error: "Failed to list invoices" });
   }
 });
 
+// Get single invoice
 router.get("/invoices/:id", async (req, res) => {
   try {
     const [inv] = await db.select().from(invoicesTable).where(eq(invoicesTable.id, Number(req.params.id)));
     if (!inv) return res.status(404).json({ error: "Invoice not found" });
-    res.json(await enrichInvoice(inv));
-  } catch (err) {
+    res.json(enrichInvoice(inv as typeof inv & Record<string, unknown>));
+  } catch {
     res.status(500).json({ error: "Failed to get invoice" });
   }
 });
 
+// Create invoice
+router.post("/invoices", async (req, res) => {
+  try {
+    const { itemId, lineItems, notes, issueDate, dueDate, vatRate, paymentTerms } = req.body as {
+      itemId: number;
+      lineItems: Array<{ description: string; qty: number; unitPrice: number; lineTotal: number }>;
+      notes?: string;
+      issueDate?: string;
+      dueDate?: string;
+      vatRate?: number;
+      paymentTerms?: string;
+    };
+
+    if (!itemId) return res.status(400).json({ error: "itemId is required" });
+
+    const [item] = await db.select().from(itemsTable).where(eq(itemsTable.id, itemId));
+    if (!item) return res.status(404).json({ error: "Item not found" });
+
+    const [settings] = await db.select().from(settingsTable);
+    const prefix = settings?.invoicePrefix || "INV";
+    const nextNum = settings?.invoiceNextNumber || 1001;
+    const invoiceNumber = `${prefix}-${nextNum}`;
+
+    const parsedLineItems = Array.isArray(lineItems) ? lineItems : [];
+    const subtotal = parsedLineItems.reduce((sum, li) => sum + (Number(li.lineTotal) || 0), 0);
+    const effectiveVatRate = vatRate !== undefined ? vatRate : Number(settings?.defaultVatRate ?? 20);
+    const vatAmount = subtotal * effectiveVatRate / 100;
+    const total = subtotal + vatAmount;
+
+    const [inv] = await db.insert(invoicesTable).values({
+      itemId,
+      clientId: item.clientId,
+      invoiceNumber,
+      status: "draft",
+      issueDate: issueDate || new Date().toISOString().split("T")[0],
+      dueDate: dueDate || null,
+      notes: notes || null,
+      paymentTerms: paymentTerms || (settings as unknown as Record<string, string>)?.defaultPaymentTerms || null,
+      lineItems: parsedLineItems,
+      subtotal: String(subtotal),
+      vatRate: String(effectiveVatRate),
+      vatAmount: String(vatAmount),
+      total: String(total),
+    } as unknown as Parameters<typeof db.insert<typeof invoicesTable>>[0]).returning();
+
+    if (settings?.id) {
+      await db.update(settingsTable).set({ invoiceNextNumber: nextNum + 1 }).where(eq(settingsTable.id, settings.id));
+    }
+
+    await db.insert(activityTable).values({
+      type: "invoice_created",
+      description: `Invoice ${invoiceNumber} created`,
+      itemId,
+    });
+
+    res.status(201).json(enrichInvoice(inv as typeof inv & Record<string, unknown>));
+  } catch (e) {
+    console.error("Create invoice error:", e);
+    res.status(500).json({ error: "Failed to create invoice" });
+  }
+});
+
+// Update invoice
 router.patch("/invoices/:id", async (req, res) => {
   try {
     const body = { ...req.body, updatedAt: new Date() };
-    const lineItems = body.lineItems as Array<{ qty: number; unitPrice: number }> | null;
-    if (lineItems) {
-      const subtotal = lineItems.reduce((sum, li) => sum + (li.qty * li.unitPrice), 0);
+    if (body.lineItems) {
+      const lineItems = body.lineItems as Array<{ qty: number; unitPrice: number; lineTotal?: number }>;
+      const subtotal = lineItems.reduce((sum, li) => sum + (Number(li.lineTotal) || li.qty * li.unitPrice), 0);
       const vatRate = Number(body.vatRate ?? 20);
+      const vatAmount = subtotal * vatRate / 100;
       body.subtotal = String(subtotal);
-      body.total = String(subtotal * (1 + vatRate / 100));
+      body.vatAmount = String(vatAmount);
+      body.total = String(subtotal + vatAmount);
     }
     const [inv] = await db.update(invoicesTable).set(body).where(eq(invoicesTable.id, Number(req.params.id))).returning();
     if (!inv) return res.status(404).json({ error: "Invoice not found" });
-    res.json(await enrichInvoice(inv));
-  } catch (err) {
+    res.json(enrichInvoice(inv as typeof inv & Record<string, unknown>));
+  } catch {
     res.status(400).json({ error: "Failed to update invoice" });
   }
 });
 
+// Delete invoice
 router.delete("/invoices/:id", async (req, res) => {
   try {
     await db.delete(invoicesTable).where(eq(invoicesTable.id, Number(req.params.id)));
-    res.status(204).send();
-  } catch (err) {
+    res.json({ ok: true });
+  } catch {
     res.status(500).json({ error: "Failed to delete invoice" });
   }
 });
 
-router.patch("/invoices/:id/status", async (req, res) => {
+// Mark invoice as paid
+router.patch("/invoices/:id/mark-paid", async (req, res) => {
   try {
-    const { status, paidAt } = req.body as { status: string; paidAt?: string };
-    const [inv] = await db.update(invoicesTable)
-      .set({ status, paidAt: paidAt ? new Date(paidAt) : status === "paid" ? new Date() : null, updatedAt: new Date() })
-      .where(eq(invoicesTable.id, Number(req.params.id)))
+    const id = Number(req.params.id);
+    const [inv] = await db
+      .update(invoicesTable)
+      .set({ status: "paid", paidAt: new Date(), updatedAt: new Date() })
+      .where(eq(invoicesTable.id, id))
       .returning();
     if (!inv) return res.status(404).json({ error: "Invoice not found" });
-    res.json(await enrichInvoice(inv));
-  } catch (err) {
-    res.status(400).json({ error: "Failed to update invoice status" });
+    if (inv.itemId) {
+      await db.insert(activityTable).values({
+        type: "invoice_paid",
+        description: `Invoice ${inv.invoiceNumber} marked as paid`,
+        itemId: inv.itemId,
+      });
+    }
+    res.json(enrichInvoice(inv as typeof inv & Record<string, unknown>));
+  } catch {
+    res.status(500).json({ error: "Failed to mark invoice as paid" });
+  }
+});
+
+// Send invoice email
+router.post("/invoices/:id/send", async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const { pdfPath } = req.body as { pdfPath?: string };
+
+    const [invoice] = await db.select().from(invoicesTable).where(eq(invoicesTable.id, id));
+    if (!invoice) return res.status(404).json({ error: "Invoice not found" });
+    if (!invoice.clientId) return res.status(400).json({ error: "Invoice has no client linked" });
+
+    const [client] = await db.select().from(clientsTable).where(eq(clientsTable.id, invoice.clientId));
+    if (!client?.email) return res.status(400).json({ error: "Client has no email address" });
+
+    const [settings] = await db.select().from(settingsTable);
+    const companyName = settings?.companyName || "Onn Point";
+    const fromEmail = (settings as unknown as Record<string, string>).quoteFromEmail || "noreply@onnpointcivil.co.uk";
+    const logoUrl = settings?.logoUrl;
+
+    const proto = req.headers["x-forwarded-proto"] as string || req.protocol;
+    const host = req.get("host") || "";
+    const appBase = `${proto}://${host}`;
+
+    const logoHtml = logoUrl
+      ? `<img src="${appBase}/api/storage${logoUrl}" alt="${companyName}" style="max-height:56px;max-width:200px;object-fit:contain;" />`
+      : `<h1 style="margin:0;color:#ffffff;font-size:24px;font-weight:700;">${companyName}</h1><p style="margin:4px 0 0;color:rgba(255,255,255,0.8);font-size:14px;">Civil Engineering Design Consultancy</p>`;
+
+    const attachments: { filename: string; content: string }[] = [];
+    const pdfObjectPath = pdfPath || (invoice as unknown as Record<string, string>).pdfPath;
+    if (pdfObjectPath) {
+      const b64 = await fetchObjectAsBase64(pdfObjectPath);
+      if (b64) attachments.push({ filename: `Invoice-${invoice.invoiceNumber}.pdf`, content: b64 });
+    }
+
+    const totalFormatted = `£${Number(invoice.total || 0).toLocaleString("en-GB", { minimumFractionDigits: 2 })}`;
+    const dueDateFormatted = invoice.dueDate
+      ? new Date(invoice.dueDate).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })
+      : null;
+    const issueDateFormatted = invoice.issueDate
+      ? new Date(invoice.issueDate).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })
+      : "";
+
+    const paymentTermsHtml = invoice.paymentTerms
+      ? `<div style="margin:20px 0;padding:16px;background:#f8fafc;border-radius:8px;border-left:4px solid #b91c1c;"><p style="margin:0;color:#475569;font-size:13px;"><strong>Payment Terms:</strong> ${invoice.paymentTerms}</p></div>`
+      : "";
+
+    await resendPost({
+      from: `${companyName} <${fromEmail}>`,
+      to: [client.email],
+      subject: `Invoice ${invoice.invoiceNumber} – ${totalFormatted}`,
+      attachments: attachments.length > 0 ? attachments : undefined,
+      html: `<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;padding:0;background:#f8fafc;font-family:'Helvetica Neue',Arial,sans-serif;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="background:#f8fafc;padding:40px 0;">
+    <tr><td align="center">
+      <table width="600" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,0.08);">
+        <tr><td style="background:#b91c1c;padding:28px 40px;text-align:center;">${logoHtml}</td></tr>
+        <tr><td style="padding:40px;">
+          <p style="margin:0 0 4px;color:#94a3b8;font-size:13px;text-transform:uppercase;letter-spacing:0.05em;">Invoice</p>
+          <h2 style="margin:0 0 4px;color:#0f172a;font-size:24px;font-weight:700;">${invoice.invoiceNumber}</h2>
+          <p style="margin:0 0 28px;color:#94a3b8;font-size:13px;">${issueDateFormatted}</p>
+          <p style="margin:0 0 16px;color:#475569;font-size:15px;">Dear ${client.name},</p>
+          <p style="margin:0 0 16px;color:#475569;font-size:15px;">Please find your invoice <strong style="color:#0f172a;">${invoice.invoiceNumber}</strong> attached for <strong style="color:#0f172a;">${totalFormatted}</strong>${dueDateFormatted ? `, due by <strong style="color:#0f172a;">${dueDateFormatted}</strong>` : ""}.</p>
+          ${paymentTermsHtml}
+          <p style="margin:0;color:#94a3b8;font-size:13px;">Please don't hesitate to get in touch if you have any questions.</p>
+        </td></tr>
+        <tr><td style="padding:24px 40px;border-top:1px solid #f1f5f9;background:#f8fafc;">
+          <p style="margin:0;color:#94a3b8;font-size:12px;text-align:center;">${companyName} · Reply to this email with any questions.</p>
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>`,
+    });
+
+    const updatePayload: Record<string, unknown> = { status: "sent", sentAt: new Date(), updatedAt: new Date() };
+    if (pdfPath) updatePayload.pdfPath = pdfPath;
+    await db.update(invoicesTable).set(updatePayload).where(eq(invoicesTable.id, id));
+
+    if (invoice.itemId) {
+      await db.insert(activityTable).values({
+        type: "invoice_sent",
+        description: `Invoice ${invoice.invoiceNumber} sent to ${client.email}`,
+        itemId: invoice.itemId,
+      });
+    }
+
+    res.json({ ok: true });
+  } catch (e: unknown) {
+    const msg = e instanceof Error ? e.message : "Unknown error";
+    console.error("Invoice send error:", msg);
+    res.status(500).json({ error: `Failed to send invoice: ${msg}` });
   }
 });
 
