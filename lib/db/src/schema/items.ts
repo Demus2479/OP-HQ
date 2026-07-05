@@ -19,6 +19,7 @@ export const itemsTable = pgTable("items", {
   notes: text("notes"),
   sortOrder: real("sort_order").default(0).notNull(),
   customFields: jsonb("custom_fields").default({}),
+  sourceItemId: integer("source_item_id"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });

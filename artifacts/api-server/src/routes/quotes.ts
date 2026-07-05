@@ -157,12 +157,28 @@ router.patch("/quotes/:token/signed-pdf", async (req, res) => {
 
 router.get("/items/:id/quote-token", async (req, res) => {
   try {
-    const [qt] = await db
+    const itemId = Number(req.params.id);
+    // Try direct match first
+    let [qt] = await db
       .select()
       .from(quoteTokensTable)
-      .where(eq(quoteTokensTable.itemId, Number(req.params.id)))
+      .where(eq(quoteTokensTable.itemId, itemId))
       .orderBy(desc(quoteTokensTable.createdAt))
       .limit(1);
+
+    // If not found, check if this item was created from a quote (live project scenario)
+    if (!qt) {
+      const [item] = await db.select().from(itemsTable).where(eq(itemsTable.id, itemId));
+      if (item?.sourceItemId) {
+        [qt] = await db
+          .select()
+          .from(quoteTokensTable)
+          .where(eq(quoteTokensTable.itemId, item.sourceItemId))
+          .orderBy(desc(quoteTokensTable.createdAt))
+          .limit(1);
+      }
+    }
+
     res.json(qt ?? null);
   } catch {
     res.status(500).json({ error: "Failed to get quote token" });
@@ -299,6 +315,7 @@ router.post("/quotes/:token/sign", async (req, res) => {
       await db.insert(itemsTable).values({
         ...rest,
         stageId: firstLiveStage.id,
+        sourceItemId: qt.itemId,
         notes: (rest.notes ? rest.notes + "\n\n" : "") + `Created from approved quote ${qt.quoteRef} on ${new Date().toLocaleDateString("en-GB")}`,
         sortOrder: 0,
         createdAt: new Date(),
