@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { AppShell } from "@/components/layout/app-shell";
 import {
   useGetSettings, useUpdateSettings, useListStages, useListServices,
@@ -13,8 +13,10 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Pencil, Trash2, Plus, GripVertical, Save } from "lucide-react";
+import { Pencil, Trash2, Plus, GripVertical, Save, Upload, X } from "lucide-react";
 import { toast } from "sonner";
+
+const API = import.meta.env.VITE_API_URL ?? "";
 
 export default function SettingsPage() {
   const queryClient = useQueryClient();
@@ -35,6 +37,9 @@ export default function SettingsPage() {
     vatNumber: "", invoicePrefix: "", bankDetails: "", defaultPaymentTerms: "", defaultVatRate: "",
     quoteFromEmail: "",
   });
+  const [logoUrl, setLogoUrl] = useState<string | null>(null);
+  const [logoUploading, setLogoUploading] = useState(false);
+  const logoInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (settings) {
@@ -51,8 +56,56 @@ export default function SettingsPage() {
         defaultVatRate: String(settings.defaultVatRate || ""),
         quoteFromEmail: (settings as unknown as Record<string, string>).quoteFromEmail || "",
       });
+      const s = settings as unknown as Record<string, string>;
+      if (s.logoUrl) setLogoUrl(s.logoUrl);
     }
   }, [settings]);
+
+  async function handleLogoUpload(file: File) {
+    if (!file) return;
+    setLogoUploading(true);
+    try {
+      const urlResp = await fetch(`${API}/api/storage/uploads/request-url`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: file.name, size: file.size, contentType: file.type }),
+      });
+      if (!urlResp.ok) throw new Error("Failed to get upload URL");
+      const { uploadURL, objectPath } = await urlResp.json();
+
+      const putResp = await fetch(uploadURL, {
+        method: "PUT",
+        headers: { "Content-Type": file.type },
+        body: file,
+      });
+      if (!putResp.ok) throw new Error("Upload failed");
+
+      await fetch(`${API}/api/settings`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ logoUrl: objectPath }),
+      });
+
+      setLogoUrl(objectPath);
+      queryClient.invalidateQueries({ queryKey: getGetSettingsQueryKey() });
+      toast.success("Logo uploaded");
+    } catch {
+      toast.error("Failed to upload logo");
+    } finally {
+      setLogoUploading(false);
+    }
+  }
+
+  async function handleRemoveLogo() {
+    await fetch(`${API}/api/settings`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ logoUrl: null }),
+    });
+    setLogoUrl(null);
+    queryClient.invalidateQueries({ queryKey: getGetSettingsQueryKey() });
+    toast.success("Logo removed");
+  }
 
   async function handleSaveSettings() {
     try {
@@ -181,6 +234,46 @@ export default function SettingsPage() {
                 <Label>Bank Details</Label>
                 <Textarea rows={2} value={settingsForm.bankDetails} onChange={e => setSettingsForm(f => ({ ...f, bankDetails: e.target.value }))} placeholder="Bank, Sort Code, Account Number" />
               </div>
+              <div className="col-span-2 border-t border-slate-100 pt-4 mt-2">
+                <h3 className="text-sm font-semibold text-slate-700 mb-3">Company Logo</h3>
+                <div className="flex items-start gap-4">
+                  <div className="flex-shrink-0 w-40 h-20 border-2 border-dashed border-slate-200 rounded-lg flex items-center justify-center bg-slate-50 overflow-hidden">
+                    {logoUrl
+                      ? <img src={`${API}/api/storage${logoUrl}`} alt="Logo" className="max-h-full max-w-full object-contain p-1" />
+                      : <span className="text-xs text-slate-400 text-center px-2">No logo uploaded</span>
+                    }
+                  </div>
+                  <div className="space-y-2">
+                    <p className="text-xs text-slate-500">Upload your company logo. It will appear on fee proposal PDFs, the client signing page, and emails.</p>
+                    <p className="text-xs text-slate-400">PNG with transparent background recommended · Max 2MB</p>
+                    <div className="flex gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={logoUploading}
+                        onClick={() => logoInputRef.current?.click()}
+                      >
+                        <Upload className="h-3.5 w-3.5 mr-1.5" />
+                        {logoUploading ? "Uploading…" : logoUrl ? "Replace Logo" : "Upload Logo"}
+                      </Button>
+                      {logoUrl && (
+                        <Button type="button" variant="ghost" size="sm" className="text-red-600 hover:text-red-700 hover:bg-red-50" onClick={handleRemoveLogo}>
+                          <X className="h-3.5 w-3.5 mr-1" /> Remove
+                        </Button>
+                      )}
+                    </div>
+                    <input
+                      ref={logoInputRef}
+                      type="file"
+                      accept="image/png,image/jpeg,image/svg+xml,image/webp"
+                      className="hidden"
+                      onChange={e => { const f = e.target.files?.[0]; if (f) handleLogoUpload(f); e.target.value = ""; }}
+                    />
+                  </div>
+                </div>
+              </div>
+
               <div className="col-span-2 border-t border-slate-100 pt-4 mt-2">
                 <h3 className="text-sm font-semibold text-slate-700 mb-3">Email / Quote Settings</h3>
                 <div className="grid grid-cols-2 gap-4">

@@ -29,6 +29,23 @@ interface QuotePdfData {
   vatNumber?: string;
   defaultPaymentTerms?: string;
   expiresAt?: Date;
+  logoDataUrl?: string;
+}
+
+export async function fetchLogoDataUrl(logoObjectPath: string, apiBase = ""): Promise<string | undefined> {
+  try {
+    const resp = await fetch(`${apiBase}/api/storage${logoObjectPath}`);
+    if (!resp.ok) return undefined;
+    const blob = await resp.blob();
+    return await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result as string);
+      reader.onerror = reject;
+      reader.readAsDataURL(blob);
+    });
+  } catch {
+    return undefined;
+  }
 }
 
 export function generateQuotePdf(data: QuotePdfData): jsPDF {
@@ -47,13 +64,27 @@ export function generateQuotePdf(data: QuotePdfData): jsPDF {
   doc.setFillColor(...red);
   doc.rect(0, 0, W, 42, "F");
 
-  doc.setTextColor(...white);
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(20);
-  doc.text(data.companyName || "Onn Point", margin, 18);
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(9);
-  doc.text("Civil Engineering Design Consultancy", margin, 25);
+  if (data.logoDataUrl) {
+    try {
+      doc.addImage(data.logoDataUrl, "PNG", margin, 7, 0, 28, undefined, "FAST");
+    } catch {
+      doc.setTextColor(...white);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(20);
+      doc.text(data.companyName || "Onn Point", margin, 18);
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(9);
+      doc.text("Civil Engineering Design Consultancy", margin, 25);
+    }
+  } else {
+    doc.setTextColor(...white);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(20);
+    doc.text(data.companyName || "Onn Point", margin, 18);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9);
+    doc.text("Civil Engineering Design Consultancy", margin, 25);
+  }
 
   doc.setFont("helvetica", "bold");
   doc.setFontSize(14);

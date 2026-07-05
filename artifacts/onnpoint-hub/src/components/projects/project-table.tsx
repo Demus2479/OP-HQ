@@ -26,7 +26,7 @@ import {
   Link, Tag, Paperclip, Mail, Phone, MousePointerClick, List,
   X, GripVertical, MoveRight, Check, Copy, FileSignature, FileDown, Send,
 } from "lucide-react";
-import { generateQuotePdf } from "@/lib/generateQuotePdf";
+import { generateQuotePdf, fetchLogoDataUrl } from "@/lib/generateQuotePdf";
 import { SendQuoteDialog } from "@/components/projects/send-quote-dialog";
 import { toast } from "sonner";
 import { format } from "date-fns";
@@ -1372,10 +1372,14 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                                 {boardType === "quotes" && (<>
                                   <button
                                     title="Download PDF"
-                                    onClick={e => {
+                                    onClick={async e => {
                                       e.stopPropagation();
                                       const clientObj = clients?.find(c => c.id === item.clientId);
                                       const serviceRows = (item as unknown as { serviceNames?: string[] }).serviceNames ?? [];
+                                      const settingsAny = settings as unknown as Record<string, string>;
+                                      const logoDataUrl = settingsAny?.logoUrl
+                                        ? await fetchLogoDataUrl(settingsAny.logoUrl, import.meta.env.VITE_API_URL ?? "")
+                                        : undefined;
                                       const pdf = generateQuotePdf({
                                         projectTitle: item.title,
                                         clientName: clientObj?.name,
@@ -1395,6 +1399,7 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                                         companyWebsite: settings?.website ?? undefined,
                                         vatNumber: settings?.vatNumber ?? undefined,
                                         defaultPaymentTerms: settings?.defaultPaymentTerms ?? undefined,
+                                        logoDataUrl,
                                       });
                                       pdf.save(`quote-${item.title.slice(0, 30).replace(/\s+/g, "-")}.pdf`);
                                     }}

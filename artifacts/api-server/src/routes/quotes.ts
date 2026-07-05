@@ -69,7 +69,13 @@ async function sendQuoteEmail(opts: {
   expiresAt: Date;
   fromEmail: string;
   companyName: string;
+  logoUrl?: string;
+  appBase?: string;
 }) {
+  const logoHtml = opts.logoUrl && opts.appBase
+    ? `<img src="${opts.appBase}/api/storage${opts.logoUrl}" alt="${opts.companyName}" style="max-height:56px;max-width:200px;object-fit:contain;" />`
+    : `<h1 style="margin:0;color:#ffffff;font-size:24px;font-weight:700;">${opts.companyName}</h1><p style="margin:8px 0 0;color:rgba(255,255,255,0.8);font-size:14px;">Civil Engineering Design Consultancy</p>`;
+
   return resendPost({
     from: `${opts.companyName} <${opts.fromEmail}>`,
     to: [opts.to],
@@ -82,9 +88,8 @@ async function sendQuoteEmail(opts: {
   <table width="100%" cellpadding="0" cellspacing="0" style="background:#f8fafc;padding:40px 0;">
     <tr><td align="center">
       <table width="600" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,0.08);">
-        <tr><td style="background:#b91c1c;padding:32px 40px;text-align:center;">
-          <h1 style="margin:0;color:#ffffff;font-size:24px;font-weight:700;">${opts.companyName}</h1>
-          <p style="margin:8px 0 0;color:rgba(255,255,255,0.8);font-size:14px;">Civil Engineering Design Consultancy</p>
+        <tr><td style="background:#b91c1c;padding:28px 40px;text-align:center;">
+          ${logoHtml}
         </td></tr>
         <tr><td style="padding:40px;">
           <p style="margin:0 0 16px;color:#475569;font-size:15px;">Dear ${opts.clientName},</p>
@@ -195,6 +200,8 @@ router.post("/items/:id/quote/send", async (req, res) => {
       expiresAt,
       fromEmail: effectiveFromEmail,
       companyName,
+      logoUrl: settings?.logoUrl ?? undefined,
+      appBase,
     });
 
     await db.insert(activityTable).values({

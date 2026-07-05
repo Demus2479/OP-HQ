@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRoute } from "wouter";
 import SignatureCanvas from "react-signature-canvas";
-import { generateQuotePdf } from "@/lib/generateQuotePdf";
+import { generateQuotePdf, fetchLogoDataUrl } from "@/lib/generateQuotePdf";
 
 const API = import.meta.env.VITE_API_URL ?? "";
 
@@ -89,6 +89,9 @@ export default function SignQuotePage() {
       setSuccess(true);
 
       if (data) {
+        const logoDataUrl = data.settings?.logoUrl
+          ? await fetchLogoDataUrl(data.settings.logoUrl, API)
+          : undefined;
         const pdf = generateQuotePdf({
           quoteRef: data.quote.quoteRef,
           projectTitle: data.item.title,
@@ -109,6 +112,7 @@ export default function SignQuotePage() {
           companyWebsite: data.settings?.website ?? undefined,
           vatNumber: data.settings?.vatNumber ?? undefined,
           defaultPaymentTerms: data.settings?.defaultPaymentTerms ?? undefined,
+          logoDataUrl,
         });
         pdf.save(`${data.quote.quoteRef || "quote"}-signed.pdf`);
       }
@@ -148,8 +152,15 @@ export default function SignQuotePage() {
       <div className="bg-red-700 text-white py-5 px-6">
         <div className="max-w-3xl mx-auto flex items-center justify-between">
           <div>
-            <h1 className="font-bold text-xl">{data.settings?.companyName || "Onn Point"}</h1>
-            <p className="text-red-200 text-sm">Civil Engineering Design Consultancy</p>
+            {data.settings?.logoUrl
+              ? <img src={`${API}/api/storage${data.settings.logoUrl}`} alt={data.settings?.companyName || "Logo"} className="max-h-12 max-w-[180px] object-contain" />
+              : (
+                <>
+                  <h1 className="font-bold text-xl">{data.settings?.companyName || "Onn Point"}</h1>
+                  <p className="text-red-200 text-sm">Civil Engineering Design Consultancy</p>
+                </>
+              )
+            }
           </div>
           {data.quote.quoteRef && (
             <div className="text-right">
