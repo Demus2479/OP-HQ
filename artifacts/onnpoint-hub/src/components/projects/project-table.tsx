@@ -1398,7 +1398,7 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                                       });
                                       pdf.save(`quote-${item.title.slice(0, 30).replace(/\s+/g, "-")}.pdf`);
                                     }}
-                                    className="opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0 p-0.5 rounded hover:bg-slate-200 text-slate-300 hover:text-slate-600"
+                                    className="flex-shrink-0 p-1 rounded hover:bg-slate-200 text-slate-400 hover:text-slate-700 transition-colors"
                                   >
                                     <FileDown className="h-3.5 w-3.5" />
                                   </button>
@@ -1409,7 +1409,7 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                                       const clientObj = clients?.find(c => c.id === item.clientId);
                                       setSendQuoteItem({ id: item.id, title: item.title, email: clientObj?.email ?? undefined, name: clientObj?.name ?? undefined });
                                     }}
-                                    className="opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0 p-0.5 rounded hover:bg-slate-200 text-slate-300 hover:text-blue-600"
+                                    className="flex-shrink-0 p-1 rounded hover:bg-blue-50 text-slate-400 hover:text-blue-600 transition-colors"
                                   >
                                     <Send className="h-3.5 w-3.5" />
                                   </button>
@@ -1418,7 +1418,7 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                                   <DropdownMenuTrigger asChild>
                                     <button
                                       onClick={e => e.stopPropagation()}
-                                      className="opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0 p-0.5 rounded hover:bg-slate-200 text-slate-300 hover:text-slate-600"
+                                      className="flex-shrink-0 p-1 rounded hover:bg-slate-200 text-slate-400 hover:text-slate-700 transition-colors"
                                     >
                                       <MoreHorizontal className="h-3.5 w-3.5" />
                                     </button>
