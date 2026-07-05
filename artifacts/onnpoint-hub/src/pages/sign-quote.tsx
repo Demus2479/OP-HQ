@@ -114,7 +114,27 @@ export default function SignQuotePage() {
           defaultPaymentTerms: data.settings?.defaultPaymentTerms ?? undefined,
           logoDataUrl,
         });
-        pdf.save(`${data.quote.quoteRef || "quote"}-signed.pdf`);
+        const filename = `${data.quote.quoteRef || "quote"}-signed.pdf`;
+        pdf.save(filename);
+
+        try {
+          const pdfBlob = pdf.output("blob");
+          const urlResp = await fetch(`${API}/api/storage/uploads/request-url`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ name: filename, size: pdfBlob.size, contentType: "application/pdf" }),
+          });
+          if (urlResp.ok) {
+            const { uploadURL, objectPath } = await urlResp.json() as { uploadURL: string; objectPath: string };
+            await fetch(uploadURL, { method: "PUT", body: pdfBlob, headers: { "Content-Type": "application/pdf" } });
+            await fetch(`${API}/api/quotes/${token}/signed-pdf`, {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ signedPdfPath: objectPath }),
+            });
+          }
+        } catch {
+        }
       }
     } catch (e: unknown) {
       alert(e instanceof Error ? e.message : "Failed to sign");

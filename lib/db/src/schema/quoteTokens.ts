@@ -16,6 +16,7 @@ export const quoteTokensTable = pgTable("quote_tokens", {
   signedByName: text("signed_by_name"),
   signatureData: text("signature_data"),
   signedFromIp: text("signed_from_ip"),
+  signedPdfPath: text("signed_pdf_path"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 

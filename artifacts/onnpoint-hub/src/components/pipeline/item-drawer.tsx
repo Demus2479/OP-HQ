@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import {
   useGetItem, useUpdateItem, useMoveItem, useListStages, useListClients,
   useListSubtasks, useCreateSubtask, useUpdateSubtask, useDeleteSubtask,
@@ -10,6 +10,30 @@ import {
   getGetItemAssigneesQueryKey,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
+
+const API = import.meta.env.VITE_API_URL ?? "";
+
+interface QuoteTokenInfo {
+  id: number;
+  status: string;
+  quoteRef?: string | null;
+  clientName?: string | null;
+  signedAt?: string | null;
+  signedByName?: string | null;
+  signedPdfPath?: string | null;
+}
+
+function useQuoteToken(itemId: number | null) {
+  const [data, setData] = useState<QuoteTokenInfo | null>(null);
+  useEffect(() => {
+    if (!itemId) return;
+    fetch(`${API}/api/items/${itemId}/quote-token`)
+      .then(r => r.ok ? r.json() : null)
+      .then(setData)
+      .catch(() => {});
+  }, [itemId]);
+  return data;
+}
 import { Sheet, SheetContent, SheetHeader } from "@/components/ui/sheet";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
@@ -21,7 +45,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Progress } from "@/components/ui/progress";
 import {
   CheckSquare, MessageSquare, Paperclip, Activity, Briefcase, Users,
-  Calendar, Plus, Trash2, Send, Clock, X, ChevronDown,
+  Calendar, Plus, Trash2, Send, Clock, X, ChevronDown, FileDown, CheckCircle2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
@@ -78,6 +102,8 @@ export function ItemDrawer({ itemId, onClose }: ItemDrawerProps) {
   const { data: assignees } = useGetItemAssignees(itemId!, {
     query: { enabled: !!itemId, queryKey: getGetItemAssigneesQueryKey(itemId!) },
   });
+
+  const quoteToken = useQuoteToken(itemId);
 
   const updateItem = useUpdateItem();
   const moveItem = useMoveItem();
@@ -319,6 +345,37 @@ export function ItemDrawer({ itemId, onClose }: ItemDrawerProps) {
                     <label className="text-xs font-medium text-slate-500 uppercase tracking-wide">Notes</label>
                     <Textarea rows={2} defaultValue={item.notes ?? ""} onBlur={e => handleFieldChange("notes", e.target.value)} placeholder="Internal notes..." />
                   </div>
+
+                  {/* Signed Document */}
+                  {quoteToken && quoteToken.status === "signed" && (
+                    <div className="rounded-lg border border-green-200 bg-green-50 p-4">
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <CheckCircle2 className="h-4 w-4 text-green-600 flex-shrink-0" />
+                          <div className="min-w-0">
+                            <p className="text-sm font-medium text-green-800">Signed Fee Proposal</p>
+                            {quoteToken.signedAt && (
+                              <p className="text-xs text-green-600">
+                                Signed by {quoteToken.signedByName ?? "client"} · {format(new Date(quoteToken.signedAt), "dd MMM yyyy")}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                        {quoteToken.signedPdfPath ? (
+                          <a
+                            href={`${API}/api/storage${quoteToken.signedPdfPath}`}
+                            download={`${quoteToken.quoteRef ?? "quote"}-signed.pdf`}
+                            className="flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-green-700 hover:bg-green-800 text-white text-xs font-medium transition-colors flex-shrink-0"
+                          >
+                            <FileDown className="h-3.5 w-3.5" />
+                            Download
+                          </a>
+                        ) : (
+                          <span className="text-xs text-green-600 italic flex-shrink-0">PDF not yet stored</span>
+                        )}
+                      </div>
+                    </div>
+                  )}
 
                   {/* Assignees */}
                   <div className="grid gap-2">

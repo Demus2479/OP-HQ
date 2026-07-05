@@ -142,6 +142,33 @@ async function sendSignedNotification(opts: {
   });
 }
 
+router.patch("/quotes/:token/signed-pdf", async (req, res) => {
+  try {
+    const { signedPdfPath } = req.body as { signedPdfPath: string };
+    if (!signedPdfPath) return res.status(400).json({ error: "signedPdfPath is required" });
+    const [qt] = await db.select().from(quoteTokensTable).where(eq(quoteTokensTable.token, req.params.token));
+    if (!qt) return res.status(404).json({ error: "Quote not found" });
+    await db.update(quoteTokensTable).set({ signedPdfPath }).where(eq(quoteTokensTable.id, qt.id));
+    res.json({ ok: true });
+  } catch {
+    res.status(500).json({ error: "Failed to save signed PDF path" });
+  }
+});
+
+router.get("/items/:id/quote-token", async (req, res) => {
+  try {
+    const [qt] = await db
+      .select()
+      .from(quoteTokensTable)
+      .where(eq(quoteTokensTable.itemId, Number(req.params.id)))
+      .orderBy(desc(quoteTokensTable.createdAt))
+      .limit(1);
+    res.json(qt ?? null);
+  } catch {
+    res.status(500).json({ error: "Failed to get quote token" });
+  }
+});
+
 router.get("/items/:id/quotes", async (req, res) => {
   try {
     const quotes = await db
