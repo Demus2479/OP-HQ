@@ -1545,6 +1545,19 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
             {checkedIds.size} selected
           </span>
           <div className="h-4 w-px bg-slate-600" />
+          {boardType === "enquiries" && (() => {
+            const firstQuoteStage = stages?.find(s => s.boardType === "quotes");
+            if (!firstQuoteStage) return null;
+            return (
+              <button
+                onClick={() => handleBulkMove(firstQuoteStage.id)}
+                className="flex items-center gap-1.5 text-sm text-blue-300 hover:text-blue-200 transition-colors font-medium whitespace-nowrap"
+              >
+                <FileSignature className="h-4 w-4" /> Convert to Quote
+              </button>
+            );
+          })()}
+          {boardType === "enquiries" && stages?.find(s => s.boardType === "quotes") && <div className="h-4 w-px bg-slate-600" />}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button className="flex items-center gap-1.5 text-sm text-white hover:text-red-300 transition-colors font-medium whitespace-nowrap">
