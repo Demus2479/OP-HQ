@@ -6,6 +6,7 @@ import {
 } from "@workspace/db";
 import { eq, and, desc } from "drizzle-orm";
 import { randomUUID } from "crypto";
+import { ObjectStorageService } from "../lib/objectStorage";
 
 const router = Router();
 
@@ -60,6 +61,28 @@ async function resendPost(body: object) {
   return resp.json();
 }
 
+const objectStorageService = new ObjectStorageService();
+
+async function fetchObjectAsBase64(objectPath: string): Promise<{ base64: string; filename: string } | null> {
+  try {
+    const objectFile = await objectStorageService.getObjectEntityFile(objectPath);
+    const response = await objectStorageService.downloadObject(objectFile);
+    if (!response.body) return null;
+    const chunks: Uint8Array[] = [];
+    const reader = (response.body as ReadableStream<Uint8Array>).getReader();
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value) chunks.push(value);
+    }
+    const buffer = Buffer.concat(chunks.map(c => Buffer.from(c)));
+    const filename = objectPath.split("/").pop() ?? "terms-of-business.pdf";
+    return { base64: buffer.toString("base64"), filename };
+  } catch {
+    return null;
+  }
+}
+
 async function sendQuoteEmail(opts: {
   to: string;
   clientName: string;
@@ -71,15 +94,27 @@ async function sendQuoteEmail(opts: {
   companyName: string;
   logoUrl?: string;
   appBase?: string;
+  termsOfBusinessUrl?: string;
 }) {
   const logoHtml = opts.logoUrl && opts.appBase
     ? `<img src="${opts.appBase}/api/storage${opts.logoUrl}" alt="${opts.companyName}" style="max-height:56px;max-width:200px;object-fit:contain;" />`
     : `<h1 style="margin:0;color:#ffffff;font-size:24px;font-weight:700;">${opts.companyName}</h1><p style="margin:8px 0 0;color:rgba(255,255,255,0.8);font-size:14px;">Civil Engineering Design Consultancy</p>`;
 
+  const attachments: { filename: string; content: string }[] = [];
+  if (opts.termsOfBusinessUrl) {
+    const tob = await fetchObjectAsBase64(opts.termsOfBusinessUrl);
+    if (tob) attachments.push({ filename: "Terms of Business.pdf", content: tob.base64 });
+  }
+
+  const tobNote = attachments.length > 0
+    ? `<p style="margin:0 0 16px;color:#475569;font-size:14px;">Our <strong>Terms of Business</strong> are attached to this email. Please read them before signing.</p>`
+    : "";
+
   return resendPost({
     from: `${opts.companyName} <${opts.fromEmail}>`,
     to: [opts.to],
     subject: `Fee Proposal ${opts.quoteRef} – ${opts.projectTitle}`,
+    attachments: attachments.length > 0 ? attachments : undefined,
     html: `
 <!DOCTYPE html>
 <html>
@@ -96,6 +131,7 @@ async function sendQuoteEmail(opts: {
           <p style="margin:0 0 16px;color:#475569;font-size:15px;">Please find attached your fee proposal <strong style="color:#0f172a;">${opts.quoteRef}</strong> for:</p>
           <p style="margin:0 0 24px;color:#0f172a;font-size:17px;font-weight:600;">${opts.projectTitle}</p>
           <p style="margin:0 0 8px;color:#475569;font-size:15px;">Please review the proposal and confirm your acceptance by clicking the button below. You will be asked to provide a digital signature to confirm the instruction.</p>
+          ${tobNote}
           <p style="margin:0 0 32px;color:#94a3b8;font-size:13px;">This proposal expires on <strong>${opts.expiresAt.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}</strong>.</p>
           <div style="text-align:center;margin:0 0 32px;">
             <a href="${opts.signingUrl}" style="display:inline-block;background:#b91c1c;color:#ffffff;padding:14px 32px;border-radius:8px;text-decoration:none;font-size:16px;font-weight:600;">Review &amp; Sign Fee Proposal</a>
@@ -245,6 +281,7 @@ router.post("/items/:id/quote/send", async (req, res) => {
       companyName,
       logoUrl: settings?.logoUrl ?? undefined,
       appBase,
+      termsOfBusinessUrl: settings?.termsOfBusinessUrl ?? undefined,
     });
 
     await db.insert(activityTable).values({

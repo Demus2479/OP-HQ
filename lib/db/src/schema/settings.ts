@@ -10,6 +10,7 @@ export const settingsTable = pgTable("settings", {
   email: text("email"),
   website: text("website"),
   logoUrl: text("logo_url"),
+  termsOfBusinessUrl: text("terms_of_business_url"),
   bankDetails: text("bank_details"),
   vatNumber: text("vat_number"),
   invoicePrefix: text("invoice_prefix").notNull().default("INV"),

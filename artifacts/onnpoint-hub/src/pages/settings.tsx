@@ -13,7 +13,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Pencil, Trash2, Plus, GripVertical, Save, Upload, X } from "lucide-react";
+import { Pencil, Trash2, Plus, GripVertical, Save, Upload, X, FileText } from "lucide-react";
 import { toast } from "sonner";
 
 const API = import.meta.env.VITE_API_URL ?? "";
@@ -41,6 +41,11 @@ export default function SettingsPage() {
   const [logoUploading, setLogoUploading] = useState(false);
   const logoInputRef = useRef<HTMLInputElement>(null);
 
+  const [tobUrl, setTobUrl] = useState<string | null>(null);
+  const [tobName, setTobName] = useState<string | null>(null);
+  const [tobUploading, setTobUploading] = useState(false);
+  const tobInputRef = useRef<HTMLInputElement>(null);
+
   useEffect(() => {
     if (settings) {
       setSettingsForm({
@@ -58,6 +63,10 @@ export default function SettingsPage() {
       });
       const s = settings as unknown as Record<string, string>;
       if (s.logoUrl) setLogoUrl(s.logoUrl);
+      if (s.termsOfBusinessUrl) {
+        setTobUrl(s.termsOfBusinessUrl);
+        setTobName(s.termsOfBusinessUrl.split("/").pop() ?? "terms-of-business.pdf");
+      }
     }
   }, [settings]);
 
@@ -105,6 +114,54 @@ export default function SettingsPage() {
     setLogoUrl(null);
     queryClient.invalidateQueries({ queryKey: getGetSettingsQueryKey() });
     toast.success("Logo removed");
+  }
+
+  async function handleTobUpload(file: File) {
+    if (!file) return;
+    setTobUploading(true);
+    try {
+      const urlResp = await fetch(`${API}/api/storage/uploads/request-url`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: file.name, size: file.size, contentType: "application/pdf" }),
+      });
+      if (!urlResp.ok) throw new Error("Failed to get upload URL");
+      const { uploadURL, objectPath } = await urlResp.json();
+
+      const putResp = await fetch(uploadURL, {
+        method: "PUT",
+        headers: { "Content-Type": "application/pdf" },
+        body: file,
+      });
+      if (!putResp.ok) throw new Error("Upload failed");
+
+      await fetch(`${API}/api/settings`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ termsOfBusinessUrl: objectPath }),
+      });
+
+      setTobUrl(objectPath);
+      setTobName(file.name);
+      queryClient.invalidateQueries({ queryKey: getGetSettingsQueryKey() });
+      toast.success("Terms of Business uploaded");
+    } catch {
+      toast.error("Failed to upload Terms of Business");
+    } finally {
+      setTobUploading(false);
+    }
+  }
+
+  async function handleRemoveTob() {
+    await fetch(`${API}/api/settings`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ termsOfBusinessUrl: null }),
+    });
+    setTobUrl(null);
+    setTobName(null);
+    queryClient.invalidateQueries({ queryKey: getGetSettingsQueryKey() });
+    toast.success("Terms of Business removed");
   }
 
   async function handleSaveSettings() {
@@ -269,6 +326,61 @@ export default function SettingsPage() {
                       accept="image/png,image/jpeg,image/svg+xml,image/webp"
                       className="hidden"
                       onChange={e => { const f = e.target.files?.[0]; if (f) handleLogoUpload(f); e.target.value = ""; }}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="col-span-2 border-t border-slate-100 pt-4 mt-2">
+                <h3 className="text-sm font-semibold text-slate-700 mb-3">Terms of Business</h3>
+                <div className="flex items-start gap-4">
+                  <div className="flex-shrink-0 w-40 h-20 border-2 border-dashed border-slate-200 rounded-lg flex items-center justify-center bg-slate-50 overflow-hidden">
+                    {tobUrl
+                      ? <div className="flex flex-col items-center gap-1 p-2">
+                          <FileText className="h-7 w-7 text-red-600" />
+                          <span className="text-[10px] text-slate-500 text-center leading-tight truncate w-full px-1">{tobName}</span>
+                        </div>
+                      : <span className="text-xs text-slate-400 text-center px-2">No PDF uploaded</span>
+                    }
+                  </div>
+                  <div className="space-y-2">
+                    <p className="text-xs text-slate-500">Upload your Terms of Business as a PDF. It will be automatically attached to every fee proposal email sent to clients.</p>
+                    <p className="text-xs text-slate-400">PDF only · Max 5MB</p>
+                    <div className="flex gap-2 flex-wrap">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={tobUploading}
+                        onClick={() => tobInputRef.current?.click()}
+                      >
+                        <Upload className="h-3.5 w-3.5 mr-1.5" />
+                        {tobUploading ? "Uploading…" : tobUrl ? "Replace PDF" : "Upload PDF"}
+                      </Button>
+                      {tobUrl && (
+                        <>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            asChild
+                          >
+                            <a href={`${API}/api/storage${tobUrl}`} target="_blank" rel="noopener noreferrer">
+                              <FileText className="h-3.5 w-3.5 mr-1" /> View
+                            </a>
+                          </Button>
+                          <Button type="button" variant="ghost" size="sm" className="text-red-600 hover:text-red-700 hover:bg-red-50" onClick={handleRemoveTob}>
+                            <X className="h-3.5 w-3.5 mr-1" /> Remove
+                          </Button>
+                        </>
+                      )}
+                    </div>
+                    <input
+                      ref={tobInputRef}
+                      type="file"
+                      accept="application/pdf"
+                      className="hidden"
+                      onChange={e => { const f = e.target.files?.[0]; if (f) handleTobUpload(f); e.target.value = ""; }}
                     />
                   </div>
                 </div>
