@@ -1096,6 +1096,17 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
     <div className="flex flex-col flex-1 overflow-hidden relative">
       {/* Toolbar */}
       <div className="flex items-center gap-2 px-4 py-2 border-b border-slate-100 bg-white shrink-0">
+        <label className="flex items-center gap-2 text-xs text-slate-500 cursor-pointer select-none group/sa">
+          <input
+            type="checkbox"
+            checked={allChecked}
+            ref={el => { if (el) el.indeterminate = someChecked && !allChecked; }}
+            onChange={toggleAll}
+            className="h-3.5 w-3.5 accent-red-700 cursor-pointer rounded"
+          />
+          <span className="group-hover/sa:text-slate-700 transition-colors">Select all</span>
+        </label>
+        <div className="w-px h-4 bg-slate-200" />
         <button onClick={() => setShowAddCol(true)}
           className="flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-red-600 transition-colors px-3 py-1.5 rounded-md border border-slate-200 hover:border-red-300 hover:bg-red-50 bg-white">
           <Plus className="h-3.5 w-3.5" /> Add column
@@ -1255,15 +1266,7 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                   {/* Per-group column labels */}
                   {!isCollapsed && (
                     <tr style={{ backgroundColor: `color-mix(in srgb, ${stage.color} 10%, #f8fafc)` }}>
-                      <td className="w-8 px-2 py-1">
-                        <input
-                          type="checkbox"
-                          checked={allChecked}
-                          ref={el => { if (el) el.indeterminate = someChecked && !allChecked; }}
-                          onChange={toggleAll}
-                          className="h-3.5 w-3.5 accent-red-700 cursor-pointer rounded"
-                        />
-                      </td>
+                      <td className="w-8 px-2 py-1" />
                       <td className="w-4 p-0" />
                       <td className="w-1 p-0" />
                       {orderedColKeys.map(key => {
