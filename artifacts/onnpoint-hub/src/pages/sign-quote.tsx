@@ -1,0 +1,321 @@
+import { useEffect, useRef, useState } from "react";
+import { useRoute } from "wouter";
+import SignatureCanvas from "react-signature-canvas";
+import { generateQuotePdf } from "@/lib/generateQuotePdf";
+
+const API = import.meta.env.VITE_API_URL ?? "";
+
+interface QuoteData {
+  quote: {
+    id: number;
+    token: string;
+    status: string;
+    quoteRef?: string;
+    clientName?: string;
+    clientEmail?: string;
+    expiresAt?: string;
+    signedAt?: string;
+    signedByName?: string;
+  };
+  item: {
+    id: number;
+    title: string;
+    description?: string;
+    siteAddress?: string;
+    planningRef?: string;
+    dueDate?: string;
+    valueGbp?: number | null;
+    notes?: string;
+  };
+  client?: { name?: string; email?: string; address?: string };
+  settings?: {
+    companyName?: string;
+    address?: string;
+    phone?: string;
+    email?: string;
+    website?: string;
+    vatNumber?: string;
+    logoUrl?: string;
+    defaultPaymentTerms?: string;
+  };
+  services: { name: string; qty: number; unitPrice: number; lineTotal: number }[];
+}
+
+export default function SignQuotePage() {
+  const [, params] = useRoute("/sign/:token");
+  const token = params?.token;
+
+  const [data, setData] = useState<QuoteData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [signerName, setSignerName] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [success, setSuccess] = useState(false);
+  const [cleared, setCleared] = useState(false);
+  const sigRef = useRef<SignatureCanvas>(null);
+
+  useEffect(() => {
+    if (!token) return;
+    fetch(`${API}/api/quotes/${token}`)
+      .then(async r => {
+        if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.error || "Not found"); }
+        return r.json();
+      })
+      .then(setData)
+      .catch(e => setError(e.message))
+      .finally(() => setLoading(false));
+  }, [token]);
+
+  const total = data?.services.reduce((s, r) => s + r.lineTotal, 0) ?? data?.item.valueGbp ?? 0;
+
+  async function handleSign() {
+    if (!sigRef.current || sigRef.current.isEmpty()) {
+      alert("Please draw your signature in the box.");
+      return;
+    }
+    if (!signerName.trim()) {
+      alert("Please enter your full name.");
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const signatureData = sigRef.current.toDataURL("image/png");
+      const resp = await fetch(`${API}/api/quotes/${token}/sign`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ signedByName: signerName.trim(), signatureData }),
+      });
+      if (!resp.ok) { const j = await resp.json().catch(() => ({})); throw new Error(j.error || "Failed to sign"); }
+      setSuccess(true);
+
+      if (data) {
+        const pdf = generateQuotePdf({
+          quoteRef: data.quote.quoteRef,
+          projectTitle: data.item.title,
+          clientName: data.quote.clientName,
+          clientEmail: data.quote.clientEmail,
+          clientAddress: data.client?.address,
+          siteAddress: data.item.siteAddress ?? undefined,
+          planningRef: data.item.planningRef ?? undefined,
+          dueDate: data.item.dueDate ?? undefined,
+          description: data.item.description ?? undefined,
+          notes: data.item.notes ?? undefined,
+          services: data.services,
+          valueGbp: data.item.valueGbp,
+          companyName: data.settings?.companyName,
+          companyAddress: data.settings?.address ?? undefined,
+          companyPhone: data.settings?.phone ?? undefined,
+          companyEmail: data.settings?.email ?? undefined,
+          companyWebsite: data.settings?.website ?? undefined,
+          vatNumber: data.settings?.vatNumber ?? undefined,
+          defaultPaymentTerms: data.settings?.defaultPaymentTerms ?? undefined,
+        });
+        pdf.save(`${data.quote.quoteRef || "quote"}-signed.pdf`);
+      }
+    } catch (e: unknown) {
+      alert(e instanceof Error ? e.message : "Failed to sign");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
+        <div className="animate-spin h-8 w-8 border-4 border-red-700 border-t-transparent rounded-full" />
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
+        <div className="max-w-md w-full bg-white rounded-2xl shadow-lg p-8 text-center">
+          <div className="text-4xl mb-4">⚠️</div>
+          <h1 className="text-xl font-bold text-slate-900 mb-2">Unable to load quote</h1>
+          <p className="text-slate-500">{error}</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!data) return null;
+
+  const isSigned = data.quote.status === "signed" || success;
+
+  return (
+    <div className="min-h-screen bg-slate-50">
+      <div className="bg-red-700 text-white py-5 px-6">
+        <div className="max-w-3xl mx-auto flex items-center justify-between">
+          <div>
+            <h1 className="font-bold text-xl">{data.settings?.companyName || "Onn Point"}</h1>
+            <p className="text-red-200 text-sm">Civil Engineering Design Consultancy</p>
+          </div>
+          {data.quote.quoteRef && (
+            <div className="text-right">
+              <p className="text-red-200 text-xs">Fee Proposal</p>
+              <p className="font-bold text-lg">{data.quote.quoteRef}</p>
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div className="max-w-3xl mx-auto px-4 py-8 space-y-6">
+
+        {isSigned && (
+          <div className="bg-green-50 border border-green-200 rounded-xl p-5 flex items-start gap-3">
+            <span className="text-2xl">✅</span>
+            <div>
+              <h2 className="font-bold text-green-800 text-lg">Fee Proposal Accepted</h2>
+              <p className="text-green-700 text-sm mt-1">
+                {success
+                  ? `Thank you, ${signerName}. Your signed copy has been downloaded.`
+                  : `Signed by ${data.quote.signedByName} on ${new Date(data.quote.signedAt!).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}.`
+                }
+              </p>
+            </div>
+          </div>
+        )}
+
+        <div className="bg-white rounded-xl shadow-sm border border-slate-100 overflow-hidden">
+          <div className="p-6 border-b border-slate-100">
+            <h2 className="text-xl font-bold text-slate-900">{data.item.title}</h2>
+            {data.item.siteAddress && <p className="text-slate-500 text-sm mt-1">📍 {data.item.siteAddress}</p>}
+            {data.item.planningRef && <p className="text-slate-500 text-sm">Planning Ref: {data.item.planningRef}</p>}
+          </div>
+
+          {data.item.description && (
+            <div className="p-6 border-b border-slate-100">
+              <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">Scope of Services</h3>
+              <p className="text-slate-700 text-sm whitespace-pre-wrap">{data.item.description}</p>
+            </div>
+          )}
+
+          {data.services.length > 0 && (
+            <div className="p-6 border-b border-slate-100">
+              <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-3">Fee Schedule</h3>
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-slate-100">
+                    <th className="text-left text-slate-600 font-medium pb-2">Service</th>
+                    <th className="text-center text-slate-600 font-medium pb-2 w-12">Qty</th>
+                    <th className="text-right text-slate-600 font-medium pb-2 w-24">Rate</th>
+                    <th className="text-right text-slate-600 font-medium pb-2 w-24">Total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.services.map((s, i) => (
+                    <tr key={i} className="border-b border-slate-50">
+                      <td className="py-2 text-slate-800">{s.name}</td>
+                      <td className="py-2 text-center text-slate-600">{s.qty}</td>
+                      <td className="py-2 text-right text-slate-600">£{s.unitPrice.toLocaleString("en-GB", { minimumFractionDigits: 2 })}</td>
+                      <td className="py-2 text-right text-slate-800">£{s.lineTotal.toLocaleString("en-GB", { minimumFractionDigits: 2 })}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+
+              <div className="mt-4 space-y-1">
+                <div className="flex justify-between text-sm text-slate-600">
+                  <span>Subtotal (ex. VAT)</span>
+                  <span>£{total.toLocaleString("en-GB", { minimumFractionDigits: 2 })}</span>
+                </div>
+                <div className="flex justify-between text-sm text-slate-600">
+                  <span>VAT (20%)</span>
+                  <span>£{(total * 0.2).toLocaleString("en-GB", { minimumFractionDigits: 2 })}</span>
+                </div>
+                <div className="flex justify-between font-bold text-slate-900 text-base pt-2 border-t border-slate-200 mt-2">
+                  <span>Total inc. VAT</span>
+                  <span>£{(total * 1.2).toLocaleString("en-GB", { minimumFractionDigits: 2 })}</span>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {!data.services.length && data.item.valueGbp && (
+            <div className="p-6 border-b border-slate-100">
+              <div className="flex justify-between font-bold text-slate-900 text-lg">
+                <span>Total Fee (ex. VAT)</span>
+                <span>£{Number(data.item.valueGbp).toLocaleString("en-GB", { minimumFractionDigits: 2 })}</span>
+              </div>
+            </div>
+          )}
+
+          {data.settings?.defaultPaymentTerms && (
+            <div className="p-6 border-b border-slate-100 bg-slate-50">
+              <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1">Payment Terms</h3>
+              <p className="text-slate-600 text-sm">{data.settings.defaultPaymentTerms}</p>
+            </div>
+          )}
+
+          {data.item.notes && (
+            <div className="p-6 border-b border-slate-100">
+              <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1">Notes</h3>
+              <p className="text-slate-600 text-sm whitespace-pre-wrap">{data.item.notes}</p>
+            </div>
+          )}
+        </div>
+
+        {!isSigned && (
+          <div className="bg-white rounded-xl shadow-sm border border-slate-100 p-6 space-y-5">
+            <div>
+              <h2 className="font-bold text-slate-900 text-lg">Accept & Sign</h2>
+              <p className="text-slate-500 text-sm mt-1">By signing below you confirm acceptance of this fee proposal and authorise Onn Point to proceed with the stated scope of services.</p>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1.5">Full Name *</label>
+              <input
+                type="text"
+                value={signerName}
+                onChange={e => setSignerName(e.target.value)}
+                placeholder="Enter your full name"
+                className="w-full border border-slate-200 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-red-500"
+              />
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="block text-sm font-medium text-slate-700">Signature *</label>
+                <button
+                  type="button"
+                  onClick={() => { sigRef.current?.clear(); setCleared(c => !c); }}
+                  className="text-xs text-slate-400 hover:text-slate-600 transition-colors"
+                >
+                  Clear
+                </button>
+              </div>
+              <div className="border-2 border-dashed border-slate-200 rounded-lg overflow-hidden bg-white">
+                <SignatureCanvas
+                  ref={sigRef}
+                  penColor="#1e293b"
+                  canvasProps={{ className: "w-full", style: { width: "100%", height: 160, touchAction: "none" } }}
+                />
+              </div>
+              <p className="text-xs text-slate-400 mt-1">Draw your signature using your mouse or touchscreen</p>
+            </div>
+
+            <button
+              onClick={handleSign}
+              disabled={submitting || !signerName.trim()}
+              className="w-full bg-red-700 hover:bg-red-800 disabled:bg-slate-300 text-white font-semibold py-3 rounded-lg transition-colors text-sm"
+            >
+              {submitting ? "Processing…" : "Sign & Accept Fee Proposal"}
+            </button>
+
+            {data.quote.expiresAt && (
+              <p className="text-center text-xs text-slate-400">
+                This proposal expires on {new Date(data.quote.expiresAt).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}
+              </p>
+            )}
+          </div>
+        )}
+
+        <div className="text-center text-xs text-slate-400 pb-6">
+          {data.settings?.companyName} · {data.settings?.address} · {data.settings?.phone}<br />
+          {data.settings?.vatNumber && `VAT No: ${data.settings.vatNumber} · `}{data.settings?.website}
+        </div>
+      </div>
+    </div>
+  );
+}

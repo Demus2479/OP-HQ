@@ -1,0 +1,303 @@
+import { Router } from "express";
+import { db } from "@workspace/db";
+import {
+  quoteTokensTable, itemsTable, stagesTable, clientsTable,
+  itemServicesTable, servicesTable, settingsTable, activityTable
+} from "@workspace/db";
+import { eq, and, desc } from "drizzle-orm";
+import { randomUUID } from "crypto";
+import { ReplitConnectors } from "@replit/connectors-sdk";
+
+const router = Router();
+
+async function getSettings() {
+  const [s] = await db.select().from(settingsTable);
+  return s;
+}
+
+async function buildQuoteData(itemId: number) {
+  const [item] = await db.select().from(itemsTable).where(eq(itemsTable.id, itemId));
+  if (!item) return null;
+
+  const [stage, client, settings] = await Promise.all([
+    db.select().from(stagesTable).where(eq(stagesTable.id, item.stageId)).then(r => r[0]),
+    item.clientId ? db.select().from(clientsTable).where(eq(clientsTable.id, item.clientId)).then(r => r[0]) : null,
+    getSettings(),
+  ]);
+
+  const serviceRows = await db
+    .select({ serviceId: itemServicesTable.serviceId, serviceName: servicesTable.name, qty: itemServicesTable.qty, unitPrice: itemServicesTable.unitPrice })
+    .from(itemServicesTable)
+    .leftJoin(servicesTable, eq(itemServicesTable.serviceId, servicesTable.id))
+    .where(eq(itemServicesTable.itemId, itemId));
+
+  const services = serviceRows.map(s => ({
+    name: s.serviceName ?? "",
+    qty: s.qty ? Number(s.qty) : 1,
+    unitPrice: s.unitPrice ? Number(s.unitPrice) : 0,
+    lineTotal: s.qty && s.unitPrice ? Number(s.qty) * Number(s.unitPrice) : 0,
+  }));
+
+  return { item, stage, client, settings, services };
+}
+
+async function sendQuoteEmail(opts: {
+  to: string;
+  clientName: string;
+  quoteRef: string;
+  projectTitle: string;
+  signingUrl: string;
+  expiresAt: Date;
+  fromEmail: string;
+  companyName: string;
+}) {
+  const connectors = new ReplitConnectors();
+  const body = {
+    from: `${opts.companyName} <${opts.fromEmail}>`,
+    to: [opts.to],
+    subject: `Fee Proposal ${opts.quoteRef} – ${opts.projectTitle}`,
+    html: `
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;padding:0;background:#f8fafc;font-family:'Helvetica Neue',Arial,sans-serif;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="background:#f8fafc;padding:40px 0;">
+    <tr><td align="center">
+      <table width="600" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,0.08);">
+        <tr><td style="background:#b91c1c;padding:32px 40px;text-align:center;">
+          <h1 style="margin:0;color:#ffffff;font-size:24px;font-weight:700;">${opts.companyName}</h1>
+          <p style="margin:8px 0 0;color:rgba(255,255,255,0.8);font-size:14px;">Civil Engineering Design Consultancy</p>
+        </td></tr>
+        <tr><td style="padding:40px;">
+          <p style="margin:0 0 16px;color:#475569;font-size:15px;">Dear ${opts.clientName},</p>
+          <p style="margin:0 0 16px;color:#475569;font-size:15px;">Please find attached your fee proposal <strong style="color:#0f172a;">${opts.quoteRef}</strong> for:</p>
+          <p style="margin:0 0 24px;color:#0f172a;font-size:17px;font-weight:600;">${opts.projectTitle}</p>
+          <p style="margin:0 0 8px;color:#475569;font-size:15px;">Please review the proposal and confirm your acceptance by clicking the button below. You will be asked to provide a digital signature to confirm the instruction.</p>
+          <p style="margin:0 0 32px;color:#94a3b8;font-size:13px;">This proposal expires on <strong>${opts.expiresAt.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}</strong>.</p>
+          <div style="text-align:center;margin:0 0 32px;">
+            <a href="${opts.signingUrl}" style="display:inline-block;background:#b91c1c;color:#ffffff;padding:14px 32px;border-radius:8px;text-decoration:none;font-size:16px;font-weight:600;">Review &amp; Sign Fee Proposal</a>
+          </div>
+          <p style="margin:0 0 8px;color:#94a3b8;font-size:12px;">Or copy this link into your browser:</p>
+          <p style="margin:0;color:#3b82f6;font-size:12px;word-break:break-all;">${opts.signingUrl}</p>
+        </td></tr>
+        <tr><td style="padding:24px 40px;border-top:1px solid #f1f5f9;background:#f8fafc;">
+          <p style="margin:0;color:#94a3b8;font-size:12px;text-align:center;">${opts.companyName} · If you have any questions please reply to this email.</p>
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>`,
+  };
+
+  const resp = await connectors.proxy("resend", "/emails", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
+  if (!resp.ok) {
+    const text = await resp.text();
+    throw new Error(`Resend error ${resp.status}: ${text}`);
+  }
+  return resp.json();
+}
+
+async function sendSignedNotification(opts: {
+  to: string;
+  clientName: string;
+  signedByName: string;
+  quoteRef: string;
+  projectTitle: string;
+  companyName: string;
+  fromEmail: string;
+}) {
+  const connectors = new ReplitConnectors();
+  const body = {
+    from: `${opts.companyName} <${opts.fromEmail}>`,
+    to: [opts.to],
+    subject: `✅ Fee Proposal ${opts.quoteRef} Signed – ${opts.projectTitle}`,
+    html: `
+<!DOCTYPE html>
+<html>
+<body style="font-family:'Helvetica Neue',Arial,sans-serif;background:#f8fafc;padding:40px;margin:0;">
+  <div style="max-width:560px;margin:0 auto;background:#fff;border-radius:12px;padding:40px;box-shadow:0 2px 8px rgba(0,0,0,0.08);">
+    <h2 style="color:#15803d;margin:0 0 16px;">Fee Proposal Signed</h2>
+    <p style="color:#475569;">Great news! <strong>${opts.signedByName}</strong> from <strong>${opts.clientName}</strong> has signed fee proposal <strong>${opts.quoteRef}</strong> for:</p>
+    <p style="color:#0f172a;font-size:17px;font-weight:600;">${opts.projectTitle}</p>
+    <p style="color:#475569;">The item has been moved to <strong>Approved Quotes</strong> and a new project has been created on the Live Projects board.</p>
+  </div>
+</body>
+</html>`,
+  };
+
+  const resp = await connectors.proxy("resend", "/emails", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!resp.ok) throw new Error(`Resend error ${resp.status}`);
+}
+
+router.get("/items/:id/quotes", async (req, res) => {
+  try {
+    const quotes = await db
+      .select()
+      .from(quoteTokensTable)
+      .where(eq(quoteTokensTable.itemId, Number(req.params.id)))
+      .orderBy(desc(quoteTokensTable.createdAt));
+    res.json(quotes);
+  } catch {
+    res.status(500).json({ error: "Failed to list quotes" });
+  }
+});
+
+router.post("/items/:id/quote/send", async (req, res) => {
+  try {
+    const itemId = Number(req.params.id);
+    const { clientEmail, clientName, fromEmail } = req.body as { clientEmail: string; clientName: string; fromEmail?: string };
+
+    if (!clientEmail) return res.status(400).json({ error: "clientEmail is required" });
+
+    const data = await buildQuoteData(itemId);
+    if (!data) return res.status(404).json({ error: "Item not found" });
+
+    const settings = data.settings;
+    const token = randomUUID();
+    const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+
+    const existingQuotes = await db.select().from(quoteTokensTable)
+      .where(eq(quoteTokensTable.itemId, itemId))
+      .orderBy(desc(quoteTokensTable.createdAt));
+
+    const quoteNumber = existingQuotes.length + 1;
+    const quoteRef = `QTE-${String(itemId).padStart(3, "0")}-${String(quoteNumber).padStart(2, "0")}`;
+
+    const [qt] = await db.insert(quoteTokensTable).values({
+      itemId,
+      token,
+      status: "sent",
+      quoteRef,
+      clientEmail,
+      clientName: clientName || data.client?.name || "Client",
+      expiresAt,
+    }).returning();
+
+    const appBase = req.headers.origin || `https://${req.headers.host}`;
+    const signingUrl = `${appBase}/sign/${token}`;
+    const effectiveFromEmail = fromEmail || settings?.email || "noreply@onn-point.co.uk";
+    const companyName = settings?.companyName || "Onn Point";
+
+    await sendQuoteEmail({
+      to: clientEmail,
+      clientName: qt.clientName!,
+      quoteRef,
+      projectTitle: data.item.title,
+      signingUrl,
+      expiresAt,
+      fromEmail: effectiveFromEmail,
+      companyName,
+    });
+
+    await db.insert(activityTable).values({
+      type: "quote_sent",
+      description: `Fee proposal ${quoteRef} sent to ${clientEmail}`,
+      itemId,
+    });
+
+    res.json({ ...qt, signingUrl });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : "Failed to send quote";
+    res.status(500).json({ error: message });
+  }
+});
+
+router.get("/quotes/:token", async (req, res) => {
+  try {
+    const [qt] = await db.select().from(quoteTokensTable).where(eq(quoteTokensTable.token, req.params.token));
+    if (!qt) return res.status(404).json({ error: "Quote not found" });
+    if (qt.expiresAt && qt.expiresAt < new Date()) return res.status(410).json({ error: "Quote has expired" });
+
+    if (qt.status === "sent") {
+      await db.update(quoteTokensTable).set({ status: "viewed", viewedAt: new Date() }).where(eq(quoteTokensTable.id, qt.id));
+    }
+
+    const data = await buildQuoteData(qt.itemId);
+    if (!data) return res.status(404).json({ error: "Item not found" });
+
+    res.json({ quote: { ...qt, status: qt.status === "sent" ? "viewed" : qt.status }, ...data });
+  } catch {
+    res.status(500).json({ error: "Failed to load quote" });
+  }
+});
+
+router.post("/quotes/:token/sign", async (req, res) => {
+  try {
+    const { signedByName, signatureData } = req.body as { signedByName: string; signatureData: string };
+    if (!signedByName || !signatureData) return res.status(400).json({ error: "signedByName and signatureData are required" });
+
+    const [qt] = await db.select().from(quoteTokensTable).where(eq(quoteTokensTable.token, req.params.token));
+    if (!qt) return res.status(404).json({ error: "Quote not found" });
+    if (qt.status === "signed") return res.status(409).json({ error: "Already signed" });
+    if (qt.expiresAt && qt.expiresAt < new Date()) return res.status(410).json({ error: "Quote has expired" });
+
+    const ip = (req.headers["x-forwarded-for"] as string)?.split(",")[0] || req.socket.remoteAddress || "";
+
+    await db.update(quoteTokensTable).set({
+      status: "signed",
+      signedAt: new Date(),
+      signedByName,
+      signatureData,
+      signedFromIp: ip,
+    }).where(eq(quoteTokensTable.id, qt.id));
+
+    const data = await buildQuoteData(qt.itemId);
+    if (!data) return res.status(404).json({ error: "Item not found" });
+
+    const allStages = await db.select().from(stagesTable).orderBy(stagesTable.order);
+    const approvedStage = allStages.find(s => s.boardType === "quotes" && s.name.toLowerCase().includes("approv"));
+    const firstLiveStage = allStages.find(s => s.boardType === "live-projects");
+
+    if (approvedStage) {
+      await db.update(itemsTable).set({ stageId: approvedStage.id, updatedAt: new Date() }).where(eq(itemsTable.id, qt.itemId));
+    }
+
+    if (firstLiveStage) {
+      const { id, createdAt, updatedAt, sortOrder, ...rest } = data.item;
+      await db.insert(itemsTable).values({
+        ...rest,
+        stageId: firstLiveStage.id,
+        notes: (rest.notes ? rest.notes + "\n\n" : "") + `Created from approved quote ${qt.quoteRef} on ${new Date().toLocaleDateString("en-GB")}`,
+        sortOrder: 0,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+    }
+
+    await db.insert(activityTable).values({
+      type: "quote_signed",
+      description: `Fee proposal ${qt.quoteRef} signed by ${signedByName}`,
+      itemId: qt.itemId,
+    });
+
+    const settings = data.settings;
+    if (settings?.email) {
+      await sendSignedNotification({
+        to: settings.email,
+        clientName: qt.clientName || "Client",
+        signedByName,
+        quoteRef: qt.quoteRef || "",
+        projectTitle: data.item.title,
+        companyName: settings.companyName,
+        fromEmail: settings.email,
+      }).catch(() => {});
+    }
+
+    res.json({ success: true });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : "Failed to sign quote";
+    res.status(500).json({ error: message });
+  }
+});
+
+export default router;

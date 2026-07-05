@@ -14,6 +14,7 @@ import dashboardRouter from "./dashboard";
 import teamRouter from "./team";
 import settingsRouter from "./settings";
 import boardColumnsRouter from "./board-columns";
+import quotesRouter from "./quotes";
 
 const router: IRouter = Router();
 
@@ -32,5 +33,6 @@ router.use(dashboardRouter);
 router.use(teamRouter);
 router.use(settingsRouter);
 router.use(boardColumnsRouter);
+router.use(quotesRouter);
 
 export default router;

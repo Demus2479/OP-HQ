@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect, useMemo } from "react";
 import {
   useListStages, useListClients, useMoveItem, useCreateItem,
   useUpdateStage, useCreateStage, useDeleteStage, useReorderStages, useUpdateItem, useDeleteItem,
-  useGetItemServices, useSetItemServices, useListServices,
+  useGetItemServices, useSetItemServices, useListServices, useGetSettings,
   getListItemsQueryKey, getListStagesQueryKey, getGetItemServicesQueryKey,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -24,8 +24,10 @@ import {
   ChevronDown, ChevronRight, Plus, CalendarDays, ExternalLink,
   MoreHorizontal, Trash2, Pencil, Type, Hash, Calendar, CheckSquare,
   Link, Tag, Paperclip, Mail, Phone, MousePointerClick, List,
-  X, GripVertical, MoveRight, Check, Copy, FileSignature,
+  X, GripVertical, MoveRight, Check, Copy, FileSignature, FileDown, Send,
 } from "lucide-react";
+import { generateQuotePdf } from "@/lib/generateQuotePdf";
+import { SendQuoteDialog } from "@/components/projects/send-quote-dialog";
 import { toast } from "sonner";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
@@ -714,6 +716,7 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
   const queryClient = useQueryClient();
   const { data: stages } = useListStages();
   const { data: clients } = useListClients();
+  const { data: settings } = useGetSettings();
   const moveItem = useMoveItem();
   const createItem = useCreateItem();
   const { data: customColumns = [] } = useBoardColumns(boardType);
@@ -759,6 +762,7 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
 
   const [collapsedStages, setCollapsedStages] = useState<Set<number>>(new Set());
   const [selectedItemId, setSelectedItemId] = useState<number | null>(null);
+  const [sendQuoteItem, setSendQuoteItem] = useState<{ id: number; title: string; email?: string; name?: string } | null>(null);
   const [showCreate, setShowCreate] = useState(false);
   const [createStageId, setCreateStageId] = useState<number | null>(null);
   const [createForm, setCreateForm] = useState({ title: "", clientId: "", priority: "", valueGbp: "" });
@@ -1365,6 +1369,51 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                                 </div>
                                 <ExternalLink onClick={() => setSelectedItemId(item.id)}
                                   className="h-3.5 w-3.5 text-slate-300 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0 cursor-pointer hover:text-red-500" />
+                                {boardType === "quotes" && (<>
+                                  <button
+                                    title="Download PDF"
+                                    onClick={e => {
+                                      e.stopPropagation();
+                                      const clientObj = clients?.find(c => c.id === item.clientId);
+                                      const serviceRows = (item as unknown as { serviceNames?: string[] }).serviceNames ?? [];
+                                      const pdf = generateQuotePdf({
+                                        projectTitle: item.title,
+                                        clientName: clientObj?.name,
+                                        clientEmail: clientObj?.email ?? undefined,
+                                        clientAddress: clientObj?.address ?? undefined,
+                                        siteAddress: item.siteAddress ?? undefined,
+                                        planningRef: item.planningRef ?? undefined,
+                                        dueDate: item.dueDate ?? undefined,
+                                        description: item.description ?? undefined,
+                                        notes: item.notes ?? undefined,
+                                        services: serviceRows.map(n => ({ name: n, qty: 1, unitPrice: 0, lineTotal: 0 })),
+                                        valueGbp: item.valueGbp ? Number(item.valueGbp) : null,
+                                        companyName: settings?.companyName,
+                                        companyAddress: settings?.address ?? undefined,
+                                        companyPhone: settings?.phone ?? undefined,
+                                        companyEmail: settings?.email ?? undefined,
+                                        companyWebsite: settings?.website ?? undefined,
+                                        vatNumber: settings?.vatNumber ?? undefined,
+                                        defaultPaymentTerms: settings?.defaultPaymentTerms ?? undefined,
+                                      });
+                                      pdf.save(`quote-${item.title.slice(0, 30).replace(/\s+/g, "-")}.pdf`);
+                                    }}
+                                    className="opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0 p-0.5 rounded hover:bg-slate-200 text-slate-300 hover:text-slate-600"
+                                  >
+                                    <FileDown className="h-3.5 w-3.5" />
+                                  </button>
+                                  <button
+                                    title="Send Quote"
+                                    onClick={e => {
+                                      e.stopPropagation();
+                                      const clientObj = clients?.find(c => c.id === item.clientId);
+                                      setSendQuoteItem({ id: item.id, title: item.title, email: clientObj?.email ?? undefined, name: clientObj?.name ?? undefined });
+                                    }}
+                                    className="opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0 p-0.5 rounded hover:bg-slate-200 text-slate-300 hover:text-blue-600"
+                                  >
+                                    <Send className="h-3.5 w-3.5" />
+                                  </button>
+                                </>)}
                                 <DropdownMenu>
                                   <DropdownMenuTrigger asChild>
                                     <button
@@ -1594,6 +1643,18 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
             <X className="h-4 w-4" />
           </button>
         </div>
+      )}
+
+      {/* Send Quote dialog */}
+      {sendQuoteItem && (
+        <SendQuoteDialog
+          open={!!sendQuoteItem}
+          onClose={() => setSendQuoteItem(null)}
+          itemId={sendQuoteItem.id}
+          itemTitle={sendQuoteItem.title}
+          prefillEmail={sendQuoteItem.email}
+          prefillName={sendQuoteItem.name}
+        />
       )}
 
       {/* Item drawer */}

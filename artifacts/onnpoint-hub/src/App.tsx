@@ -14,6 +14,7 @@ import AppointmentsPage from "@/pages/appointments";
 import InvoicesPage from "@/pages/invoices";
 import TeamPage from "@/pages/team";
 import SettingsPage from "@/pages/settings";
+import SignQuotePage from "@/pages/sign-quote";
 
 const queryClient = new QueryClient();
 
@@ -170,7 +171,10 @@ function ClerkProviderWithRoutes() {
 function App() {
   return (
     <WouterRouter base={basePath}>
-      <ClerkProviderWithRoutes />
+      <Switch>
+        <Route path="/sign/:token" component={SignQuotePage} />
+        <Route component={ClerkProviderWithRoutes} />
+      </Switch>
     </WouterRouter>
   );
 }
