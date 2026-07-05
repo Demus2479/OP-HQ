@@ -147,7 +147,7 @@ export default function PipelinePage() {
     const item = items?.find(i => i.id === itemId);
     if (!item || item.stageId === newStageId) return;
     try {
-      await moveItem.mutateAsync({ data: { stageId: newStageId }, params: { id: itemId } });
+      await moveItem.mutateAsync({ id: itemId, data: { stageId: newStageId } });
       queryClient.invalidateQueries({ queryKey: getListItemsQueryKey() });
     } catch {
       toast.error("Failed to move item");

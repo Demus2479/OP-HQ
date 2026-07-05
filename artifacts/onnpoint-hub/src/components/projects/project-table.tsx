@@ -901,7 +901,7 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
 
   async function handleStageChange(itemId: number, newStageId: number) {
     try {
-      await moveItem.mutateAsync({ data: { stageId: newStageId }, params: { id: itemId } });
+      await moveItem.mutateAsync({ id: itemId, data: { stageId: newStageId } });
       queryClient.invalidateQueries({ queryKey: getListItemsQueryKey() });
     } catch { toast.error("Failed to move item"); }
   }
@@ -909,7 +909,7 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
   async function handleBulkMove(newStageId: number) {
     const ids = [...checkedIds];
     try {
-      await Promise.all(ids.map(id => moveItem.mutateAsync({ data: { stageId: newStageId }, params: { id } })));
+      await Promise.all(ids.map(id => moveItem.mutateAsync({ id, data: { stageId: newStageId } })));
       queryClient.invalidateQueries({ queryKey: getListItemsQueryKey() });
       toast.success(`Moved ${ids.length} item${ids.length !== 1 ? "s" : ""}`);
       setCheckedIds(new Set());

@@ -97,7 +97,7 @@ export function ItemDrawer({ itemId, onClose }: ItemDrawerProps) {
     if (!itemId) return;
     try {
       if (field === "stageId") {
-        await moveItem.mutateAsync({ data: { stageId: Number(value) }, params: { id: itemId } });
+        await moveItem.mutateAsync({ id: itemId, data: { stageId: Number(value) } });
       } else {
         await updateItem.mutateAsync({ data: { [field]: value }, params: { id: itemId } });
       }
