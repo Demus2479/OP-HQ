@@ -281,7 +281,17 @@ router.get("/quotes/:token", async (req, res) => {
 
 router.post("/quotes/:token/sign", async (req, res) => {
   try {
-    const { signedByName, signatureData } = req.body as { signedByName: string; signatureData: string };
+    const { signedByName, signatureData, invoicingDetails } = req.body as {
+      signedByName: string;
+      signatureData: string;
+      invoicingDetails?: {
+        name?: string;
+        company?: string;
+        address?: string;
+        email?: string;
+        phone?: string;
+      };
+    };
     if (!signedByName || !signatureData) return res.status(400).json({ error: "signedByName and signatureData are required" });
 
     const [qt] = await db.select().from(quoteTokensTable).where(eq(quoteTokensTable.token, req.params.token));
@@ -302,14 +312,29 @@ router.post("/quotes/:token/sign", async (req, res) => {
     const data = await buildQuoteData(qt.itemId);
     if (!data) return res.status(404).json({ error: "Item not found" });
 
+    // Update client invoicing details if provided and a client exists
+    if (invoicingDetails && data.client?.id) {
+      const updates: Record<string, string> = {};
+      if (invoicingDetails.name) updates.name = invoicingDetails.name;
+      if (invoicingDetails.company) updates.company = invoicingDetails.company;
+      if (invoicingDetails.address) updates.address = invoicingDetails.address;
+      if (invoicingDetails.email) updates.email = invoicingDetails.email;
+      if (invoicingDetails.phone) updates.phone = invoicingDetails.phone;
+      if (Object.keys(updates).length > 0) {
+        await db.update(clientsTable).set({ ...updates, updatedAt: new Date() }).where(eq(clientsTable.id, data.client.id));
+      }
+    }
+
     const allStages = await db.select().from(stagesTable).orderBy(stagesTable.order);
     const approvedStage = allStages.find(s => s.boardType === "quotes" && s.name.toLowerCase().includes("approv"));
     const firstLiveStage = allStages.find(s => s.boardType === "live-projects");
 
+    // Move to Approved Quotes stage first
     if (approvedStage) {
       await db.update(itemsTable).set({ stageId: approvedStage.id, updatedAt: new Date() }).where(eq(itemsTable.id, qt.itemId));
     }
 
+    // Then create the Live Project
     if (firstLiveStage) {
       const { id, createdAt, updatedAt, sortOrder, ...rest } = data.item;
       await db.insert(itemsTable).values({

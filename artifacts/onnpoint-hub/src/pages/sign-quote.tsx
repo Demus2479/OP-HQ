@@ -27,7 +27,7 @@ interface QuoteData {
     valueGbp?: number | null;
     notes?: string;
   };
-  client?: { name?: string; email?: string; address?: string };
+  client?: { name?: string; email?: string; address?: string; phone?: string };
   settings?: {
     companyName?: string;
     address?: string;
@@ -54,6 +54,13 @@ export default function SignQuotePage() {
   const [cleared, setCleared] = useState(false);
   const sigRef = useRef<SignatureCanvas>(null);
 
+  // Invoicing details — pre-filled from client data once loaded
+  const [invoiceName, setInvoiceName] = useState("");
+  const [invoiceCompany, setInvoiceCompany] = useState("");
+  const [invoiceAddress, setInvoiceAddress] = useState("");
+  const [invoiceEmail, setInvoiceEmail] = useState("");
+  const [invoicePhone, setInvoicePhone] = useState("");
+
   useEffect(() => {
     if (!token) return;
     fetch(`${API}/api/quotes/${token}`)
@@ -61,7 +68,14 @@ export default function SignQuotePage() {
         if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.error || "Not found"); }
         return r.json();
       })
-      .then(setData)
+      .then((d: QuoteData) => {
+        setData(d);
+        setInvoiceName(d.client?.name ?? d.quote.clientName ?? "");
+        setInvoiceCompany(d.client?.name ?? "");
+        setInvoiceAddress(d.client?.address ?? "");
+        setInvoiceEmail(d.quote.clientEmail ?? d.client?.email ?? "");
+        setInvoicePhone(d.client?.phone ?? "");
+      })
       .catch(e => setError(e.message))
       .finally(() => setLoading(false));
   }, [token]);
@@ -83,7 +97,17 @@ export default function SignQuotePage() {
       const resp = await fetch(`${API}/api/quotes/${token}/sign`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ signedByName: signerName.trim(), signatureData }),
+        body: JSON.stringify({
+          signedByName: signerName.trim(),
+          signatureData,
+          invoicingDetails: {
+            name: invoiceName.trim() || undefined,
+            company: invoiceCompany.trim() || undefined,
+            address: invoiceAddress.trim() || undefined,
+            email: invoiceEmail.trim() || undefined,
+            phone: invoicePhone.trim() || undefined,
+          },
+        }),
       });
       if (!resp.ok) { const j = await resp.json().catch(() => ({})); throw new Error(j.error || "Failed to sign"); }
       setSuccess(true);
@@ -288,58 +312,127 @@ export default function SignQuotePage() {
         </div>
 
         {!isSigned && (
-          <div className="bg-white rounded-xl shadow-sm border border-slate-100 p-6 space-y-5">
-            <div>
-              <h2 className="font-bold text-slate-900 text-lg">Accept & Sign</h2>
-              <p className="text-slate-500 text-sm mt-1">By signing below you confirm acceptance of this fee proposal and authorise Onn Point to proceed with the stated scope of services.</p>
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1.5">Full Name *</label>
-              <input
-                type="text"
-                value={signerName}
-                onChange={e => setSignerName(e.target.value)}
-                placeholder="Enter your full name"
-                className="w-full border border-slate-200 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-red-500"
-              />
-            </div>
-
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <label className="block text-sm font-medium text-slate-700">Signature *</label>
-                <button
-                  type="button"
-                  onClick={() => { sigRef.current?.clear(); setCleared(c => !c); }}
-                  className="text-xs text-slate-400 hover:text-slate-600 transition-colors"
-                >
-                  Clear
-                </button>
+          <>
+            {/* Invoicing Details */}
+            <div className="bg-white rounded-xl shadow-sm border border-slate-100 p-6 space-y-4">
+              <div>
+                <h2 className="font-bold text-slate-900 text-lg">Invoicing Details</h2>
+                <p className="text-slate-500 text-sm mt-1">Please confirm or update your invoicing details. These will be used for all future correspondence and invoices.</p>
               </div>
-              <div className="border-2 border-dashed border-slate-200 rounded-lg overflow-hidden bg-white">
-                <SignatureCanvas
-                  ref={sigRef}
-                  penColor="#1e293b"
-                  canvasProps={{ className: "w-full", style: { width: "100%", height: 160, touchAction: "none" } }}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1.5">Contact Name *</label>
+                  <input
+                    type="text"
+                    value={invoiceName}
+                    onChange={e => setInvoiceName(e.target.value)}
+                    placeholder="Full name"
+                    className="w-full border border-slate-200 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-red-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1.5">Company Name</label>
+                  <input
+                    type="text"
+                    value={invoiceCompany}
+                    onChange={e => setInvoiceCompany(e.target.value)}
+                    placeholder="Company (if applicable)"
+                    className="w-full border border-slate-200 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-red-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1.5">Invoice Email *</label>
+                  <input
+                    type="email"
+                    value={invoiceEmail}
+                    onChange={e => setInvoiceEmail(e.target.value)}
+                    placeholder="invoices@example.com"
+                    className="w-full border border-slate-200 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-red-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1.5">Phone</label>
+                  <input
+                    type="tel"
+                    value={invoicePhone}
+                    onChange={e => setInvoicePhone(e.target.value)}
+                    placeholder="Phone number"
+                    className="w-full border border-slate-200 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-red-500"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1.5">Billing Address *</label>
+                <textarea
+                  value={invoiceAddress}
+                  onChange={e => setInvoiceAddress(e.target.value)}
+                  placeholder="Full billing address"
+                  rows={3}
+                  className="w-full border border-slate-200 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-red-500 resize-none"
                 />
               </div>
-              <p className="text-xs text-slate-400 mt-1">Draw your signature using your mouse or touchscreen</p>
             </div>
 
-            <button
-              onClick={handleSign}
-              disabled={submitting || !signerName.trim()}
-              className="w-full bg-red-700 hover:bg-red-800 disabled:bg-slate-300 text-white font-semibold py-3 rounded-lg transition-colors text-sm"
-            >
-              {submitting ? "Processing…" : "Sign & Accept Fee Proposal"}
-            </button>
+            {/* Accept & Sign */}
+            <div className="bg-white rounded-xl shadow-sm border border-slate-100 p-6 space-y-5">
+              <div>
+                <h2 className="font-bold text-slate-900 text-lg">Accept & Sign</h2>
+                <p className="text-slate-500 text-sm mt-1">By signing below you confirm acceptance of this fee proposal and authorise Onn Point to proceed with the stated scope of services.</p>
+              </div>
 
-            {data.quote.expiresAt && (
-              <p className="text-center text-xs text-slate-400">
-                This proposal expires on {new Date(data.quote.expiresAt).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}
-              </p>
-            )}
-          </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1.5">Full Name *</label>
+                <input
+                  type="text"
+                  value={signerName}
+                  onChange={e => setSignerName(e.target.value)}
+                  placeholder="Enter your full name"
+                  className="w-full border border-slate-200 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-red-500"
+                />
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-sm font-medium text-slate-700">Signature *</label>
+                  <button
+                    type="button"
+                    onClick={() => { sigRef.current?.clear(); setCleared(c => !c); }}
+                    className="text-xs text-slate-400 hover:text-slate-600 transition-colors"
+                  >
+                    Clear
+                  </button>
+                </div>
+                <div className="border-2 border-dashed border-slate-200 rounded-lg overflow-hidden bg-white">
+                  <SignatureCanvas
+                    ref={sigRef}
+                    penColor="#1e293b"
+                    canvasProps={{ className: "w-full", style: { width: "100%", height: 160, touchAction: "none" } }}
+                  />
+                </div>
+                <p className="text-xs text-slate-400 mt-1">Draw your signature using your mouse or touchscreen</p>
+              </div>
+
+              <button
+                onClick={handleSign}
+                disabled={submitting || !signerName.trim() || !invoiceName.trim() || !invoiceEmail.trim() || !invoiceAddress.trim()}
+                className="w-full bg-red-700 hover:bg-red-800 disabled:bg-slate-300 text-white font-semibold py-3 rounded-lg transition-colors text-sm"
+              >
+                {submitting ? "Processing…" : "Sign & Accept Fee Proposal"}
+              </button>
+
+              {(!invoiceName.trim() || !invoiceEmail.trim() || !invoiceAddress.trim()) && (
+                <p className="text-center text-xs text-amber-600">Please complete all required invoicing details above before signing.</p>
+              )}
+
+              {data.quote.expiresAt && (
+                <p className="text-center text-xs text-slate-400">
+                  This proposal expires on {new Date(data.quote.expiresAt).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}
+                </p>
+              )}
+            </div>
+          </>
         )}
 
         <div className="text-center text-xs text-slate-400 pb-6">
