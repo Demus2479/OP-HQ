@@ -1368,7 +1368,7 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                                   <BuiltinCell type="text" value={item.title} onSave={v => saveItemField(item.id, { title: v ?? item.title })} />
                                 </div>
                                 <ExternalLink onClick={() => setSelectedItemId(item.id)}
-                                  className="h-3.5 w-3.5 text-slate-300 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0 cursor-pointer hover:text-red-500" />
+                                  className="h-3.5 w-3.5 text-slate-400 flex-shrink-0 cursor-pointer hover:text-red-600 transition-colors" />
                                 {boardType === "quotes" && (<>
                                   <button
                                     title="Download PDF"
