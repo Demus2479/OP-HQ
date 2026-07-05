@@ -8,9 +8,7 @@ export default function LiveProjectsPage() {
   const { data: stages } = useListStages();
   const { data: items } = useListItems();
 
-  const liveStages = stages?.filter(s =>
-    !/enquir|quot|pending/i.test(s.name)
-  ) ?? [];
+  const liveStages = stages?.filter(s => s.boardType === "live-projects") ?? [];
   const liveStageIds = liveStages.map(s => s.id);
 
   const liveItems = items?.filter(i => liveStageIds.includes(i.stageId)) ?? [];
@@ -33,7 +31,7 @@ export default function LiveProjectsPage() {
         </div>
 
         <div className="flex-1 flex flex-col overflow-hidden">
-          {liveStageIds.length > 0 ? (
+          {stages ? (
             <ProjectTable
               items={liveItems}
               pageStageIds={liveStageIds}

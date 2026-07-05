@@ -7,6 +7,7 @@ export const stagesTable = pgTable("stages", {
   name: text("name").notNull(),
   color: text("color").notNull().default("#6B7280"),
   order: integer("order").notNull().default(0),
+  boardType: text("board_type"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 

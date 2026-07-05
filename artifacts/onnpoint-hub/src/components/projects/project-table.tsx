@@ -883,14 +883,18 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
     } catch { toast.error("Failed to rename group"); }
   }
 
+  const creatingGroupRef = useRef(false);
   async function createNewGroup() {
+    if (creatingGroupRef.current) return;
     const name = newGroupName.trim();
     if (!name) { setAddingGroup(false); return; }
+    creatingGroupRef.current = true;
     try {
-      await createStage.mutateAsync({ data: { name, color: "#6B7280", order: stages?.length ?? 0 } });
+      await createStage.mutateAsync({ data: { name, color: "#6B7280", order: stages?.length ?? 0, boardType } as Parameters<typeof createStage.mutateAsync>[0]["data"] });
       queryClient.invalidateQueries({ queryKey: getListStagesQueryKey() });
       toast.success(`Group "${name}" created`);
     } catch { toast.error("Failed to create group"); }
+    creatingGroupRef.current = false;
     setAddingGroup(false);
     setNewGroupName("");
   }

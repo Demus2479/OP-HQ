@@ -10,9 +10,7 @@ export default function EnquiriesPage() {
   const { data: items } = useListItems();
   const [showCreate, setShowCreate] = useState(false);
 
-  const enquiryStages = stages?.filter(s =>
-    /enquir/i.test(s.name)
-  ) ?? [];
+  const enquiryStages = stages?.filter(s => s.boardType === "enquiries") ?? [];
   const enquiryStageIds = enquiryStages.map(s => s.id);
 
   const enquiryItems = items?.filter(i => enquiryStageIds.includes(i.stageId)) ?? [];
@@ -21,7 +19,6 @@ export default function EnquiriesPage() {
   return (
     <AppShell>
       <div className="flex flex-col h-full gap-0 -m-6">
-        {/* Page header */}
         <div className="flex items-center justify-between px-6 py-4 bg-white border-b border-slate-200 shrink-0">
           <div>
             <h1 className="text-xl font-bold text-slate-900">Enquiries</h1>
@@ -35,9 +32,8 @@ export default function EnquiriesPage() {
           </Button>
         </div>
 
-        {/* Table */}
         <div className="flex-1 flex flex-col overflow-hidden">
-          {enquiryStageIds.length > 0 ? (
+          {stages ? (
             <ProjectTable
               items={enquiryItems}
               pageStageIds={enquiryStageIds}

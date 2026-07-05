@@ -8,9 +8,7 @@ export default function QuotesPage() {
   const { data: stages } = useListStages();
   const { data: items } = useListItems();
 
-  const quoteStages = stages?.filter(s =>
-    /quot|pending/i.test(s.name)
-  ) ?? [];
+  const quoteStages = stages?.filter(s => s.boardType === "quotes") ?? [];
   const quoteStageIds = quoteStages.map(s => s.id);
 
   const quoteItems = items?.filter(i => quoteStageIds.includes(i.stageId)) ?? [];
@@ -33,7 +31,7 @@ export default function QuotesPage() {
         </div>
 
         <div className="flex-1 flex flex-col overflow-hidden">
-          {quoteStageIds.length > 0 ? (
+          {stages ? (
             <ProjectTable
               items={quoteItems}
               pageStageIds={quoteStageIds}
