@@ -1414,37 +1414,6 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                                     <Send className="h-3.5 w-3.5" />
                                   </button>
                                 </>)}
-                                <DropdownMenu>
-                                  <DropdownMenuTrigger asChild>
-                                    <button
-                                      onClick={e => e.stopPropagation()}
-                                      className="flex-shrink-0 p-1 rounded hover:bg-slate-200 text-slate-400 hover:text-slate-700 transition-colors"
-                                    >
-                                      <MoreHorizontal className="h-3.5 w-3.5" />
-                                    </button>
-                                  </DropdownMenuTrigger>
-                                  <DropdownMenuContent align="end" className="text-sm min-w-[180px]">
-                                    {boardType === "enquiries" && (() => {
-                                      const firstQuoteStage = stages?.find(s => s.boardType === "quotes");
-                                      if (!firstQuoteStage) return null;
-                                      return (
-                                        <DropdownMenuItem
-                                          onClick={e => { e.stopPropagation(); handleStageChange(item.id, firstQuoteStage.id); toast.success("Moved to Quotes"); }}
-                                          className="text-blue-700 focus:text-blue-700"
-                                        >
-                                          <FileSignature className="h-3.5 w-3.5 mr-2" /> Convert to Quote
-                                        </DropdownMenuItem>
-                                      );
-                                    })()}
-                                    {boardType === "enquiries" && <DropdownMenuSeparator />}
-                                    <DropdownMenuItem
-                                      onClick={e => { e.stopPropagation(); if (confirm(`Delete "${item.title}"?`)) { deleteItem.mutate({ id: item.id }, { onSuccess: () => { queryClient.invalidateQueries({ queryKey: getListItemsQueryKey() }); toast.success("Deleted"); }, onError: () => toast.error("Failed to delete") }); } }}
-                                      className="text-red-600 focus:text-red-600"
-                                    >
-                                      <Trash2 className="h-3.5 w-3.5 mr-2" /> Delete
-                                    </DropdownMenuItem>
-                                  </DropdownMenuContent>
-                                </DropdownMenu>
                               </div>
                             </td>
                           );
