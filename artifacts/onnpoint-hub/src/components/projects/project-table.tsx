@@ -1254,7 +1254,7 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                               toast.success("Group deleted");
                             } catch { toast.error("Failed to delete group"); }
                           }}
-                          className="opacity-0 group-hover/hdr:opacity-100 transition-opacity text-slate-400 hover:text-red-500 p-1 rounded hover:bg-red-50 flex-shrink-0 mr-1"
+                          className="opacity-0 group-hover/hdr:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity text-slate-400 active:text-red-500 hover:text-red-500 p-1 rounded hover:bg-red-50 active:bg-red-50 flex-shrink-0 mr-1"
                           title="Delete group"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
