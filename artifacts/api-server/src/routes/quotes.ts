@@ -6,7 +6,6 @@ import {
 } from "@workspace/db";
 import { eq, and, desc } from "drizzle-orm";
 import { randomUUID } from "crypto";
-import { ReplitConnectors } from "@replit/connectors-sdk";
 
 const router = Router();
 
@@ -41,6 +40,26 @@ async function buildQuoteData(itemId: number) {
   return { item, stage, client, settings, services };
 }
 
+async function resendPost(body: object) {
+  const apiKey = process.env.ONNPOINT_RESEND_KEY;
+  if (!apiKey) throw new Error("ONNPOINT_RESEND_KEY is not set");
+
+  const resp = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Authorization": `Bearer ${apiKey}`,
+    },
+    body: JSON.stringify(body),
+  });
+
+  if (!resp.ok) {
+    const text = await resp.text();
+    throw new Error(`Resend error ${resp.status}: ${text}`);
+  }
+  return resp.json();
+}
+
 async function sendQuoteEmail(opts: {
   to: string;
   clientName: string;
@@ -51,8 +70,7 @@ async function sendQuoteEmail(opts: {
   fromEmail: string;
   companyName: string;
 }) {
-  const connectors = new ReplitConnectors();
-  const body = {
+  return resendPost({
     from: `${opts.companyName} <${opts.fromEmail}>`,
     to: [opts.to],
     subject: `Fee Proposal ${opts.quoteRef} – ${opts.projectTitle}`,
@@ -88,19 +106,7 @@ async function sendQuoteEmail(opts: {
   </table>
 </body>
 </html>`,
-  };
-
-  const resp = await connectors.proxy("resend", "/emails", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
   });
-
-  if (!resp.ok) {
-    const text = await resp.text();
-    throw new Error(`Resend error ${resp.status}: ${text}`);
-  }
-  return resp.json();
 }
 
 async function sendSignedNotification(opts: {
@@ -112,8 +118,7 @@ async function sendSignedNotification(opts: {
   companyName: string;
   fromEmail: string;
 }) {
-  const connectors = new ReplitConnectors();
-  const body = {
+  return resendPost({
     from: `${opts.companyName} <${opts.fromEmail}>`,
     to: [opts.to],
     subject: `✅ Fee Proposal ${opts.quoteRef} Signed – ${opts.projectTitle}`,
@@ -129,14 +134,7 @@ async function sendSignedNotification(opts: {
   </div>
 </body>
 </html>`,
-  };
-
-  const resp = await connectors.proxy("resend", "/emails", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
   });
-  if (!resp.ok) throw new Error(`Resend error ${resp.status}`);
 }
 
 router.get("/items/:id/quotes", async (req, res) => {
