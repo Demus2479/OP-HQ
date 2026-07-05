@@ -16,6 +16,7 @@ export const settingsTable = pgTable("settings", {
   invoiceNextNumber: integer("invoice_next_number").notNull().default(1001),
   defaultPaymentTerms: text("default_payment_terms"),
   defaultVatRate: numeric("default_vat_rate", { precision: 5, scale: 2 }),
+  quoteFromEmail: text("quote_from_email"),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 

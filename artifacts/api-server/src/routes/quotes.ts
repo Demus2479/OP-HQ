@@ -185,7 +185,7 @@ router.post("/items/:id/quote/send", async (req, res) => {
 
     const appBase = req.headers.origin || `https://${req.headers.host}`;
     const signingUrl = `${appBase}/sign/${token}`;
-    const effectiveFromEmail = fromEmail || settings?.email || "noreply@onn-point.co.uk";
+    const effectiveFromEmail = fromEmail || settings?.quoteFromEmail || settings?.email || "noreply@onn-point.co.uk";
     const companyName = settings?.companyName || "Onn Point";
 
     await sendQuoteEmail({

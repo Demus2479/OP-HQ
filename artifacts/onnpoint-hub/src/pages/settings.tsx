@@ -33,6 +33,7 @@ export default function SettingsPage() {
   const [settingsForm, setSettingsForm] = useState({
     companyName: "", address: "", phone: "", email: "", website: "",
     vatNumber: "", invoicePrefix: "", bankDetails: "", defaultPaymentTerms: "", defaultVatRate: "",
+    quoteFromEmail: "",
   });
 
   useEffect(() => {
@@ -48,6 +49,7 @@ export default function SettingsPage() {
         bankDetails: settings.bankDetails || "",
         defaultPaymentTerms: settings.defaultPaymentTerms || "",
         defaultVatRate: String(settings.defaultVatRate || ""),
+        quoteFromEmail: (settings as unknown as Record<string, string>).quoteFromEmail || "",
       });
     }
   }, [settings]);
@@ -178,6 +180,21 @@ export default function SettingsPage() {
               <div className="col-span-2 grid gap-1.5">
                 <Label>Bank Details</Label>
                 <Textarea rows={2} value={settingsForm.bankDetails} onChange={e => setSettingsForm(f => ({ ...f, bankDetails: e.target.value }))} placeholder="Bank, Sort Code, Account Number" />
+              </div>
+              <div className="col-span-2 border-t border-slate-100 pt-4 mt-2">
+                <h3 className="text-sm font-semibold text-slate-700 mb-3">Email / Quote Settings</h3>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="grid gap-1.5">
+                    <Label>Quote "From" Email Address</Label>
+                    <Input
+                      type="email"
+                      value={settingsForm.quoteFromEmail}
+                      onChange={e => setSettingsForm(f => ({ ...f, quoteFromEmail: e.target.value }))}
+                      placeholder="quotes@your-verified-domain.com"
+                    />
+                    <p className="text-xs text-slate-400">Must be a verified sender domain in your Resend account. Fee proposal emails will be sent from this address.</p>
+                  </div>
+                </div>
               </div>
             </div>
           )}
