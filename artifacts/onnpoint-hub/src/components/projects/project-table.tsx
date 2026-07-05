@@ -1248,7 +1248,7 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                               if (!confirm(`Delete group "${stage.name}"?`)) return;
                             }
                             try {
-                              await deleteStage.mutateAsync({ params: { id: stage.id } });
+                              await deleteStage.mutateAsync({ id: stage.id });
                               queryClient.invalidateQueries({ queryKey: getListStagesQueryKey() });
                               queryClient.invalidateQueries({ queryKey: getListItemsQueryKey() });
                               toast.success("Group deleted");
