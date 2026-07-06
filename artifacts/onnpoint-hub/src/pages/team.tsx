@@ -51,8 +51,8 @@ export default function TeamPage() {
     if (!editing) return;
     try {
       await updateMember.mutateAsync({
+        id: editing.id,
         data: { role: form.role, name: form.name },
-        params: { id: editing.id },
       });
       queryClient.invalidateQueries({ queryKey: getListTeamMembersQueryKey() });
       toast.success("Team member updated");
