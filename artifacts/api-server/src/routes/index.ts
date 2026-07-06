@@ -15,11 +15,13 @@ import teamRouter from "./team";
 import settingsRouter from "./settings";
 import boardColumnsRouter from "./board-columns";
 import quotesRouter from "./quotes";
+import publicRouter from "./public";
 
 const router: IRouter = Router();
 
 router.use(healthRouter);
 router.use(storageRouter);
+router.use(publicRouter);
 router.use(clientsRouter);
 router.use(stagesRouter);
 router.use(itemsRouter);

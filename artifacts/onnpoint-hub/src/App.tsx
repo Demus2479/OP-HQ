@@ -15,6 +15,7 @@ import InvoicesPage from "@/pages/invoices";
 import TeamPage from "@/pages/team";
 import SettingsPage from "@/pages/settings";
 import SignQuotePage from "@/pages/sign-quote";
+import EnquiryFormPage from "@/pages/enquiry-form";
 
 const queryClient = new QueryClient();
 
@@ -173,6 +174,7 @@ function App() {
     <WouterRouter base={basePath}>
       <Switch>
         <Route path="/sign/:token" component={SignQuotePage} />
+        <Route path="/enquiry-form" component={EnquiryFormPage} />
         <Route component={ClerkProviderWithRoutes} />
       </Switch>
     </WouterRouter>

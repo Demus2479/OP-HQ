@@ -1,0 +1,300 @@
+import { useState } from "react";
+
+const API = import.meta.env.VITE_API_URL
+  ? import.meta.env.VITE_API_URL
+  : `${window.location.origin}/api`;
+
+type FormState = "idle" | "submitting" | "success" | "error";
+
+export default function EnquiryFormPage() {
+  const [form, setForm] = useState({
+    name: "", company: "", email: "", phone: "", siteAddress: "", message: "",
+  });
+  const [state, setState] = useState<FormState>("idle");
+  const [errorMsg, setErrorMsg] = useState("");
+
+  function set(field: string, value: string) {
+    setForm(f => ({ ...f, [field]: value }));
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!form.name.trim() || !form.email.trim()) return;
+    setState("submitting");
+    setErrorMsg("");
+    try {
+      const r = await fetch(`${API}/public/enquiry`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(form),
+      });
+      if (!r.ok) {
+        const data = await r.json().catch(() => ({}));
+        throw new Error((data as { error?: string }).error ?? "Submission failed");
+      }
+      setState("success");
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Something went wrong");
+      setState("error");
+    }
+  }
+
+  if (state === "success") {
+    return (
+      <div style={styles.page}>
+        <div style={styles.card}>
+          <div style={styles.successIcon}>✓</div>
+          <h2 style={styles.successTitle}>Enquiry received!</h2>
+          <p style={styles.successText}>
+            Thank you for getting in touch. A member of the Onn Point team will
+            review your enquiry and be in contact shortly.
+          </p>
+        </div>
+        <p style={styles.footer}>Onn Point Civil Engineering Design Consultancy</p>
+      </div>
+    );
+  }
+
+  return (
+    <div style={styles.page}>
+      <div style={styles.card}>
+        <div style={styles.header}>
+          <div style={styles.logoBar}>
+            <span style={styles.logoText}>ONN POINT</span>
+            <span style={styles.logoSub}>CIVIL ENGINEERING</span>
+          </div>
+          <h1 style={styles.title}>New Project Enquiry</h1>
+          <p style={styles.subtitle}>
+            Fill in the form below and our team will be in touch to discuss your project.
+          </p>
+        </div>
+
+        <form onSubmit={handleSubmit} style={styles.form} noValidate>
+          <div style={styles.row}>
+            <Field label="Full Name *" id="name">
+              <input
+                id="name" type="text" required placeholder="e.g. John Smith"
+                value={form.name} onChange={e => set("name", e.target.value)}
+                style={styles.input}
+              />
+            </Field>
+            <Field label="Company / Organisation" id="company">
+              <input
+                id="company" type="text" placeholder="e.g. Smith Developments Ltd"
+                value={form.company} onChange={e => set("company", e.target.value)}
+                style={styles.input}
+              />
+            </Field>
+          </div>
+
+          <div style={styles.row}>
+            <Field label="Email Address *" id="email">
+              <input
+                id="email" type="email" required placeholder="e.g. john@example.com"
+                value={form.email} onChange={e => set("email", e.target.value)}
+                style={styles.input}
+              />
+            </Field>
+            <Field label="Phone Number" id="phone">
+              <input
+                id="phone" type="tel" placeholder="e.g. 07700 900 000"
+                value={form.phone} onChange={e => set("phone", e.target.value)}
+                style={styles.input}
+              />
+            </Field>
+          </div>
+
+          <Field label="Site / Project Address" id="siteAddress">
+            <input
+              id="siteAddress" type="text" placeholder="e.g. 14 High Street, Birmingham, B1 1AA"
+              value={form.siteAddress} onChange={e => set("siteAddress", e.target.value)}
+              style={styles.input}
+            />
+          </Field>
+
+          <Field label="Tell us about your project" id="message">
+            <textarea
+              id="message" rows={4}
+              placeholder="Describe your project, the work required, any planning considerations, timescales etc."
+              value={form.message} onChange={e => set("message", e.target.value)}
+              style={{ ...styles.input, resize: "vertical", minHeight: 100 }}
+            />
+          </Field>
+
+          {state === "error" && (
+            <p style={styles.errorMsg}>{errorMsg || "Something went wrong — please try again."}</p>
+          )}
+
+          <button
+            type="submit"
+            disabled={state === "submitting" || !form.name.trim() || !form.email.trim()}
+            style={{
+              ...styles.submitBtn,
+              ...(state === "submitting" ? styles.submitBtnDisabled : {}),
+            }}
+          >
+            {state === "submitting" ? "Submitting…" : "Submit Enquiry"}
+          </button>
+        </form>
+      </div>
+      <p style={styles.footer}>Onn Point Civil Engineering Design Consultancy</p>
+    </div>
+  );
+}
+
+function Field({ label, id, children }: { label: string; id: string; children: React.ReactNode }) {
+  return (
+    <div style={styles.field}>
+      <label htmlFor={id} style={styles.label}>{label}</label>
+      {children}
+    </div>
+  );
+}
+
+const styles: Record<string, React.CSSProperties> = {
+  page: {
+    minHeight: "100vh",
+    background: "#f8fafc",
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    justifyContent: "flex-start",
+    padding: "32px 16px 48px",
+    fontFamily: "Inter, system-ui, -apple-system, sans-serif",
+    boxSizing: "border-box",
+  },
+  card: {
+    background: "#ffffff",
+    borderRadius: 16,
+    boxShadow: "0 4px 24px rgba(0,0,0,0.08)",
+    padding: "40px 40px 36px",
+    width: "100%",
+    maxWidth: 680,
+  },
+  header: {
+    marginBottom: 32,
+  },
+  logoBar: {
+    display: "flex",
+    alignItems: "baseline",
+    gap: 8,
+    marginBottom: 20,
+  },
+  logoText: {
+    fontWeight: 800,
+    fontSize: 18,
+    letterSpacing: "0.06em",
+    color: "#0f172a",
+  },
+  logoSub: {
+    fontWeight: 500,
+    fontSize: 10,
+    letterSpacing: "0.15em",
+    color: "#64748b",
+    textTransform: "uppercase" as const,
+  },
+  title: {
+    fontSize: 24,
+    fontWeight: 700,
+    color: "#0f172a",
+    margin: "0 0 8px",
+  },
+  subtitle: {
+    fontSize: 14,
+    color: "#64748b",
+    margin: 0,
+    lineHeight: 1.5,
+  },
+  form: {
+    display: "flex",
+    flexDirection: "column",
+    gap: 20,
+  },
+  row: {
+    display: "grid",
+    gridTemplateColumns: "1fr 1fr",
+    gap: 16,
+  },
+  field: {
+    display: "flex",
+    flexDirection: "column",
+    gap: 6,
+  },
+  label: {
+    fontSize: 13,
+    fontWeight: 600,
+    color: "#374151",
+    letterSpacing: "0.01em",
+  },
+  input: {
+    border: "1.5px solid #e2e8f0",
+    borderRadius: 8,
+    padding: "10px 12px",
+    fontSize: 14,
+    color: "#0f172a",
+    background: "#f8fafc",
+    outline: "none",
+    width: "100%",
+    boxSizing: "border-box" as const,
+    fontFamily: "inherit",
+    transition: "border-color 0.15s",
+  },
+  submitBtn: {
+    background: "#b91c1c",
+    color: "#ffffff",
+    border: "none",
+    borderRadius: 8,
+    padding: "13px 24px",
+    fontSize: 15,
+    fontWeight: 600,
+    cursor: "pointer",
+    letterSpacing: "0.01em",
+    marginTop: 4,
+    transition: "background 0.15s",
+  },
+  submitBtnDisabled: {
+    background: "#94a3b8",
+    cursor: "not-allowed",
+  },
+  successIcon: {
+    width: 56,
+    height: 56,
+    borderRadius: "50%",
+    background: "#dcfce7",
+    color: "#16a34a",
+    fontSize: 26,
+    fontWeight: 700,
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 20,
+  },
+  successTitle: {
+    fontSize: 22,
+    fontWeight: 700,
+    color: "#0f172a",
+    margin: "0 0 10px",
+  },
+  successText: {
+    fontSize: 15,
+    color: "#475569",
+    lineHeight: 1.6,
+    margin: 0,
+    maxWidth: 440,
+  },
+  errorMsg: {
+    color: "#dc2626",
+    fontSize: 13,
+    margin: 0,
+    padding: "8px 12px",
+    background: "#fef2f2",
+    borderRadius: 6,
+    border: "1px solid #fecaca",
+  },
+  footer: {
+    marginTop: 20,
+    fontSize: 12,
+    color: "#94a3b8",
+    textAlign: "center" as const,
+  },
+};
