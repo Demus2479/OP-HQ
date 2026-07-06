@@ -416,10 +416,7 @@ function BuiltinHeader({ id, defaultLabel, boardType, minWidth = "min-w-[100px]"
   id: string; defaultLabel: string; boardType: string; minWidth?: string;
 } & ColDragProps) {
   const storageKey = `col-labels-${boardType}`;
-  const [label, setLabel] = useState(() => {
-    try { return JSON.parse(localStorage.getItem(storageKey) ?? "{}")[id] ?? defaultLabel; }
-    catch { return defaultLabel; }
-  });
+  const [label, setLabel] = useState(defaultLabel);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(label);
   const inputRef = useRef<HTMLInputElement>(null);
