@@ -99,7 +99,7 @@ function KanbanColumn({ stage, items, onCardClick }: { stage: any; items: any[];
   const totalValue = items.reduce((sum: number, i: any) => sum + (i.valueGbp ? Number(i.valueGbp) : 0), 0);
 
   return (
-    <div className={`w-72 flex flex-col bg-slate-100 rounded-lg max-h-full shrink-0 transition-colors ${isOver ? "bg-red-50 ring-2 ring-red-400" : ""}`}>
+    <div className={`w-72 flex flex-col bg-slate-100 rounded-lg max-h-full shrink-0 transition-colors border-r-2 border-white ${isOver ? "bg-red-50 ring-2 ring-red-400" : ""}`}>
       <div className="p-3 border-b border-slate-200 sticky top-0 bg-inherit rounded-t-lg z-10">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">

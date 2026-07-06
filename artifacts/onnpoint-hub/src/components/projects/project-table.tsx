@@ -293,7 +293,7 @@ function ColumnHeader({ col, boardType, colKey, draggedColKey, dropBeforeColKey,
       onDrop={e => onColDrop(e, colKey)}
       onDragEnd={onColDragEnd}
       className={cn(
-        "text-left px-3 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wide min-w-[130px] group/col border-l border-slate-100 cursor-grab active:cursor-grabbing select-none transition-all",
+        "text-left px-3 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wide min-w-[130px] group/col border-l border-l-white cursor-grab active:cursor-grabbing select-none transition-all",
         isDragging && "opacity-40",
         isDropLeft && "border-l-2 border-red-500",
         isDropRight && "border-r-2 border-red-500",
@@ -448,7 +448,7 @@ function BuiltinHeader({ id, defaultLabel, boardType, minWidth = "min-w-[100px]"
       onDrop={e => onColDrop(e, colKey)}
       onDragEnd={onColDragEnd}
       className={cn(
-        "text-left px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wide group/bh cursor-grab active:cursor-grabbing select-none transition-all",
+        "text-left px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wide group/bh cursor-grab active:cursor-grabbing select-none transition-all border-l border-l-white",
         minWidth,
         isDragging && "opacity-40",
         isDropLeft && "border-l-2 border-red-500",
@@ -1317,7 +1317,7 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
 
                   {/* Per-group column labels */}
                   {!isCollapsed && (
-                    <tr style={{ backgroundColor: `color-mix(in srgb, ${stage.color} 10%, #f8fafc)` }}>
+                    <tr className="[&>th]:border-l [&>th]:border-l-white" style={{ backgroundColor: `color-mix(in srgb, ${stage.color} 10%, #f8fafc)` }}>
                       <td className="w-8 px-2 py-1" />
                       <td className="w-4 p-0" />
                       <td className="w-1 p-0" />
@@ -1359,7 +1359,7 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                         onDrop={onRowDrop}
                         className={cn(
                           "group transition-colors",
-                          "[&>td]:border-y [&>td:first-child]:border-l [&>td:first-child]:rounded-l-xl [&>td:last-child]:border-r [&>td:last-child]:rounded-r-xl",
+                          "[&>td]:border-y [&>td:first-child]:border-l [&>td:first-child]:rounded-l-xl [&>td:last-child]:border-r [&>td:last-child]:rounded-r-xl [&>td+td]:border-l [&>td+td]:border-l-white",
                           isDragging
                             ? "opacity-40 [&>td]:border-slate-200/40"
                             : isChecked
