@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { ClerkProvider, SignIn, SignUp, Show, useClerk } from '@clerk/react';
+import { ClerkProvider, SignIn, Show, useClerk } from '@clerk/react';
 import { publishableKeyFromHost } from '@clerk/react/internal';
 import { shadcn } from '@clerk/themes';
 import { Switch, Route, useLocation, Router as WouterRouter } from 'wouter';
@@ -36,12 +36,10 @@ const clerkAppearance = {
   theme: shadcn,
   cssLayerName: "clerk",
   options: {
-    logoPlacement: "inside" as const,
-    logoLinkUrl: basePath || "/",
-    logoImageUrl: `${window.location.origin}${basePath}/logo.svg`,
+    logoPlacement: "none" as const,
   },
   variables: {
-    colorPrimary: "#0F766E",
+    colorPrimary: "#b91c1c",
     colorForeground: "#0f172a",
     colorMutedForeground: "#64748b",
     colorDanger: "#dc2626",
@@ -54,30 +52,27 @@ const clerkAppearance = {
   },
   elements: {
     rootBox: "w-full flex justify-center",
-    cardBox: "bg-white rounded-2xl w-[440px] max-w-full overflow-hidden shadow-xl border border-slate-200",
-    card: "!shadow-none !border-0 !bg-transparent !rounded-none",
-    footer: "!shadow-none !border-0 !bg-transparent !rounded-none",
-    headerTitle: "text-slate-900 font-semibold",
-    headerSubtitle: "text-slate-500",
+    cardBox: "w-full max-w-full overflow-hidden",
+    card: "!shadow-none !border-0 !bg-transparent !rounded-none !p-0",
+    footer: "!hidden",
+    headerTitle: "!hidden",
+    headerSubtitle: "!hidden",
+    header: "!hidden",
     socialButtonsBlockButtonText: "text-slate-700",
-    formFieldLabel: "text-slate-700 font-medium",
-    footerActionLink: "text-red-700 hover:text-red-600",
-    footerActionText: "text-slate-500",
-    dividerText: "text-slate-400",
+    formFieldLabel: "text-slate-700 font-medium text-sm",
+    footerActionLink: "!hidden",
+    footerActionText: "!hidden",
+    dividerText: "text-slate-400 text-xs",
     identityPreviewEditButton: "text-red-700",
     formFieldSuccessText: "text-green-600",
     alertText: "text-slate-700",
-    logoBox: "flex justify-center",
-    logoImage: "h-10 w-auto",
     socialButtonsBlockButton: "border border-slate-200 hover:bg-slate-50",
-    formButtonPrimary: "bg-red-700 hover:bg-red-800 text-white",
+    formButtonPrimary: "bg-red-700 hover:bg-red-800 text-white font-medium",
     formFieldInput: "border-slate-200 bg-slate-50 text-slate-900 focus:border-red-500 focus:ring-red-500",
-    footerAction: "bg-slate-50 border-t border-slate-100",
     dividerLine: "bg-slate-200",
-    alert: "border border-slate-200",
+    alert: "border border-amber-200 bg-amber-50",
     otpCodeFieldInput: "border-slate-200",
-    formFieldRow: "",
-    main: "",
+    main: "gap-4",
   },
 };
 
@@ -98,37 +93,58 @@ function ClerkQueryClientCacheInvalidator() {
 
 function SignInPage() {
   return (
-    <div className="flex min-h-[100dvh] items-center justify-center bg-slate-50 px-4">
-      <SignIn routing="path" path={`${basePath}/sign-in`} signUpUrl={`${basePath}/sign-up`} />
-    </div>
-  );
-}
+    <div className="min-h-[100dvh] bg-slate-900 flex items-center justify-center px-4 py-10">
+      <div className="w-full max-w-md">
+        {/* Branding header */}
+        <div className="text-center mb-8">
+          <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-red-700 mb-4 shadow-lg">
+            <svg viewBox="0 0 24 24" fill="none" className="w-7 h-7 text-white" stroke="currentColor" strokeWidth={2.2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" />
+            </svg>
+          </div>
+          <h1 className="text-2xl font-bold text-white tracking-tight">OnnPoint Hub</h1>
+          <p className="text-slate-400 text-sm mt-1">Staff portal — authorised access only</p>
+        </div>
 
-function SignUpPage() {
-  return (
-    <div className="flex min-h-[100dvh] items-center justify-center bg-slate-50 px-4">
-      <SignUp routing="path" path={`${basePath}/sign-up`} signInUrl={`${basePath}/sign-in`} />
+        {/* Sign-in card */}
+        <div className="bg-white rounded-2xl shadow-2xl overflow-hidden">
+          <div className="px-8 pt-8 pb-2">
+            <h2 className="text-lg font-semibold text-slate-900">Sign in to your account</h2>
+            <p className="text-sm text-slate-500 mt-0.5">Enter your email and password to continue</p>
+          </div>
+          <div className="px-8 pb-8 pt-4">
+            <SignIn
+              routing="path"
+              path={`${basePath}/sign-in`}
+              signUpUrl={undefined}
+              forceRedirectUrl={`${basePath}/dashboard`}
+            />
+          </div>
+        </div>
+
+        <p className="text-center text-xs text-slate-600 mt-6">
+          Contact your administrator if you need access.
+        </p>
+      </div>
     </div>
   );
 }
 
 function HomeRedirect() {
   const [, setLocation] = useLocation();
-  
   return (
     <>
       <Show when="signed-in">
         {(() => {
           setTimeout(() => setLocation("/dashboard"), 0);
-          return <div className="min-h-[100dvh] flex items-center justify-center">Redirecting to Dashboard...</div>;
+          return <div className="min-h-[100dvh] flex items-center justify-center bg-slate-900" />;
         })()}
       </Show>
       <Show when="signed-out">
-        <div className="min-h-[100dvh] flex items-center justify-center flex-col bg-slate-50">
-           <h1 className="text-4xl font-bold text-slate-900 mb-4">OnnPoint Hub</h1>
-           <p className="text-lg text-slate-600 mb-8">Precision-engineered operations for civil engineering design.</p>
-           <button onClick={() => setLocation("/sign-in")} className="bg-red-700 text-white px-6 py-3 rounded-lg font-medium hover:bg-red-800 transition-colors">Sign In</button>
-        </div>
+        {(() => {
+          setTimeout(() => setLocation("/sign-in"), 0);
+          return <div className="min-h-[100dvh] flex items-center justify-center bg-slate-900" />;
+        })()}
       </Show>
     </>
   );
@@ -142,8 +158,14 @@ function ClerkProviderWithRoutes() {
       proxyUrl={clerkProxyUrl}
       appearance={clerkAppearance}
       signInUrl={`${basePath}/sign-in`}
-      signUpUrl={`${basePath}/sign-up`}
-      localization={{ signIn: { start: { title: "Welcome back to OnnPoint Hub", subtitle: "Sign in to manage your projects" }}, signUp: { start: { title: "Join OnnPoint Hub", subtitle: "Get started managing your projects" }}}}
+      localization={{
+        signIn: {
+          start: {
+            title: "Staff Sign In",
+            subtitle: "Authorised staff only",
+          },
+        },
+      }}
       routerPush={(to) => setLocation(stripBase(to))}
       routerReplace={(to) => setLocation(stripBase(to), { replace: true })}
     >
@@ -152,7 +174,6 @@ function ClerkProviderWithRoutes() {
         <Switch>
           <Route path="/" component={HomeRedirect} />
           <Route path="/sign-in/*?" component={SignInPage} />
-          <Route path="/sign-up/*?" component={SignUpPage} />
           <Route path="/dashboard" component={DashboardPage} />
           <Route path="/enquiries" component={EnquiriesPage} />
           <Route path="/quotes" component={QuotesPage} />
