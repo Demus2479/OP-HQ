@@ -23,6 +23,38 @@ interface QuoteTokenInfo {
   signedPdfPath?: string | null;
 }
 
+function PromoteToClientButton({ itemId, onSuccess }: { itemId: number; onSuccess: () => void }) {
+  const [loading, setLoading] = useState(false);
+  async function promote() {
+    setLoading(true);
+    try {
+      const res = await fetch(`${API}/api/items/${itemId}/promote-to-client`, { method: "POST" });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        toast.error(body.error ?? "Failed to promote to client");
+        return;
+      }
+      toast.success("Contact promoted to client and linked to this enquiry");
+      onSuccess();
+      // also invalidate the global clients list so the client selector refreshes
+    } catch {
+      toast.error("Network error — could not promote to client");
+    } finally {
+      setLoading(false);
+    }
+  }
+  return (
+    <button
+      onClick={promote}
+      disabled={loading}
+      className="mt-1 text-xs text-blue-600 hover:text-blue-800 hover:underline disabled:opacity-50 flex items-center gap-1"
+    >
+      {loading ? <Loader2 className="h-3 w-3 animate-spin" /> : null}
+      + Promote contact to client
+    </button>
+  );
+}
+
 function useQuoteToken(itemId: number | null) {
   const [data, setData] = useState<QuoteTokenInfo | null>(null);
   useEffect(() => {
@@ -514,6 +546,11 @@ export function ItemDrawer({ itemId, onClose }: ItemDrawerProps) {
                     £{Number(item.valueGbp).toLocaleString("en-GB")}
                   </span>
                 )}
+                {(item as any).sourceRefNumber && (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-purple-50 text-purple-700 border border-purple-100">
+                    ↗ From {(item as any).sourceRefNumber}
+                  </span>
+                )}
                 {totalSubtasks > 0 && (
                   <span className="text-xs text-slate-500">{completedSubtasks}/{totalSubtasks} tasks</span>
                 )}
@@ -608,6 +645,9 @@ export function ItemDrawer({ itemId, onClose }: ItemDrawerProps) {
                           {clients?.map(c => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}
                         </SelectContent>
                       </Select>
+                      {(item as any).boardType === "enquiries" && !item.clientId && ((item as any).customFields as Record<string,unknown> | null)?.contactName && (
+                        <PromoteToClientButton itemId={item.id} onSuccess={() => queryClient.invalidateQueries({ queryKey: getGetItemQueryKey(item.id) })} />
+                      )}
                     </div>
                     <div className="grid gap-1.5">
                       <label className="text-xs font-medium text-slate-500 uppercase tracking-wide">Value (£)</label>

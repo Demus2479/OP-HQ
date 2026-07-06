@@ -20,12 +20,16 @@ router.get("/dashboard/stats", async (req, res) => {
     const completedStage = stages.find(s => s.name.toLowerCase().includes("complet"));
     const quotesStage = stages.find(s => s.name.toLowerCase().includes("quot"));
 
-    const [allItems, appointments, draftInvoices, clients] = await Promise.all([
+    const [allItemsRes, appointmentsRes, draftInvoicesRes, clientsRes] = await Promise.allSettled([
       db.select({ id: itemsTable.id, stageId: itemsTable.stageId, valueGbp: itemsTable.valueGbp, dueDate: itemsTable.dueDate }).from(itemsTable),
       db.select().from(appointmentsTable).where(and(gte(appointmentsTable.scheduledAt, weekStart), lte(appointmentsTable.scheduledAt, weekEnd))),
       db.select({ id: invoicesTable.id }).from(invoicesTable).where(eq(invoicesTable.status, "draft")),
       db.select({ id: clientsTable.id }).from(clientsTable),
     ]);
+    const allItems = allItemsRes.status === "fulfilled" ? allItemsRes.value : [];
+    const appointments = appointmentsRes.status === "fulfilled" ? appointmentsRes.value : [];
+    const draftInvoices = draftInvoicesRes.status === "fulfilled" ? draftInvoicesRes.value : [];
+    const clients = clientsRes.status === "fulfilled" ? clientsRes.value : [];
 
     const completed = completedStage ? allItems.filter(item => item.stageId === completedStage.id) : [];
     const active = allItems.filter(item => !completedStage || item.stageId !== completedStage.id);

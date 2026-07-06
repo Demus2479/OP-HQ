@@ -118,10 +118,10 @@ router.post("/invoices", async (req, res) => {
     const invoiceNumber = `${prefix}-${nextNum}`;
 
     const parsedLineItems = Array.isArray(lineItems) ? lineItems : [];
-    const subtotal = parsedLineItems.reduce((sum, li) => sum + (Number(li.lineTotal) || 0), 0);
+    const subtotal = Math.round(parsedLineItems.reduce((sum, li) => sum + (Number(li.lineTotal) || 0), 0) * 100) / 100;
     const effectiveVatRate = vatRate !== undefined ? vatRate : Number(settings?.defaultVatRate ?? 20);
-    const vatAmount = subtotal * effectiveVatRate / 100;
-    const total = subtotal + vatAmount;
+    const vatAmount = Math.round(subtotal * effectiveVatRate) / 100;
+    const total = Math.round((subtotal + vatAmount) * 100) / 100;
 
     const [inv] = await db.insert(invoicesTable).values({
       itemId,
@@ -162,12 +162,12 @@ router.patch("/invoices/:id", async (req, res) => {
     const body = { ...req.body, updatedAt: new Date() };
     if (body.lineItems) {
       const lineItems = body.lineItems as Array<{ qty: number; unitPrice: number; lineTotal?: number }>;
-      const subtotal = lineItems.reduce((sum, li) => sum + (Number(li.lineTotal) || li.qty * li.unitPrice), 0);
+      const subtotal = Math.round(lineItems.reduce((sum, li) => sum + (Number(li.lineTotal) || li.qty * li.unitPrice), 0) * 100) / 100;
       const vatRate = Number(body.vatRate ?? 20);
-      const vatAmount = subtotal * vatRate / 100;
+      const vatAmount = Math.round(subtotal * vatRate) / 100;
       body.subtotal = String(subtotal);
       body.vatAmount = String(vatAmount);
-      body.total = String(subtotal + vatAmount);
+      body.total = String(Math.round((subtotal + vatAmount) * 100) / 100);
     }
     const [inv] = await db.update(invoicesTable).set(body).where(eq(invoicesTable.id, Number(req.params.id))).returning();
     if (!inv) return res.status(404).json({ error: "Invoice not found" });

@@ -23,7 +23,7 @@ async function generateRefNumber(boardType: string): Promise<string> {
 }
 
 async function buildItemRow(item: typeof itemsTable.$inferSelect) {
-  const [stage, client, assignees, services, subtaskCounts, itemServiceRows] = await Promise.all([
+  const [stage, client, assignees, services, subtaskCounts, itemServiceRows, sourceItem] = await Promise.all([
     db.select().from(stagesTable).where(eq(stagesTable.id, item.stageId)).then(r => r[0]),
     item.clientId ? db.select().from(clientsTable).where(eq(clientsTable.id, item.clientId)).then(r => r[0]) : null,
     db.select({ userId: itemAssigneesTable.userId }).from(itemAssigneesTable).where(eq(itemAssigneesTable.itemId, item.id)),
@@ -33,6 +33,9 @@ async function buildItemRow(item: typeof itemsTable.$inferSelect) {
       .from(itemServicesTable)
       .leftJoin(servicesTable, eq(itemServicesTable.serviceId, servicesTable.id))
       .where(eq(itemServicesTable.itemId, item.id)),
+    item.sourceItemId
+      ? db.select({ refNumber: itemsTable.refNumber }).from(itemsTable).where(eq(itemsTable.id, item.sourceItemId)).then(r => r[0])
+      : null,
   ]);
 
   const assigneeUserIds = assignees.map(a => a.userId);
@@ -45,7 +48,9 @@ async function buildItemRow(item: typeof itemsTable.$inferSelect) {
     valueGbp: item.valueGbp ? Number(item.valueGbp) : null,
     stageName: stage?.name ?? null,
     stageColor: stage?.color ?? null,
+    boardType: stage?.boardType ?? null,
     clientName: client?.name ?? null,
+    sourceRefNumber: sourceItem?.refNumber ?? null,
     assignees: assigneeMembers,
     serviceNames: itemServiceRows.map(s => s.serviceName ?? ""),
     subtaskCount: subtaskCounts.length,
@@ -465,6 +470,35 @@ router.delete("/items/:id/attachments/:attachmentId", async (req, res) => {
     res.status(204).send();
   } catch (err) {
     res.status(500).json({ error: "Failed to delete attachment" });
+  }
+});
+
+router.post("/items/:id/promote-to-client", async (req, res) => {
+  try {
+    const itemId = Number(req.params.id);
+    const [item] = await db.select().from(itemsTable).where(eq(itemsTable.id, itemId));
+    if (!item) return res.status(404).json({ error: "Item not found" });
+    if (item.clientId) return res.status(409).json({ error: "Item already has a client linked" });
+
+    const cf = (item.customFields ?? {}) as Record<string, unknown>;
+    const name = (cf.contactName as string | undefined) || item.title;
+    const email = (cf.contactEmail as string | undefined) || null;
+    const phone = (cf.contactPhone as string | undefined) || null;
+    const company = (cf.contactCompany as string | undefined) || null;
+
+    const [newClient] = await db.insert(clientsTable).values({ name, email, phone, company }).returning();
+    const [updated] = await db.update(itemsTable).set({ clientId: newClient.id }).where(eq(itemsTable.id, itemId)).returning();
+
+    await db.insert(activityTable).values({
+      type: "client_promoted",
+      description: `Contact promoted to client: ${name}`,
+      itemId,
+    });
+
+    res.status(201).json({ client: newClient, item: await buildItemRow(updated) });
+  } catch (err) {
+    console.error("Promote to client error:", err);
+    res.status(500).json({ error: "Failed to promote to client" });
   }
 });
 

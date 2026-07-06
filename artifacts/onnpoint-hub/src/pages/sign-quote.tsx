@@ -157,7 +157,8 @@ export default function SignQuotePage() {
               body: JSON.stringify({ signedPdfPath: objectPath }),
             });
           }
-        } catch {
+        } catch (uploadErr) {
+          console.error("Failed to upload signed PDF copy — quote is still signed:", uploadErr);
         }
       }
     } catch (e: unknown) {
