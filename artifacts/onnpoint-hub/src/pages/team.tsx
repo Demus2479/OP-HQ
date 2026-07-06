@@ -8,8 +8,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Edit2, Users } from "lucide-react";
+import { Edit2, Users, UserPlus, Mail } from "lucide-react";
 import { toast } from "sonner";
+
+const API = import.meta.env.VITE_API_URL ?? "";
 
 const ROLES = ["Admin", "Manager", "Engineer", "Viewer"];
 
@@ -36,6 +38,10 @@ export default function TeamPage() {
   const [editing, setEditing] = useState<TeamMember | null>(null);
   const [form, setForm] = useState({ role: "", name: "" });
 
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [inviteEmail, setInviteEmail] = useState("");
+  const [inviting, setInviting] = useState(false);
+
   function startEdit(member: TeamMember) {
     setEditing(member);
     setForm({ role: member.role, name: member.name });
@@ -56,14 +62,46 @@ export default function TeamPage() {
     }
   }
 
+  async function handleInvite() {
+    if (!inviteEmail.trim()) return;
+    setInviting(true);
+    try {
+      const res = await fetch(`${API}/api/team/invite`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: inviteEmail.trim(),
+          redirectUrl: `${window.location.origin}/sign-in`,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Failed to send invitation");
+      toast.success(`Invitation sent to ${inviteEmail.trim()}`);
+      setInviteEmail("");
+      setInviteOpen(false);
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to send invitation");
+    } finally {
+      setInviting(false);
+    }
+  }
+
   return (
     <AppShell>
       <div className="grid gap-6">
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-2xl font-bold text-slate-900">Team</h1>
-            <p className="text-sm text-slate-500 mt-0.5">Team members who have signed in to OnnPoint Hub</p>
+            <p className="text-sm text-slate-500 mt-0.5">Staff members with access to OnnPoint Hub</p>
           </div>
+          <Button
+            className="bg-red-700 hover:bg-red-800"
+            onClick={() => setInviteOpen(true)}
+            data-testid="button-invite-member"
+          >
+            <UserPlus className="h-4 w-4 mr-2" />
+            Invite Staff Member
+          </Button>
         </div>
 
         {isLoading ? (
@@ -101,11 +139,52 @@ export default function TeamPage() {
           <div className="text-center py-20 text-slate-500">
             <Users className="h-12 w-12 mx-auto mb-3 text-slate-300" />
             <p className="font-medium text-slate-700">No team members yet</p>
-            <p className="text-sm mt-1">Team members appear here automatically when they sign in to OnnPoint Hub.</p>
+            <p className="text-sm mt-1">Invite your first staff member to get started.</p>
           </div>
         )}
       </div>
 
+      {/* Invite Dialog */}
+      <Dialog open={inviteOpen} onOpenChange={v => { setInviteOpen(v); if (!v) setInviteEmail(""); }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Mail className="h-4 w-4 text-red-700" />
+              Invite Staff Member
+            </DialogTitle>
+          </DialogHeader>
+          <div className="grid gap-4 py-2">
+            <p className="text-sm text-slate-500">
+              Enter their email address and we'll send them an invitation link to set up their account.
+            </p>
+            <div className="grid gap-1.5">
+              <Label>Email Address</Label>
+              <Input
+                type="email"
+                placeholder="colleague@example.com"
+                value={inviteEmail}
+                onChange={e => setInviteEmail(e.target.value)}
+                onKeyDown={e => e.key === "Enter" && handleInvite()}
+                autoFocus
+                data-testid="input-invite-email"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-1">
+              <Button variant="outline" onClick={() => setInviteOpen(false)}>Cancel</Button>
+              <Button
+                className="bg-red-700 hover:bg-red-800"
+                onClick={handleInvite}
+                disabled={inviting || !inviteEmail.trim()}
+                data-testid="button-send-invite"
+              >
+                {inviting ? "Sending..." : "Send Invitation"}
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Dialog */}
       <Dialog open={!!editing} onOpenChange={() => setEditing(null)}>
         <DialogContent className="max-w-sm">
           <DialogHeader><DialogTitle>Edit Team Member</DialogTitle></DialogHeader>

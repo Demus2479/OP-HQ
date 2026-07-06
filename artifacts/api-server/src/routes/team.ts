@@ -31,6 +31,41 @@ router.post("/team", async (req, res) => {
   }
 });
 
+router.post("/team/invite", async (req, res) => {
+  const { email, redirectUrl } = req.body as { email?: string; redirectUrl?: string };
+  if (!email) return res.status(400).json({ error: "Email is required" });
+
+  const secretKey = process.env["CLERK_SECRET_KEY"];
+  if (!secretKey) return res.status(500).json({ error: "Clerk not configured" });
+
+  try {
+    const clerkRes = await fetch("https://api.clerk.com/v1/invitations", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${secretKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        email_address: email,
+        ...(redirectUrl ? { redirect_url: redirectUrl } : {}),
+        ignore_existing: false,
+      }),
+    });
+
+    const clerkData = await clerkRes.json() as Record<string, unknown>;
+    if (!clerkRes.ok) {
+      const errMsg = (clerkData.errors as Array<{message?: string}>)?.[0]?.message
+        ?? clerkData.message as string
+        ?? "Failed to send invitation";
+      return res.status(clerkRes.status).json({ error: errMsg });
+    }
+
+    return res.json({ success: true, id: clerkData.id });
+  } catch (err) {
+    return res.status(500).json({ error: "Failed to send invitation" });
+  }
+});
+
 router.patch("/team/:id", async (req, res) => {
   try {
     const [member] = await db.update(teamMembersTable)
