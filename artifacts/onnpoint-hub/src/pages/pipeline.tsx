@@ -5,8 +5,15 @@ import {
   getListItemsQueryKey,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { DndContext, DragOverlay, closestCorners, useDraggable, useDroppable } from "@dnd-kit/core";
+import {
+  DndContext, DragOverlay, closestCorners, useDroppable,
+  KeyboardSensor, PointerSensor, useSensor, useSensors,
+} from "@dnd-kit/core";
 import type { DragEndEvent, DragStartEvent } from "@dnd-kit/core";
+import {
+  SortableContext, useSortable, verticalListSortingStrategy, sortableKeyboardCoordinates,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 import { ItemDrawer } from "@/components/pipeline/item-drawer";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -15,8 +22,10 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useMoveItem } from "@workspace/api-client-react";
 import { toast } from "sonner";
-import { CalendarDays, GripVertical, Plus, User } from "lucide-react";
+import { CalendarDays, Plus } from "lucide-react";
 import { format, isPast, isWithinInterval, addDays } from "date-fns";
+
+const API = import.meta.env.VITE_API_URL ?? "";
 
 const PRIORITY_COLORS: Record<string, string> = {
   urgent: "text-red-600 bg-red-50",
@@ -25,14 +34,20 @@ const PRIORITY_COLORS: Record<string, string> = {
   low: "text-blue-600 bg-blue-50",
 };
 
-function KanbanCard({ item, onClick }: { item: any; onClick: () => void }) {
-  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: item.id });
+function SortableCard({ item, onClick }: { item: any; onClick: () => void }) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: item.id });
   const overdue = item.dueDate && isPast(new Date(item.dueDate)) && !item.stageName?.toLowerCase().includes("complet");
   const dueSoon = item.dueDate && !overdue && isWithinInterval(new Date(item.dueDate), { start: new Date(), end: addDays(new Date(), 7) });
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+  };
 
   return (
     <div
       ref={setNodeRef}
+      style={style}
       {...attributes}
       {...listeners}
       onClick={onClick}
@@ -95,8 +110,9 @@ function KanbanCard({ item, onClick }: { item: any; onClick: () => void }) {
 }
 
 function KanbanColumn({ stage, items, onCardClick }: { stage: any; items: any[]; onCardClick: (id: number) => void }) {
-  const { setNodeRef, isOver } = useDroppable({ id: stage.id });
+  const { setNodeRef, isOver } = useDroppable({ id: `col-${stage.id}` });
   const totalValue = items.reduce((sum: number, i: any) => sum + (i.valueGbp ? Number(i.valueGbp) : 0), 0);
+  const itemIds = items.map(i => i.id);
 
   return (
     <div className={`w-72 flex flex-col bg-slate-100 rounded-lg max-h-full shrink-0 transition-colors border-r-2 border-white ${isOver ? "bg-red-50 ring-2 ring-red-400" : ""}`}>
@@ -111,9 +127,11 @@ function KanbanColumn({ stage, items, onCardClick }: { stage: any; items: any[];
         {totalValue > 0 && <p className="text-xs text-slate-500 mt-1 ml-5">£{totalValue.toLocaleString("en-GB")}</p>}
       </div>
       <div ref={setNodeRef} className="p-2 overflow-y-auto flex-1 flex flex-col gap-2 min-h-[80px]">
-        {items.map(item => (
-          <KanbanCard key={item.id} item={item} onClick={() => onCardClick(item.id)} />
-        ))}
+        <SortableContext items={itemIds} strategy={verticalListSortingStrategy}>
+          {items.map(item => (
+            <SortableCard key={item.id} item={item} onClick={() => onCardClick(item.id)} />
+          ))}
+        </SortableContext>
       </div>
     </div>
   );
@@ -132,6 +150,11 @@ export default function PipelinePage() {
   const moveItem = useMoveItem();
   const createItem = useCreateItem();
 
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+
   const activeItem = activeId ? items?.find(i => i.id === activeId) : null;
 
   function handleDragStart(e: DragStartEvent) {
@@ -142,12 +165,49 @@ export default function PipelinePage() {
     setActiveId(null);
     const { active, over } = e;
     if (!over || !active) return;
+
     const itemId = Number(active.id);
-    const newStageId = Number(over.id);
-    const item = items?.find(i => i.id === itemId);
-    if (!item || item.stageId === newStageId) return;
+    const draggedItem = items?.find(i => i.id === itemId);
+    if (!draggedItem) return;
+
+    const overId = over.id as string | number;
+
+    // Dropped on a column droppable (col-<stageId>)
+    if (typeof overId === "string" && overId.startsWith("col-")) {
+      const newStageId = Number(overId.replace("col-", ""));
+      if (draggedItem.stageId === newStageId) return;
+      try {
+        await fetch(`${API}/api/items/reorder`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: itemId, stageId: newStageId, afterId: null }),
+        });
+        queryClient.invalidateQueries({ queryKey: getListItemsQueryKey() });
+      } catch {
+        toast.error("Failed to move item");
+      }
+      return;
+    }
+
+    // Dropped on another card — same or different column
+    const overItemId = Number(overId);
+    const overItem = items?.find(i => i.id === overItemId);
+    if (!overItem) return;
+
+    const newStageId = overItem.stageId;
+
+    // Find the card that should come before the dropped position
+    const stageItems = (items ?? []).filter(i => i.stageId === newStageId && i.id !== itemId);
+    const overIdx = stageItems.findIndex(i => i.id === overItemId);
+    // Insert before overItem → afterId is the card before it
+    const afterId = overIdx > 0 ? stageItems[overIdx - 1].id : null;
+
     try {
-      await moveItem.mutateAsync({ id: itemId, data: { stageId: newStageId } });
+      await fetch(`${API}/api/items/reorder`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: itemId, stageId: newStageId, afterId }),
+      });
       queryClient.invalidateQueries({ queryKey: getListItemsQueryKey() });
     } catch {
       toast.error("Failed to move item");
@@ -185,7 +245,7 @@ export default function PipelinePage() {
           </Button>
         </div>
 
-        <DndContext collisionDetection={closestCorners} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
+        <DndContext sensors={sensors} collisionDetection={closestCorners} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
           <div className="flex-1 overflow-x-auto overflow-y-hidden">
             <div className="flex gap-4 h-full pb-4 items-start">
               {stages?.map(stage => {
