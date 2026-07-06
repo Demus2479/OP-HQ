@@ -656,6 +656,47 @@ export function ItemDrawer({ itemId, onClose }: ItemDrawerProps) {
                       })}
                     </div>
                   </div>
+
+                  {/* Perculator — always visible */}
+                  <div className={`rounded-lg border p-4 ${perculatorRef ? "bg-green-50 border-green-200" : "bg-slate-50 border-slate-200"}`}>
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-start gap-2.5 min-w-0">
+                        <FlaskConical className={`h-4 w-4 mt-0.5 flex-shrink-0 ${perculatorRef ? "text-green-600" : "text-slate-500"}`} />
+                        <div className="min-w-0">
+                          <p className={`text-sm font-medium ${perculatorRef ? "text-green-800" : "text-slate-700"}`}>
+                            Percolation Test / Perculator
+                          </p>
+                          {perculatorRef ? (
+                            <div className="mt-1 space-y-0.5">
+                              <p className="text-xs text-green-700 font-medium flex items-center gap-1.5">
+                                <CheckCircle2 className="h-3.5 w-3.5" />
+                                Pushed to Perculator — ref <strong>{perculatorRef}</strong>
+                              </p>
+                              <p className="text-xs text-green-600">Percolation test booked. Use Resend to push updated details.</p>
+                            </div>
+                          ) : (
+                            <p className="text-xs text-slate-500 mt-0.5">
+                              Push this project to the Perculator booking app. Automatically triggered when project is moved to Kickoff if a percolation test service is attached.
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                      <Button
+                        size="sm"
+                        variant={perculatorRef ? "outline" : "default"}
+                        className={`flex-shrink-0 h-8 px-3 text-xs font-medium whitespace-nowrap ${perculatorRef ? "border-green-300 text-green-700 hover:bg-green-100 bg-white" : "bg-slate-700 hover:bg-slate-800 text-white"}`}
+                        onClick={handleSendToPerco}
+                        disabled={sendingToPerco}
+                      >
+                        {sendingToPerco
+                          ? <><Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />Sending…</>
+                          : perculatorRef
+                            ? <><Send className="h-3.5 w-3.5 mr-1.5" />Resend</>
+                            : <><Send className="h-3.5 w-3.5 mr-1.5" />Send to Perco</>
+                        }
+                      </Button>
+                    </div>
+                  </div>
                 </div>
               )}
 
