@@ -39,16 +39,41 @@ const PRIORITY_COLORS: Record<string, string> = {
   low: "bg-blue-100 text-blue-700",
 };
 
-const BUILTIN_COL_KEYS = ["title", "client", "status", "value", "dueDate", "priority", "site"] as const;
+const BUILTIN_COL_KEYS = ["title", "client", "company", "clientEmail", "clientPhone", "status", "value", "dueDate", "priority", "site"] as const;
 const BUILTIN_COL_CONFIG: Record<string, { defaultLabel: string; minWidth: string }> = {
-  title:    { defaultLabel: "Title",    minWidth: "min-w-[240px]" },
-  client:   { defaultLabel: "Client",   minWidth: "min-w-[130px]" },
-  status:   { defaultLabel: "Status",   minWidth: "min-w-[170px]" },
-  value:    { defaultLabel: "Value",    minWidth: "min-w-[100px]" },
-  dueDate:  { defaultLabel: "Due Date", minWidth: "min-w-[110px]" },
-  priority: { defaultLabel: "Priority", minWidth: "min-w-[90px]"  },
-  site:     { defaultLabel: "Site",     minWidth: "min-w-[140px]" },
+  title:       { defaultLabel: "Title",        minWidth: "min-w-[240px]" },
+  client:      { defaultLabel: "Client Name",  minWidth: "min-w-[130px]" },
+  company:     { defaultLabel: "Company",      minWidth: "min-w-[130px]" },
+  clientEmail: { defaultLabel: "Email",        minWidth: "min-w-[160px]" },
+  clientPhone: { defaultLabel: "Phone",        minWidth: "min-w-[120px]" },
+  status:      { defaultLabel: "Status",       minWidth: "min-w-[170px]" },
+  value:       { defaultLabel: "Value",        minWidth: "min-w-[100px]" },
+  dueDate:     { defaultLabel: "Due Date",     minWidth: "min-w-[110px]" },
+  priority:    { defaultLabel: "Priority",     minWidth: "min-w-[90px]"  },
+  site:        { defaultLabel: "Site Address", minWidth: "min-w-[140px]" },
 };
+
+const BOARD_COLUMN_PRESETS: Record<string, {
+  builtins: string[];
+  labels: Record<string, string>;
+}> = {
+  enquiries: {
+    builtins: ["title", "client", "company", "clientEmail", "clientPhone", "site"],
+    labels: { title: "Enquiry Number", client: "Client Name", site: "Site Address" },
+  },
+  quotes: {
+    builtins: ["title", "client", "company", "clientEmail", "clientPhone", "site"],
+    labels: { title: "Quote Number", client: "Client Name", site: "Site Address" },
+  },
+  "live-projects": {
+    builtins: ["title", "site", "client", "company", "status", "value", "dueDate"],
+    labels: { title: "Project Number", site: "Site Address", client: "Client Name", status: "Project Status", value: "Total Fee", dueDate: "Project Due Date" },
+  },
+};
+
+function getBoardLabel(boardType: string, key: string): string {
+  return BOARD_COLUMN_PRESETS[boardType]?.labels[key] ?? BUILTIN_COL_CONFIG[key]?.defaultLabel ?? key;
+}
 
 const ALL_TYPES: { type: ColumnType; label: string; icon: React.ReactNode; needsOptions?: boolean }[] = [
   { type: "text",     label: "Text",        icon: <Type className="h-3.5 w-3.5" /> },
@@ -810,13 +835,15 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
 
   // Merge stored order with current columns (append any new ones, drop removed ones)
   const orderedColKeys = useMemo(() => {
-    const defaultKeys = [...BUILTIN_COL_KEYS as readonly string[], ...customColumns.map(c => `c${c.id}`)];
+    const preset = BOARD_COLUMN_PRESETS[boardType];
+    const defaultBuiltins = preset ? preset.builtins : [...BUILTIN_COL_KEYS as readonly string[]];
+    const defaultKeys = [...defaultBuiltins, ...customColumns.map(c => `c${c.id}`)];
     if (!colOrder.length) return defaultKeys;
     const validSet = new Set(defaultKeys);
     const filtered = colOrder.filter(k => validSet.has(k));
     const missing = defaultKeys.filter(k => !colOrder.includes(k));
     return [...filtered, ...missing];
-  }, [colOrder, customColumns]);
+  }, [colOrder, customColumns, boardType]);
 
   function onColDragStart(key: string) { setDraggedColKey(key); }
 
@@ -1280,7 +1307,7 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                       {orderedColKeys.map(key => {
                         if (key in BUILTIN_COL_CONFIG) {
                           const cfg = BUILTIN_COL_CONFIG[key];
-                          return <BuiltinHeader key={key} id={key} defaultLabel={cfg.defaultLabel} boardType={boardType} minWidth={cfg.minWidth} {...colDragProps(key)} />;
+                          return <BuiltinHeader key={key} id={key} defaultLabel={getBoardLabel(boardType, key)} boardType={boardType} minWidth={cfg.minWidth} {...colDragProps(key)} />;
                         }
                         const col = customColumns.find(c => `c${c.id}` === key);
                         if (col) return <ColumnHeader key={key} col={col} boardType={boardType} {...colDragProps(key)} />;
@@ -1430,6 +1457,36 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                               />
                             </td>
                           );
+                          if (key === "company") {
+                            const cl = clients?.find(c => c.id === item.clientId);
+                            return (
+                              <td key="company" className="px-2 py-2 min-w-[130px]">
+                                {cl?.company
+                                  ? <span className="text-xs text-slate-700 truncate block max-w-[130px]">{cl.company}</span>
+                                  : <span className="text-slate-300 text-xs">—</span>}
+                              </td>
+                            );
+                          }
+                          if (key === "clientEmail") {
+                            const cl = clients?.find(c => c.id === item.clientId);
+                            return (
+                              <td key="clientEmail" className="px-2 py-2 min-w-[160px]">
+                                {cl?.email
+                                  ? <a href={`mailto:${cl.email}`} onClick={e => e.stopPropagation()} className="text-xs text-blue-600 hover:underline truncate block max-w-[160px]">{cl.email}</a>
+                                  : <span className="text-slate-300 text-xs">—</span>}
+                              </td>
+                            );
+                          }
+                          if (key === "clientPhone") {
+                            const cl = clients?.find(c => c.id === item.clientId);
+                            return (
+                              <td key="clientPhone" className="px-2 py-2 min-w-[120px]">
+                                {cl?.phone
+                                  ? <a href={`tel:${cl.phone}`} onClick={e => e.stopPropagation()} className="text-xs text-blue-600 hover:underline truncate block max-w-[120px]">{cl.phone}</a>
+                                  : <span className="text-slate-300 text-xs">—</span>}
+                              </td>
+                            );
+                          }
                           if (key === "status") return (
                             <td key="status" className="px-2 py-2" onClick={e => e.stopPropagation()}>
                               <BuiltinCell type="select" value={String(item.stageId)}
