@@ -20,8 +20,10 @@ const API = import.meta.env.VITE_API_URL ?? "";
 
 function WebsiteIntegrationSection() {
   const [copied, setCopied] = useState(false);
+  const [preview, setPreview] = useState(false);
 
-  const embedCode = `<iframe\n  src="${window.location.origin}/enquiry-form"\n  width="100%"\n  height="760"\n  frameborder="0"\n  style="border:none; border-radius:12px;"\n  title="Contact Us — Onn Point Civil Engineering"\n></iframe>`;
+  const formUrl = `${window.location.origin}/enquiry-form`;
+  const embedCode = `<iframe\n  src="${formUrl}"\n  width="100%"\n  height="760"\n  frameborder="0"\n  style="border:none; border-radius:12px;"\n  title="Contact Us — Onn Point Civil Engineering"\n></iframe>`;
 
   async function handleCopy() {
     try {
@@ -34,32 +36,56 @@ function WebsiteIntegrationSection() {
   }
 
   return (
-    <div className="bg-white border border-slate-200 rounded-lg p-6">
-      <div className="flex items-center gap-2 mb-1">
-        <Code2 className="h-5 w-5 text-slate-400" />
-        <h2 className="text-lg font-semibold text-slate-900">Website Integration</h2>
+    <>
+      <div className="bg-white border border-slate-200 rounded-lg p-6">
+        <div className="flex items-center justify-between mb-1">
+          <div className="flex items-center gap-2">
+            <Code2 className="h-5 w-5 text-slate-400" />
+            <h2 className="text-lg font-semibold text-slate-900">Website Integration</h2>
+          </div>
+          <Button variant="outline" size="sm" className="h-8" onClick={() => setPreview(true)}>
+            <FileText className="h-3.5 w-3.5 mr-1.5" />
+            Preview Form
+          </Button>
+        </div>
+        <p className="text-sm text-slate-500 mb-5">
+          Embed the public enquiry form on your website. The code below is automatically set to the correct URL for this environment.
+        </p>
+        <div className="relative">
+          <pre className="bg-slate-950 text-slate-100 rounded-lg p-4 text-xs font-mono overflow-x-auto whitespace-pre leading-relaxed pr-24">
+            {embedCode}
+          </pre>
+          <Button
+            size="sm"
+            variant="outline"
+            className="absolute top-3 right-3 h-8 bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700 hover:text-white"
+            onClick={handleCopy}
+          >
+            {copied ? <Check className="h-3.5 w-3.5 mr-1.5 text-green-400" /> : <Copy className="h-3.5 w-3.5 mr-1.5" />}
+            {copied ? "Copied!" : "Copy"}
+          </Button>
+        </div>
+        <p className="text-xs text-slate-400 mt-3">
+          Paste this snippet into any page on your website where you want the form to appear. It works inside any HTML editor, website builder, or CMS.
+        </p>
       </div>
-      <p className="text-sm text-slate-500 mb-5">
-        Embed the public enquiry form on your website. The code below is automatically set to the correct URL for this environment.
-      </p>
-      <div className="relative">
-        <pre className="bg-slate-950 text-slate-100 rounded-lg p-4 text-xs font-mono overflow-x-auto whitespace-pre leading-relaxed pr-24">
-          {embedCode}
-        </pre>
-        <Button
-          size="sm"
-          variant="outline"
-          className="absolute top-3 right-3 h-8 bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700 hover:text-white"
-          onClick={handleCopy}
-        >
-          {copied ? <Check className="h-3.5 w-3.5 mr-1.5 text-green-400" /> : <Copy className="h-3.5 w-3.5 mr-1.5" />}
-          {copied ? "Copied!" : "Copy"}
-        </Button>
-      </div>
-      <p className="text-xs text-slate-400 mt-3">
-        Paste this snippet into any page on your website where you want the form to appear. It works inside any HTML editor, website builder, or CMS.
-      </p>
-    </div>
+
+      {/* Form Preview Dialog */}
+      <Dialog open={preview} onOpenChange={setPreview}>
+        <DialogContent className="max-w-3xl w-full p-0 overflow-hidden" style={{ height: "90vh", maxHeight: 820 }}>
+          <DialogHeader className="px-5 py-3 border-b border-slate-100 flex-row items-center justify-between space-y-0">
+            <DialogTitle className="text-sm font-semibold text-slate-700">Enquiry Form Preview</DialogTitle>
+            <p className="text-xs text-slate-400">{formUrl}</p>
+          </DialogHeader>
+          <iframe
+            src={formUrl}
+            className="w-full flex-1"
+            style={{ height: "calc(100% - 53px)", border: "none", display: "block" }}
+            title="Enquiry Form Preview"
+          />
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
 
