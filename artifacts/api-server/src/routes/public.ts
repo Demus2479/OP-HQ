@@ -1,12 +1,35 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
-import { itemsTable, stagesTable, activityTable } from "@workspace/db";
+import { itemsTable, stagesTable, activityTable, settingsTable } from "@workspace/db";
 import { eq, asc } from "drizzle-orm";
 import { ObjectStorageService } from "../lib/objectStorage";
 
 const router = Router();
 
 const objectStorageService = new ObjectStorageService();
+
+/**
+ * GET /api/public/settings
+ * Returns public-facing company branding (name, tagline, logo) for the enquiry form.
+ */
+router.get("/public/settings", async (req, res) => {
+  try {
+    const [settings] = await db
+      .select({
+        companyName: settingsTable.companyName,
+        tagline: settingsTable.tagline,
+        logoUrl: settingsTable.logoUrl,
+      })
+      .from(settingsTable);
+    return res.json(settings ?? {
+      companyName: "Onn Point Civil Engineering",
+      tagline: "Civil Engineering Design Consultancy",
+      logoUrl: null,
+    });
+  } catch {
+    return res.status(500).json({ error: "Failed to fetch settings" });
+  }
+});
 
 /**
  * GET /api/public/upload-url

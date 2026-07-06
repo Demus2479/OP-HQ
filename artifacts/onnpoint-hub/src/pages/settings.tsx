@@ -104,7 +104,8 @@ export default function SettingsPage() {
   const deleteService = useDeleteService();
 
   const [settingsForm, setSettingsForm] = useState({
-    companyName: "", address: "", phone: "", email: "", website: "",
+    companyName: "", tagline: "", legalEntityName: "",
+    address: "", phone: "", email: "", website: "",
     vatNumber: "", invoicePrefix: "", bankDetails: "", defaultPaymentTerms: "", defaultVatRate: "",
     quoteFromEmail: "",
   });
@@ -121,6 +122,8 @@ export default function SettingsPage() {
     if (settings) {
       setSettingsForm({
         companyName: settings.companyName || "",
+        tagline: (settings as unknown as Record<string, string>).tagline || "",
+        legalEntityName: (settings as unknown as Record<string, string>).legalEntityName || "",
         address: settings.address || "",
         phone: settings.phone || "",
         email: settings.email || "",
@@ -322,9 +325,20 @@ export default function SettingsPage() {
             <div className="h-48 bg-slate-50 animate-pulse rounded-md" />
           ) : (
             <div className="grid grid-cols-2 gap-4">
+              <div className="col-span-2 grid gap-1.5">
+                <Label>Trading Name</Label>
+                <Input value={settingsForm.companyName} onChange={e => setSettingsForm(f => ({ ...f, companyName: e.target.value }))} data-testid="input-company-name" placeholder="e.g. Onn Point Civil Engineering" />
+                <p className="text-xs text-slate-400">The brand name used on your website, proposals, and client-facing documents.</p>
+              </div>
               <div className="grid gap-1.5">
-                <Label>Company Name</Label>
-                <Input value={settingsForm.companyName} onChange={e => setSettingsForm(f => ({ ...f, companyName: e.target.value }))} data-testid="input-company-name" />
+                <Label>Tagline</Label>
+                <Input value={settingsForm.tagline} onChange={e => setSettingsForm(f => ({ ...f, tagline: e.target.value }))} placeholder="e.g. Civil Engineering Design Consultancy" />
+                <p className="text-xs text-slate-400">Shown beneath the trading name on PDFs and the signing page.</p>
+              </div>
+              <div className="grid gap-1.5">
+                <Label>Legal Entity Name</Label>
+                <Input value={settingsForm.legalEntityName} onChange={e => setSettingsForm(f => ({ ...f, legalEntityName: e.target.value }))} placeholder="e.g. Demus Design Ltd" />
+                <p className="text-xs text-slate-400">Registered company name. Shown in document footers for legal clarity.</p>
               </div>
               <div className="grid gap-1.5">
                 <Label>Email</Label>

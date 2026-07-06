@@ -200,8 +200,10 @@ export default function SignQuotePage() {
               ? <img src={`${API}/api/storage${data.settings.logoUrl}`} alt={data.settings?.companyName || "Logo"} className="max-h-12 max-w-[180px] object-contain" />
               : (
                 <>
-                  <h1 className="font-bold text-xl">{data.settings?.companyName || "Onn Point"}</h1>
-                  <p className="text-red-200 text-sm">Civil Engineering Design Consultancy</p>
+                  <h1 className="font-bold text-xl">{data.settings?.companyName || "Onn Point Civil Engineering"}</h1>
+                  {(data.settings as unknown as Record<string,string>)?.tagline && (
+                    <p className="text-red-200 text-sm">{(data.settings as unknown as Record<string,string>).tagline}</p>
+                  )}
                 </>
               )
             }
@@ -379,7 +381,7 @@ export default function SignQuotePage() {
             <div className="bg-white rounded-xl shadow-sm border border-slate-100 p-6 space-y-5">
               <div>
                 <h2 className="font-bold text-slate-900 text-lg">Accept & Sign</h2>
-                <p className="text-slate-500 text-sm mt-1">By signing below you confirm acceptance of this fee proposal and authorise Onn Point to proceed with the stated scope of services.</p>
+                <p className="text-slate-500 text-sm mt-1">By signing below you confirm acceptance of this fee proposal and authorise {data.settings?.companyName || "Onn Point Civil Engineering"} to proceed with the stated scope of services.</p>
               </div>
 
               <div>

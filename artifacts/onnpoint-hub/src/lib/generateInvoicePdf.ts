@@ -26,6 +26,8 @@ export interface InvoicePdfData {
   vatAmount: number;
   total: number;
   companyName?: string;
+  tagline?: string;
+  legalEntityName?: string;
   companyAddress?: string;
   companyPhone?: string;
   companyEmail?: string;
@@ -60,19 +62,23 @@ export function generateInvoicePdf(data: InvoicePdfData): jsPDF {
       doc.setTextColor(...white);
       doc.setFont("helvetica", "bold");
       doc.setFontSize(20);
-      doc.text(data.companyName || "Onn Point", margin, 18);
-      doc.setFont("helvetica", "normal");
-      doc.setFontSize(9);
-      doc.text("Civil Engineering Design Consultancy", margin, 25);
+      doc.text(data.companyName || "Onn Point Civil Engineering", margin, 18);
+      if (data.tagline) {
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(9);
+        doc.text(data.tagline, margin, 25);
+      }
     }
   } else {
     doc.setTextColor(...white);
     doc.setFont("helvetica", "bold");
     doc.setFontSize(20);
-    doc.text(data.companyName || "Onn Point", margin, 18);
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(9);
-    doc.text("Civil Engineering Design Consultancy", margin, 25);
+    doc.text(data.companyName || "Onn Point Civil Engineering", margin, 18);
+    if (data.tagline) {
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(9);
+      doc.text(data.tagline, margin, 25);
+    }
   }
 
   // Title + metadata
@@ -273,8 +279,9 @@ export function generateInvoicePdf(data: InvoicePdfData): jsPDF {
     doc.setTextColor(...slate500);
     doc.text(`VAT No: ${data.vatNumber}`, margin, 283);
   }
+  const legalSuffix = data.legalEntityName ? ` · Trading name of ${data.legalEntityName}` : "";
   const footer = [data.companyName, data.companyAddress, data.companyPhone, data.companyEmail, data.companyWebsite]
-    .filter(Boolean).join(" · ");
+    .filter(Boolean).join(" · ") + legalSuffix;
   doc.setTextColor(...slate500);
   const flines = doc.splitTextToSize(footer, contentW);
   doc.text(flines, W / 2, 290, { align: "center" });

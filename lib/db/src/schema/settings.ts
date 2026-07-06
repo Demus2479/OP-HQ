@@ -18,6 +18,8 @@ export const settingsTable = pgTable("settings", {
   defaultPaymentTerms: text("default_payment_terms"),
   defaultVatRate: numeric("default_vat_rate", { precision: 5, scale: 2 }),
   quoteFromEmail: text("quote_from_email"),
+  tagline: text("tagline"),
+  legalEntityName: text("legal_entity_name"),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 

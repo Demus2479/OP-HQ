@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 
 const API = import.meta.env.VITE_API_URL
   ? import.meta.env.VITE_API_URL
@@ -19,6 +19,18 @@ export default function EnquiryFormPage() {
   const [state, setState] = useState<FormState>("idle");
   const [errorMsg, setErrorMsg] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [companyInfo, setCompanyInfo] = useState({
+    companyName: "Onn Point Civil Engineering",
+    tagline: "Civil Engineering Design Consultancy",
+    logoUrl: null as string | null,
+  });
+
+  useEffect(() => {
+    fetch(`${API}/public/settings`)
+      .then(r => r.ok ? r.json() : null)
+      .then(data => { if (data?.companyName) setCompanyInfo(data); })
+      .catch(() => {});
+  }, []);
 
   function set(field: string, value: string) {
     setForm(f => ({ ...f, [field]: value }));
@@ -93,7 +105,7 @@ export default function EnquiryFormPage() {
             review your enquiry and be in contact shortly.
           </p>
         </div>
-        <p style={styles.footer}>Onn Point Civil Engineering Design Consultancy</p>
+        <p style={styles.footer}>{companyInfo.companyName}{companyInfo.tagline ? ` · ${companyInfo.tagline}` : ""}</p>
       </div>
     );
   }
@@ -103,8 +115,15 @@ export default function EnquiryFormPage() {
       <div style={styles.card}>
         <div style={styles.header}>
           <div style={styles.logoBar}>
-            <span style={styles.logoText}>ONN POINT</span>
-            <span style={styles.logoSub}>CIVIL ENGINEERING</span>
+            {companyInfo.logoUrl
+              ? <img src={`${API}/api/storage${companyInfo.logoUrl}`} alt={companyInfo.companyName} style={{ maxHeight: 40, maxWidth: 180, objectFit: "contain" }} />
+              : (
+                <>
+                  <span style={styles.logoText}>{companyInfo.companyName.toUpperCase()}</span>
+                  {companyInfo.tagline && <span style={styles.logoSub}>{companyInfo.tagline.toUpperCase()}</span>}
+                </>
+              )
+            }
           </div>
           <h1 style={styles.title}>New Project Enquiry</h1>
           <p style={styles.subtitle}>
@@ -223,7 +242,7 @@ export default function EnquiryFormPage() {
           </button>
         </form>
       </div>
-      <p style={styles.footer}>Onn Point Civil Engineering Design Consultancy</p>
+      <p style={styles.footer}>{companyInfo.companyName}{companyInfo.tagline ? ` · ${companyInfo.tagline}` : ""}</p>
     </div>
   );
 }

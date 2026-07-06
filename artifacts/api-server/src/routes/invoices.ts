@@ -224,8 +224,10 @@ router.post("/invoices/:id/send", async (req, res) => {
     if (!client?.email) return res.status(400).json({ error: "Client has no email address" });
 
     const [settings] = await db.select().from(settingsTable);
-    const companyName = settings?.companyName || "Onn Point";
-    const fromEmail = (settings as unknown as Record<string, string>).quoteFromEmail || "noreply@onnpointcivil.co.uk";
+    const settingsAny = settings as unknown as Record<string, string>;
+    const companyName = settings?.companyName || "Onn Point Civil Engineering";
+    const tagline = settingsAny?.tagline || "Civil Engineering Design Consultancy";
+    const fromEmail = settingsAny?.quoteFromEmail || "noreply@onnpointcivil.co.uk";
     const logoUrl = settings?.logoUrl;
 
     const proto = req.headers["x-forwarded-proto"] as string || req.protocol;
@@ -234,7 +236,7 @@ router.post("/invoices/:id/send", async (req, res) => {
 
     const logoHtml = logoUrl
       ? `<img src="${appBase}/api/storage${logoUrl}" alt="${companyName}" style="max-height:56px;max-width:200px;object-fit:contain;" />`
-      : `<h1 style="margin:0;color:#ffffff;font-size:24px;font-weight:700;">${companyName}</h1><p style="margin:4px 0 0;color:rgba(255,255,255,0.8);font-size:14px;">Civil Engineering Design Consultancy</p>`;
+      : `<h1 style="margin:0;color:#ffffff;font-size:24px;font-weight:700;">${companyName}</h1><p style="margin:4px 0 0;color:rgba(255,255,255,0.8);font-size:14px;">${tagline}</p>`;
 
     const attachments: { filename: string; content: string }[] = [];
     const pdfObjectPath = pdfPath || (invoice as unknown as Record<string, string>).pdfPath;

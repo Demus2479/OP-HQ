@@ -396,6 +396,8 @@ export function ItemDrawer({ itemId, onClose }: ItemDrawerProps) {
       notes: invoice.notes ?? undefined,
       paymentTerms: invoice.paymentTerms ?? undefined,
       companyName: settings.companyName,
+      tagline: (settings as Record<string,string>).tagline ?? undefined,
+      legalEntityName: (settings as Record<string,string>).legalEntityName ?? undefined,
       companyAddress: settings.address,
       companyPhone: settings.phone,
       companyEmail: settings.email,

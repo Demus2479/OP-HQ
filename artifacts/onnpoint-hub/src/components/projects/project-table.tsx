@@ -1437,6 +1437,8 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                                         services: serviceRows.map(n => ({ name: n, qty: 1, unitPrice: 0, lineTotal: 0 })),
                                         valueGbp: item.valueGbp ? Number(item.valueGbp) : null,
                                         companyName: settings?.companyName,
+                                        tagline: (settings as unknown as Record<string,string>)?.tagline ?? undefined,
+                                        legalEntityName: (settings as unknown as Record<string,string>)?.legalEntityName ?? undefined,
                                         companyAddress: settings?.address ?? undefined,
                                         companyPhone: settings?.phone ?? undefined,
                                         companyEmail: settings?.email ?? undefined,

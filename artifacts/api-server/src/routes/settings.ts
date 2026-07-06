@@ -10,7 +10,9 @@ router.get("/settings", async (req, res) => {
     let [settings] = await db.select().from(settingsTable);
     if (!settings) {
       [settings] = await db.insert(settingsTable).values({
-        companyName: "Onn Point",
+        companyName: "Onn Point Civil Engineering",
+        tagline: "Civil Engineering Design Consultancy",
+        legalEntityName: "Demus Design Ltd",
         address: "Wolverhampton, West Midlands",
         phone: "01902 585 206",
         email: "enquiries@onn-point.co.uk",

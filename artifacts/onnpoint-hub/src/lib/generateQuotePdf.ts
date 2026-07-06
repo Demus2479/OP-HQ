@@ -22,6 +22,8 @@ interface QuotePdfData {
   services: QuoteService[];
   valueGbp?: number | null;
   companyName?: string;
+  tagline?: string;
+  legalEntityName?: string;
   companyAddress?: string;
   companyPhone?: string;
   companyEmail?: string;
@@ -71,19 +73,23 @@ export function generateQuotePdf(data: QuotePdfData): jsPDF {
       doc.setTextColor(...white);
       doc.setFont("helvetica", "bold");
       doc.setFontSize(20);
-      doc.text(data.companyName || "Onn Point", margin, 18);
-      doc.setFont("helvetica", "normal");
-      doc.setFontSize(9);
-      doc.text("Civil Engineering Design Consultancy", margin, 25);
+      doc.text(data.companyName || "Onn Point Civil Engineering", margin, 18);
+      if (data.tagline) {
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(9);
+        doc.text(data.tagline, margin, 25);
+      }
     }
   } else {
     doc.setTextColor(...white);
     doc.setFont("helvetica", "bold");
     doc.setFontSize(20);
-    doc.text(data.companyName || "Onn Point", margin, 18);
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(9);
-    doc.text("Civil Engineering Design Consultancy", margin, 25);
+    doc.text(data.companyName || "Onn Point Civil Engineering", margin, 18);
+    if (data.tagline) {
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(9);
+      doc.text(data.tagline, margin, 25);
+    }
   }
 
   doc.setFont("helvetica", "bold");
@@ -242,7 +248,9 @@ export function generateQuotePdf(data: QuotePdfData): jsPDF {
 
   doc.setFont("helvetica", "normal");
   doc.setFontSize(8);
-  const footer = `${data.companyName || "Onn Point"} · ${data.companyAddress || ""} · ${data.companyPhone || ""} · ${data.companyEmail || ""} · ${data.companyWebsite || ""}`;
+  const legalSuffix = data.legalEntityName ? ` · Trading name of ${data.legalEntityName}` : "";
+  const footer = [data.companyName, data.companyAddress, data.companyPhone, data.companyEmail, data.companyWebsite]
+    .filter(Boolean).join(" · ") + legalSuffix;
   if (data.vatNumber) {
     doc.text(`VAT No: ${data.vatNumber}`, margin, 283);
   }
