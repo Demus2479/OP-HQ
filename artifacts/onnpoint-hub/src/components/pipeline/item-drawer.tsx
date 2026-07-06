@@ -289,7 +289,14 @@ export function ItemDrawer({ itemId, onClose }: ItemDrawerProps) {
       invalidateItem();
       queryClient.invalidateQueries({ queryKey: getListActivityQueryKey({ itemId: String(itemId) }) });
     } catch (e: unknown) {
-      toast.error(e instanceof Error ? e.message : "Failed to send to Perculator");
+      console.error("[Perculator] send failed:", e);
+      const msg = e instanceof Error ? e.message : String(e);
+      // CORS errors come through as "Failed to fetch" — give a helpful message
+      if (msg.toLowerCase().includes("failed to fetch") || msg.toLowerCase().includes("networkerror")) {
+        toast.error("CORS error — the Perculator app must allow cross-origin requests. Ask the Perculator developer to add CORS headers to their /api/inbound/project route.");
+      } else {
+        toast.error(`Perculator: ${msg}`);
+      }
     } finally {
       setSendingToPerco(false);
     }
