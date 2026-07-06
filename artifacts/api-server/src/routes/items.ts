@@ -9,6 +9,19 @@ import { sendToPerculator, isPercolationService } from "../lib/perculator.js";
 
 const router = Router();
 
+async function generateRefNumber(boardType: string): Promise<string> {
+  const now = new Date();
+  const yy = now.getFullYear().toString().slice(-2);
+  const mm = String(now.getMonth() + 1).padStart(2, "0");
+  const prefix = boardType === "enquiries" ? "ENQ" : boardType === "quotes" ? "QTE" : "PRJ";
+  const pattern = `${prefix}-${yy}${mm}-%`;
+  const [{ count }] = await db.select({ count: sql<number>`count(*)::int` })
+    .from(itemsTable)
+    .where(like(itemsTable.refNumber, pattern));
+  const seq = (count ?? 0) + 1;
+  return `${prefix}-${yy}${mm}-${String(seq).padStart(3, "0")}`;
+}
+
 async function buildItemRow(item: typeof itemsTable.$inferSelect) {
   const [stage, client, assignees, services, subtaskCounts, itemServiceRows] = await Promise.all([
     db.select().from(stagesTable).where(eq(stagesTable.id, item.stageId)).then(r => r[0]),
@@ -72,7 +85,13 @@ router.get("/items", async (req, res) => {
 
 router.post("/items", async (req, res) => {
   try {
-    const [item] = await db.insert(itemsTable).values(req.body).returning();
+    const stageId = req.body.stageId;
+    let refNumber: string | undefined;
+    if (stageId && !req.body.refNumber) {
+      const [stage] = await db.select().from(stagesTable).where(eq(stagesTable.id, Number(stageId)));
+      if (stage?.boardType) refNumber = await generateRefNumber(stage.boardType);
+    }
+    const [item] = await db.insert(itemsTable).values({ ...req.body, refNumber: refNumber ?? req.body.refNumber }).returning();
     await db.insert(activityTable).values({
       type: "item_created",
       description: `New item "${item.title}" created`,

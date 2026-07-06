@@ -4,7 +4,7 @@ import {
   quoteTokensTable, itemsTable, stagesTable, clientsTable,
   itemServicesTable, servicesTable, settingsTable, activityTable
 } from "@workspace/db";
-import { eq, and, desc } from "drizzle-orm";
+import { eq, and, desc, like, sql } from "drizzle-orm";
 import { randomUUID } from "crypto";
 import { ObjectStorageService } from "../lib/objectStorage";
 
@@ -373,12 +373,22 @@ router.post("/quotes/:token/sign", async (req, res) => {
 
     // Then create the Live Project
     if (firstLiveStage) {
-      const { id, createdAt, updatedAt, sortOrder, ...rest } = data.item;
+      const { id, createdAt, updatedAt, sortOrder, refNumber: sourceRef, ...rest } = data.item;
+      const now = new Date();
+      const yy = now.getFullYear().toString().slice(-2);
+      const mm = String(now.getMonth() + 1).padStart(2, "0");
+      const pattern = `PRJ-${yy}${mm}-%`;
+      const [{ count }] = await db.select({ count: sql<number>`count(*)::int` })
+        .from(itemsTable)
+        .where(like(itemsTable.refNumber, pattern));
+      const seq = (Number(count) ?? 0) + 1;
+      const prjRef = `PRJ-${yy}${mm}-${String(seq).padStart(3, "0")}`;
       await db.insert(itemsTable).values({
         ...rest,
+        refNumber: prjRef,
         stageId: firstLiveStage.id,
         sourceItemId: qt.itemId,
-        notes: (rest.notes ? rest.notes + "\n\n" : "") + `Created from approved quote ${qt.quoteRef} on ${new Date().toLocaleDateString("en-GB")}`,
+        notes: (rest.notes ? rest.notes + "\n\n" : "") + `Project ref: ${prjRef}${sourceRef ? ` | Enquiry ref: ${sourceRef}` : ""}\nCreated from approved quote ${qt.quoteRef} on ${new Date().toLocaleDateString("en-GB")}`,
         sortOrder: 0,
         createdAt: new Date(),
         updatedAt: new Date(),

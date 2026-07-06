@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
 import { itemsTable, stagesTable, activityTable, settingsTable } from "@workspace/db";
-import { eq, asc } from "drizzle-orm";
+import { eq, asc, like, sql } from "drizzle-orm";
 import { ObjectStorageService } from "../lib/objectStorage";
 
 const router = Router();
@@ -113,11 +113,23 @@ router.post("/public/enquiry", async (req, res) => {
       customFields["Incoming Files"] = files;
     }
 
+    // Generate unique ref number for this enquiry
+    const now = new Date();
+    const yy = now.getFullYear().toString().slice(-2);
+    const mm = String(now.getMonth() + 1).padStart(2, "0");
+    const pattern = `ENQ-${yy}${mm}-%`;
+    const [{ count }] = await db.select({ count: sql<number>`count(*)::int` })
+      .from(itemsTable)
+      .where(like(itemsTable.refNumber, pattern));
+    const seq = (Number(count) ?? 0) + 1;
+    const refNumber = `ENQ-${yy}${mm}-${String(seq).padStart(3, "0")}`;
+
     // Create enquiry item — no clientId (contact not yet a client)
     const [item] = await db
       .insert(itemsTable)
       .values({
         title,
+        refNumber,
         stageId: firstStage.id,
         clientId: null,
         siteAddress: siteAddress?.trim() || null,

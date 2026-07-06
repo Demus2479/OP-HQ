@@ -485,7 +485,14 @@ export function ItemDrawer({ itemId, onClose }: ItemDrawerProps) {
             {/* Header */}
             <div className="px-6 pt-6 pb-4 border-b border-slate-200 bg-white">
               <div className="flex items-start justify-between gap-3 mb-3">
-                <h2 className="text-xl font-bold text-slate-900 leading-tight flex-1">{item.title}</h2>
+                <div className="flex-1 min-w-0">
+                  {(item as any).refNumber && (
+                    <div className="mb-1">
+                      <span className="text-xs font-mono font-semibold text-slate-500 bg-slate-100 px-2 py-0.5 rounded tracking-wide">{(item as any).refNumber}</span>
+                    </div>
+                  )}
+                  <h2 className="text-xl font-bold text-slate-900 leading-tight">{item.title}</h2>
+                </div>
                 <button onClick={onClose} className="p-1.5 rounded-md hover:bg-slate-100 text-slate-400">
                   <X className="h-5 w-5" />
                 </button>

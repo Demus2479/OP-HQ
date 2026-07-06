@@ -41,6 +41,7 @@ const PRIORITY_COLORS: Record<string, string> = {
 
 const BUILTIN_COL_KEYS = ["title", "client", "company", "clientEmail", "clientPhone", "status", "value", "dueDate", "priority", "site"] as const;
 const BUILTIN_COL_CONFIG: Record<string, { defaultLabel: string; minWidth: string }> = {
+  refNumber:   { defaultLabel: "Ref No.",      minWidth: "min-w-[120px]" },
   title:       { defaultLabel: "Title",        minWidth: "min-w-[240px]" },
   client:      { defaultLabel: "Client Name",  minWidth: "min-w-[130px]" },
   company:     { defaultLabel: "Company",      minWidth: "min-w-[130px]" },
@@ -58,16 +59,16 @@ const BOARD_COLUMN_PRESETS: Record<string, {
   labels: Record<string, string>;
 }> = {
   enquiries: {
-    builtins: ["title", "client", "company", "clientEmail", "clientPhone", "c1", "site", "c2"],
-    labels: { title: "Enquiry Number", client: "Client Name", site: "Site Address" },
+    builtins: ["refNumber", "title", "client", "company", "clientEmail", "clientPhone", "c1", "site", "c2"],
+    labels: { refNumber: "Enquiry No.", title: "Project Name", client: "Client Name", site: "Site Address" },
   },
   quotes: {
-    builtins: ["title", "client", "company", "clientEmail", "clientPhone", "site", "c3", "c4"],
-    labels: { title: "Quote Number", client: "Client Name", site: "Site Address" },
+    builtins: ["refNumber", "title", "client", "company", "clientEmail", "clientPhone", "site", "c3", "c4"],
+    labels: { refNumber: "Quote No.", title: "Project Name", client: "Client Name", site: "Site Address" },
   },
   "live-projects": {
-    builtins: ["title", "site", "client", "company", "status", "value", "c5", "dueDate"],
-    labels: { title: "Project Number", site: "Site Address", client: "Client Name", status: "Project Status", value: "Total Fee", dueDate: "Project Due Date" },
+    builtins: ["refNumber", "title", "site", "client", "company", "status", "value", "c5", "dueDate"],
+    labels: { refNumber: "Project No.", title: "Project Name", site: "Site Address", client: "Client Name", status: "Project Status", value: "Total Fee", dueDate: "Project Due Date" },
   },
 };
 
@@ -1393,6 +1394,13 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
 
                         {/* Data cells — rendered in column order */}
                         {orderedColKeys.map(key => {
+                          if (key === "refNumber") return (
+                            <td key="refNumber" className="px-2 py-2 min-w-[120px]">
+                              {(item as any).refNumber
+                                ? <span className="text-xs font-mono font-semibold text-slate-600 bg-slate-100 px-2 py-0.5 rounded">{(item as any).refNumber}</span>
+                                : <span className="text-xs text-slate-300">—</span>}
+                            </td>
+                          );
                           if (key === "title") return (
                             <td key="title" className="px-2 py-1.5">
                               <div className="flex items-center gap-1">

@@ -17,6 +17,7 @@ export const itemsTable = pgTable("items", {
   planningRef: text("planning_ref"),
   targetSubmissionDate: date("target_submission_date"),
   notes: text("notes"),
+  refNumber: text("ref_number"),
   sortOrder: real("sort_order").default(0).notNull(),
   customFields: jsonb("custom_fields").default({}),
   sourceItemId: integer("source_item_id"),

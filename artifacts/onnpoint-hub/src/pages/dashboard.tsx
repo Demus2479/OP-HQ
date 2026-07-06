@@ -3,8 +3,10 @@ import { useGetDashboardStats, useGetPipelineBreakdown, useGetUpcomingAppointmen
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from "recharts";
 import { format } from "date-fns";
+import { useLocation } from "wouter";
 
 export default function DashboardPage() {
+  const [, navigate] = useLocation();
   const { data: stats, isLoading: statsLoading } = useGetDashboardStats();
   const { data: pipelineBreakdown, isLoading: pipelineLoading } = useGetPipelineBreakdown();
   const { data: upcomingAppointments, isLoading: appointmentsLoading } = useGetUpcomingAppointments();
@@ -16,8 +18,8 @@ export default function DashboardPage() {
         <div className="flex items-center justify-between">
           <h1 className="text-2xl font-bold text-slate-900">Dashboard</h1>
           <div className="flex gap-2">
-            <button className="bg-red-700 text-white px-4 py-2 rounded-md hover:bg-red-800 transition-colors text-sm font-medium">New Quote</button>
-            <button className="bg-slate-900 text-white px-4 py-2 rounded-md hover:bg-slate-800 transition-colors text-sm font-medium">New Project</button>
+            <button onClick={() => navigate("/quotes")} className="bg-red-700 text-white px-4 py-2 rounded-md hover:bg-red-800 transition-colors text-sm font-medium">New Quote</button>
+            <button onClick={() => navigate("/live-projects")} className="bg-slate-900 text-white px-4 py-2 rounded-md hover:bg-slate-800 transition-colors text-sm font-medium">New Project</button>
           </div>
         </div>
 
