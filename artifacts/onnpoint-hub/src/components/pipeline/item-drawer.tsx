@@ -182,6 +182,8 @@ export function ItemDrawer({ itemId, onClose }: ItemDrawerProps) {
   const [invoiceVatRate, setInvoiceVatRate] = useState(20);
   const [raisingInvoice, setRaisingInvoice] = useState(false);
   const [sendingInvoiceId, setSendingInvoiceId] = useState<number | null>(null);
+  const [markingPaidId, setMarkingPaidId] = useState<number | null>(null);
+  const [deletingInvoiceId, setDeletingInvoiceId] = useState<number | null>(null);
 
   // Perculator state
   const [sendingToPerco, setSendingToPerco] = useState(false);
@@ -480,20 +482,26 @@ export function ItemDrawer({ itemId, onClose }: ItemDrawerProps) {
   }
 
   async function handleMarkPaid(invoiceId: number) {
+    if (markingPaidId) return;
+    setMarkingPaidId(invoiceId);
     try {
       await fetch(`${API}/api/invoices/${invoiceId}/mark-paid`, { method: "PATCH" });
       toast.success("Invoice marked as paid");
       await fetchInvoices();
     } catch { toast.error("Failed to mark as paid"); }
+    finally { setMarkingPaidId(null); }
   }
 
   async function handleDeleteInvoice(invoiceId: number) {
     if (!confirm("Delete this invoice? This cannot be undone.")) return;
+    if (deletingInvoiceId) return;
+    setDeletingInvoiceId(invoiceId);
     try {
       await fetch(`${API}/api/invoices/${invoiceId}`, { method: "DELETE" });
       toast.success("Invoice deleted");
       await fetchInvoices();
     } catch { toast.error("Failed to delete invoice"); }
+    finally { setDeletingInvoiceId(null); }
   }
 
   const completedSubtasks = subtasks?.filter(s => s.completed).length ?? 0;
@@ -974,18 +982,21 @@ export function ItemDrawer({ itemId, onClose }: ItemDrawerProps) {
                                   variant="outline"
                                   size="sm"
                                   className="h-7 text-xs gap-1 text-green-700 border-green-200 hover:bg-green-50"
+                                  disabled={markingPaidId === inv.id}
                                   onClick={() => handleMarkPaid(inv.id)}
                                 >
-                                  <DollarSign className="h-3 w-3" /> Mark Paid
+                                  {markingPaidId === inv.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <DollarSign className="h-3 w-3" />}
+                                  {markingPaidId === inv.id ? "Saving…" : "Mark Paid"}
                                 </Button>
                               )}
                               <Button
                                 variant="ghost"
                                 size="sm"
                                 className="h-7 text-xs text-red-600 hover:text-red-700 hover:bg-red-50"
+                                disabled={deletingInvoiceId === inv.id}
                                 onClick={() => handleDeleteInvoice(inv.id)}
                               >
-                                <Trash2 className="h-3 w-3" />
+                                {deletingInvoiceId === inv.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <Trash2 className="h-3 w-3" />}
                               </Button>
                             </div>
                           </div>
