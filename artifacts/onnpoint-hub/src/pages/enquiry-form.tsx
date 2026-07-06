@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 
 const API = import.meta.env.VITE_API_URL
   ? import.meta.env.VITE_API_URL
@@ -6,15 +6,53 @@ const API = import.meta.env.VITE_API_URL
 
 type FormState = "idle" | "submitting" | "success" | "error";
 
+interface UploadedFile {
+  name: string;
+  objectPath: string;
+}
+
 export default function EnquiryFormPage() {
   const [form, setForm] = useState({
     name: "", company: "", email: "", phone: "", siteAddress: "", message: "",
   });
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [state, setState] = useState<FormState>("idle");
   const [errorMsg, setErrorMsg] = useState("");
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   function set(field: string, value: string) {
     setForm(f => ({ ...f, [field]: value }));
+  }
+
+  function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const picked = Array.from(e.target.files ?? []);
+    setSelectedFiles(prev => {
+      const existing = new Set(prev.map(f => f.name + f.size));
+      const fresh = picked.filter(f => !existing.has(f.name + f.size));
+      return [...prev, ...fresh];
+    });
+    e.target.value = "";
+  }
+
+  function removeFile(index: number) {
+    setSelectedFiles(prev => prev.filter((_, i) => i !== index));
+  }
+
+  async function uploadFile(file: File): Promise<UploadedFile> {
+    const urlResp = await fetch(
+      `${API}/public/upload-url?name=${encodeURIComponent(file.name)}&contentType=${encodeURIComponent(file.type || "application/octet-stream")}`,
+    );
+    if (!urlResp.ok) throw new Error(`Failed to get upload URL for ${file.name}`);
+    const { uploadURL, objectPath } = await urlResp.json() as { uploadURL: string; objectPath: string };
+
+    const putResp = await fetch(uploadURL, {
+      method: "PUT",
+      headers: { "Content-Type": file.type || "application/octet-stream" },
+      body: file,
+    });
+    if (!putResp.ok) throw new Error(`Failed to upload ${file.name}`);
+
+    return { name: file.name, objectPath };
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -23,10 +61,15 @@ export default function EnquiryFormPage() {
     setState("submitting");
     setErrorMsg("");
     try {
+      let uploadedFiles: UploadedFile[] = [];
+      if (selectedFiles.length > 0) {
+        uploadedFiles = await Promise.all(selectedFiles.map(uploadFile));
+      }
+
       const r = await fetch(`${API}/public/enquiry`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(form),
+        body: JSON.stringify({ ...form, files: uploadedFiles.length > 0 ? uploadedFiles : undefined }),
       });
       if (!r.ok) {
         const data = await r.json().catch(() => ({}));
@@ -121,6 +164,47 @@ export default function EnquiryFormPage() {
             />
           </Field>
 
+          <Field label="Supporting Documents" id="files">
+            <div style={styles.fileZone}>
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                style={styles.fileBtn}
+              >
+                <span style={{ fontSize: 18, lineHeight: 1 }}>📎</span>
+                <span>Attach files</span>
+              </button>
+              <span style={styles.fileHint}>
+                Plans, drawings, site photos — any relevant documents (PDF, DWG, JPG, PNG)
+              </span>
+              <input
+                ref={fileInputRef}
+                type="file"
+                multiple
+                accept=".pdf,.dwg,.dxf,.jpg,.jpeg,.png,.gif,.doc,.docx,.xls,.xlsx,.zip"
+                style={{ display: "none" }}
+                onChange={handleFileChange}
+              />
+            </div>
+            {selectedFiles.length > 0 && (
+              <ul style={styles.fileList}>
+                {selectedFiles.map((file, i) => (
+                  <li key={i} style={styles.fileItem}>
+                    <span style={styles.fileIcon}>📄</span>
+                    <span style={styles.fileName}>{file.name}</span>
+                    <span style={styles.fileSize}>({(file.size / 1024).toFixed(0)} KB)</span>
+                    <button
+                      type="button"
+                      onClick={() => removeFile(i)}
+                      style={styles.fileRemove}
+                      aria-label="Remove file"
+                    >✕</button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Field>
+
           {state === "error" && (
             <p style={styles.errorMsg}>{errorMsg || "Something went wrong — please try again."}</p>
           )}
@@ -133,7 +217,9 @@ export default function EnquiryFormPage() {
               ...(state === "submitting" ? styles.submitBtnDisabled : {}),
             }}
           >
-            {state === "submitting" ? "Submitting…" : "Submit Enquiry"}
+            {state === "submitting"
+              ? (selectedFiles.length > 0 ? `Uploading ${selectedFiles.length} file${selectedFiles.length > 1 ? "s" : ""}…` : "Submitting…")
+              : "Submit Enquiry"}
           </button>
         </form>
       </div>
@@ -238,6 +324,81 @@ const styles: Record<string, React.CSSProperties> = {
     boxSizing: "border-box" as const,
     fontFamily: "inherit",
     transition: "border-color 0.15s",
+  },
+  fileZone: {
+    border: "1.5px dashed #cbd5e1",
+    borderRadius: 8,
+    padding: "14px 16px",
+    display: "flex",
+    alignItems: "center",
+    gap: 8,
+    background: "#f8fafc",
+    flexWrap: "wrap" as const,
+  } as React.CSSProperties,
+  fileBtn: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 6,
+    background: "#fff",
+    border: "1.5px solid #e2e8f0",
+    borderRadius: 6,
+    padding: "7px 14px",
+    fontSize: 13,
+    fontWeight: 600,
+    color: "#374151",
+    cursor: "pointer",
+    fontFamily: "inherit",
+    flexShrink: 0,
+    whiteSpace: "nowrap" as const,
+  },
+  fileHint: {
+    fontSize: 12,
+    color: "#94a3b8",
+    lineHeight: 1.4,
+  },
+  fileList: {
+    listStyle: "none",
+    margin: "8px 0 0",
+    padding: 0,
+    display: "flex",
+    flexDirection: "column" as const,
+    gap: 6,
+  },
+  fileItem: {
+    display: "flex",
+    alignItems: "center",
+    gap: 8,
+    background: "#f1f5f9",
+    borderRadius: 6,
+    padding: "6px 10px",
+    fontSize: 13,
+  },
+  fileIcon: {
+    fontSize: 14,
+    flexShrink: 0,
+  },
+  fileName: {
+    flex: 1,
+    color: "#0f172a",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap" as const,
+  },
+  fileSize: {
+    color: "#94a3b8",
+    fontSize: 11,
+    flexShrink: 0,
+  },
+  fileRemove: {
+    background: "none",
+    border: "none",
+    color: "#94a3b8",
+    cursor: "pointer",
+    fontSize: 13,
+    padding: "0 2px",
+    lineHeight: 1,
+    flexShrink: 0,
+    fontFamily: "inherit",
   },
   submitBtn: {
     background: "#b91c1c",

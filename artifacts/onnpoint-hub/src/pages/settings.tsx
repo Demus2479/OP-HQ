@@ -13,10 +13,55 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Pencil, Trash2, Plus, GripVertical, Save, Upload, X, FileText } from "lucide-react";
+import { Pencil, Trash2, Plus, GripVertical, Save, Upload, X, FileText, Copy, Check, Code2 } from "lucide-react";
 import { toast } from "sonner";
 
 const API = import.meta.env.VITE_API_URL ?? "";
+
+function WebsiteIntegrationSection() {
+  const [copied, setCopied] = useState(false);
+
+  const embedCode = `<iframe\n  src="${window.location.origin}/enquiry-form"\n  width="100%"\n  height="760"\n  frameborder="0"\n  style="border:none; border-radius:12px;"\n  title="Contact Us — Onn Point Civil Engineering"\n></iframe>`;
+
+  async function handleCopy() {
+    try {
+      await navigator.clipboard.writeText(embedCode);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      toast.error("Could not copy to clipboard");
+    }
+  }
+
+  return (
+    <div className="bg-white border border-slate-200 rounded-lg p-6">
+      <div className="flex items-center gap-2 mb-1">
+        <Code2 className="h-5 w-5 text-slate-400" />
+        <h2 className="text-lg font-semibold text-slate-900">Website Integration</h2>
+      </div>
+      <p className="text-sm text-slate-500 mb-5">
+        Embed the public enquiry form on your website. The code below is automatically set to the correct URL for this environment.
+      </p>
+      <div className="relative">
+        <pre className="bg-slate-950 text-slate-100 rounded-lg p-4 text-xs font-mono overflow-x-auto whitespace-pre leading-relaxed pr-24">
+          {embedCode}
+        </pre>
+        <Button
+          size="sm"
+          variant="outline"
+          className="absolute top-3 right-3 h-8 bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700 hover:text-white"
+          onClick={handleCopy}
+        >
+          {copied ? <Check className="h-3.5 w-3.5 mr-1.5 text-green-400" /> : <Copy className="h-3.5 w-3.5 mr-1.5" />}
+          {copied ? "Copied!" : "Copy"}
+        </Button>
+      </div>
+      <p className="text-xs text-slate-400 mt-3">
+        Paste this snippet into any page on your website where you want the form to appear. It works inside any HTML editor, website builder, or CMS.
+      </p>
+    </div>
+  );
+}
 
 export default function SettingsPage() {
   const queryClient = useQueryClient();
@@ -404,6 +449,9 @@ export default function SettingsPage() {
             </div>
           )}
         </div>
+
+        {/* Website Integration */}
+        <WebsiteIntegrationSection />
 
         {/* Pipeline Stages */}
         <div className="bg-white border border-slate-200 rounded-lg p-6">

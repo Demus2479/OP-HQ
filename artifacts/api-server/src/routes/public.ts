@@ -1,19 +1,57 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
-import { clientsTable, itemsTable, stagesTable, activityTable } from "@workspace/db";
+import { itemsTable, stagesTable, activityTable } from "@workspace/db";
 import { eq, asc } from "drizzle-orm";
+import { ObjectStorageService } from "../lib/objectStorage";
 
 const router = Router();
 
+const objectStorageService = new ObjectStorageService();
+
+/**
+ * GET /api/public/upload-url
+ * Returns a presigned upload URL for the public enquiry form.
+ * No auth required — intentionally public.
+ */
+router.get("/public/upload-url", async (req, res) => {
+  try {
+    const { name, contentType } = req.query as { name?: string; contentType?: string };
+    if (!name) {
+      return res.status(400).json({ error: "name is required" });
+    }
+    const uploadURL = await objectStorageService.getObjectEntityUploadURL();
+    const objectPath = objectStorageService.normalizeObjectEntityPath(uploadURL);
+    return res.json({ uploadURL, objectPath, name, contentType: contentType ?? "application/octet-stream" });
+  } catch (err) {
+    console.error("Public upload URL error:", err);
+    return res.status(500).json({ error: "Failed to generate upload URL" });
+  }
+});
+
+/**
+ * POST /api/public/enquiry
+ * Accepts enquiries from the public website form.
+ * Contact details are stored in customFields only — no client record is created.
+ * A client record should only be created once they become an active client.
+ */
 router.post("/public/enquiry", async (req, res) => {
   try {
-    const { name, company, email, phone, siteAddress, message } = req.body as {
+    const {
+      name,
+      company,
+      email,
+      phone,
+      siteAddress,
+      message,
+      files,
+    } = req.body as {
       name?: string;
       company?: string;
       email?: string;
       phone?: string;
       siteAddress?: string;
       message?: string;
+      files?: { name: string; objectPath: string }[];
     };
 
     if (!name || !name.trim()) {
@@ -35,44 +73,32 @@ router.post("/public/enquiry", async (req, res) => {
       return res.status(500).json({ error: "No enquiry stages configured" });
     }
 
-    // Find or create client by email
-    let clientId: number | null = null;
-    const [existingClient] = await db
-      .select()
-      .from(clientsTable)
-      .where(eq(clientsTable.email, email.trim().toLowerCase()));
-
-    if (existingClient) {
-      clientId = existingClient.id;
-    } else {
-      const [newClient] = await db
-        .insert(clientsTable)
-        .values({
-          name: name.trim(),
-          company: company?.trim() || null,
-          email: email.trim().toLowerCase(),
-          phone: phone?.trim() || null,
-        })
-        .returning();
-      clientId = newClient.id;
-    }
-
     // Build title: "Name — Company" or just "Name"
     const title = company?.trim()
       ? `${name.trim()} — ${company.trim()}`
       : name.trim();
 
-    // Create enquiry item
+    // Build customFields — contact details stored here (not on a client record)
+    const customFields: Record<string, unknown> = {
+      contactName: name.trim(),
+      contactEmail: email.trim().toLowerCase(),
+    };
+    if (company?.trim()) customFields.contactCompany = company.trim();
+    if (phone?.trim()) customFields.contactPhone = phone.trim();
+    if (message?.trim()) customFields["Comments from Client"] = message.trim();
+    if (files && files.length > 0) {
+      customFields["Incoming Files"] = files;
+    }
+
+    // Create enquiry item — no clientId (contact not yet a client)
     const [item] = await db
       .insert(itemsTable)
       .values({
         title,
         stageId: firstStage.id,
-        clientId,
+        clientId: null,
         siteAddress: siteAddress?.trim() || null,
-        customFields: message?.trim()
-          ? { "Comments from Client": message.trim() }
-          : {},
+        customFields,
       })
       .returning();
 

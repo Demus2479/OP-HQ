@@ -198,6 +198,23 @@ function CustomCell({ itemId, col, value, onSaved }: {
   }
 
   if (type === "file") {
+    const fileArr: { name: string; objectPath?: string }[] | null = (() => {
+      if (Array.isArray(value)) return value as { name: string; objectPath?: string }[];
+      if (typeof value === "string" && value.startsWith("[")) {
+        try { return JSON.parse(value); } catch { return null; }
+      }
+      return null;
+    })();
+
+    if (fileArr) {
+      return (
+        <div className="flex items-center gap-1">
+          <Paperclip className="h-3 w-3 text-slate-400 flex-shrink-0" />
+          <span className="text-xs text-blue-600 truncate max-w-[110px]">{fileArr.length} file{fileArr.length !== 1 ? "s" : ""}</span>
+        </div>
+      );
+    }
+
     return value ? (
       <div className="flex items-center gap-1">
         <Paperclip className="h-3 w-3 text-slate-400 flex-shrink-0" />
@@ -1459,30 +1476,36 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                           );
                           if (key === "company") {
                             const cl = clients?.find(c => c.id === item.clientId);
+                            const cf = item.customFields as Record<string, unknown> | null;
+                            const company = cl?.company || (cf?.contactCompany as string | undefined);
                             return (
                               <td key="company" className="px-2 py-2 min-w-[130px]">
-                                {cl?.company
-                                  ? <span className="text-xs text-slate-700 truncate block max-w-[130px]">{cl.company}</span>
+                                {company
+                                  ? <span className="text-xs text-slate-700 truncate block max-w-[130px]">{company}</span>
                                   : <span className="text-slate-300 text-xs">—</span>}
                               </td>
                             );
                           }
                           if (key === "clientEmail") {
                             const cl = clients?.find(c => c.id === item.clientId);
+                            const cf = item.customFields as Record<string, unknown> | null;
+                            const email = cl?.email || (cf?.contactEmail as string | undefined);
                             return (
                               <td key="clientEmail" className="px-2 py-2 min-w-[160px]">
-                                {cl?.email
-                                  ? <a href={`mailto:${cl.email}`} onClick={e => e.stopPropagation()} className="text-xs text-blue-600 hover:underline truncate block max-w-[160px]">{cl.email}</a>
+                                {email
+                                  ? <a href={`mailto:${email}`} onClick={e => e.stopPropagation()} className="text-xs text-blue-600 hover:underline truncate block max-w-[160px]">{email}</a>
                                   : <span className="text-slate-300 text-xs">—</span>}
                               </td>
                             );
                           }
                           if (key === "clientPhone") {
                             const cl = clients?.find(c => c.id === item.clientId);
+                            const cf = item.customFields as Record<string, unknown> | null;
+                            const phone = cl?.phone || (cf?.contactPhone as string | undefined);
                             return (
                               <td key="clientPhone" className="px-2 py-2 min-w-[120px]">
-                                {cl?.phone
-                                  ? <a href={`tel:${cl.phone}`} onClick={e => e.stopPropagation()} className="text-xs text-blue-600 hover:underline truncate block max-w-[120px]">{cl.phone}</a>
+                                {phone
+                                  ? <a href={`tel:${phone}`} onClick={e => e.stopPropagation()} className="text-xs text-blue-600 hover:underline truncate block max-w-[120px]">{phone}</a>
                                   : <span className="text-slate-300 text-xs">—</span>}
                               </td>
                             );
