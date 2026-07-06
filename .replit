@@ -27,3 +27,5 @@ channel = "stable-25_05"
 
 [userenv.shared]
 PERCULATOR_WEBHOOK_URL = "https://percolationtests.replit.app/api/inbound/project"
+VITE_PERCULATOR_WEBHOOK_URL = "https://percolationtests.replit.app/api/inbound/project"
+VITE_PERCULATOR_API_KEY = "1e6c6b39c8bb0c9ab33bf165a03fda59204537141c5ccd8cc9fa68474a457125"

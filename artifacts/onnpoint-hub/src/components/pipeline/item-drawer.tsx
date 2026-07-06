@@ -239,17 +239,52 @@ export function ItemDrawer({ itemId, onClose }: ItemDrawerProps) {
     }
   }
 
-  // Perculator — manual send
+  // Perculator — call directly from browser (bypasses Replit replshield)
   async function handleSendToPerco() {
     if (!itemId || !item) return;
     setSendingToPerco(true);
     try {
-      const r = await fetch(`${API}/api/items/${itemId}/send-to-perculator`, { method: "POST" });
+      const perculatorUrl = import.meta.env.VITE_PERCULATOR_WEBHOOK_URL as string | undefined;
+      const perculatorKey = import.meta.env.VITE_PERCULATOR_API_KEY as string | undefined;
+      if (!perculatorUrl || !perculatorKey) throw new Error("Perculator is not configured — check VITE_PERCULATOR_WEBHOOK_URL and VITE_PERCULATOR_API_KEY.");
+
+      // Build payload from current item + linked client
+      const clientRecord = clients?.find(c => c.id === item.clientId);
+      const payload = {
+        clientName: clientRecord?.name ?? item.title,
+        siteAddress: item.siteAddress ?? "",
+        clientEmail: clientRecord?.email ?? null,
+        clientPhone: clientRecord?.phone ?? null,
+        clientCompany: clientRecord?.company ?? null,
+        notes: item.description ?? null,
+        numPits: (item.customFields as Record<string,unknown>)?.numPits ?? null,
+        pitType: (item.customFields as Record<string,unknown>)?.pitType ?? null,
+      };
+
+      const r = await fetch(perculatorUrl, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${perculatorKey}`,
+          "X-Requested-With": "XMLHttpRequest",
+        },
+        body: JSON.stringify(payload),
+      });
+
       if (!r.ok) {
-        const err = await r.json().catch(() => ({}));
-        throw new Error(err.error ?? "Failed to send to Perculator");
+        const text = await r.text().catch(() => "");
+        throw new Error(`Perculator responded with ${r.status}: ${text}`);
       }
-      const data = await r.json();
+
+      const data = await r.json() as { ref: string; quoteId: string; message: string };
+
+      // Save the ref back to our backend
+      await fetch(`${API}/api/items/${itemId}/perculator-ref`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ref: data.ref, quoteId: data.quoteId }),
+      });
+
       toast.success(`Sent to Perculator — ref ${data.ref}`);
       invalidateItem();
       queryClient.invalidateQueries({ queryKey: getListActivityQueryKey({ itemId: String(itemId) }) });

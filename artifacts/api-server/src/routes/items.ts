@@ -340,6 +340,31 @@ router.post("/items/:id/send-to-perculator", async (req, res) => {
   }
 });
 
+// Called by frontend after successfully posting to Perculator directly
+router.post("/items/:id/perculator-ref", async (req, res) => {
+  try {
+    const itemId = Number(req.params.id);
+    const { ref, quoteId } = req.body as { ref: string; quoteId?: string };
+    const [item] = await db.select().from(itemsTable).where(eq(itemsTable.id, itemId));
+    if (!item) return res.status(404).json({ error: "Item not found" });
+
+    const customFields = (item.customFields ?? {}) as Record<string, unknown>;
+    await db.update(itemsTable)
+      .set({ customFields: { ...customFields, perculatorRef: ref, perculatorQuoteId: quoteId ?? null } })
+      .where(eq(itemsTable.id, itemId));
+
+    await db.insert(activityTable).values({
+      type: "perculator_sent",
+      description: `Percolation test pushed to Perculator — ref ${ref}`,
+      itemId,
+    });
+
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: "Failed to save Perculator ref" });
+  }
+});
+
 router.put("/items/:id/services", async (req, res) => {
   try {
     const { services } = req.body as { services: Array<{ serviceId: number; qty?: number; unitPrice?: number }> };

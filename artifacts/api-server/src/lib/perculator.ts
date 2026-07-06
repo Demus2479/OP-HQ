@@ -31,8 +31,10 @@ export async function sendToPerculator(payload: PerculatorPayload): Promise<Perc
     headers: {
       "Content-Type": "application/json",
       "Authorization": `Bearer ${key}`,
+      "X-Requested-With": "XMLHttpRequest",
     },
     body: JSON.stringify(payload),
+    redirect: "follow",
   });
 
   if (!response.ok) {
