@@ -26,4 +26,4 @@ channel = "stable-25_05"
 [userenv]
 
 [userenv.shared]
-PERCULATOR_WEBHOOK_URL = "https://YOUR_DEPLOYED_PERCOFIELD_DOMAIN/api/inbound/project"
+PERCULATOR_WEBHOOK_URL = "https://percolationtests.replit.app/api/inbound/project"
