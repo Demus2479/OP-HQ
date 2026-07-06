@@ -47,7 +47,7 @@ import { Progress } from "@/components/ui/progress";
 import {
   CheckSquare, MessageSquare, Paperclip, Activity, Briefcase,
   Calendar, Plus, Trash2, Send, Clock, X, FileDown, CheckCircle2,
-  Receipt, FileText, DollarSign, Loader2, MailCheck,
+  Receipt, FileText, DollarSign, Loader2, MailCheck, FlaskConical, ExternalLink,
 } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
@@ -151,6 +151,9 @@ export function ItemDrawer({ itemId, onClose }: ItemDrawerProps) {
   const [raisingInvoice, setRaisingInvoice] = useState(false);
   const [sendingInvoiceId, setSendingInvoiceId] = useState<number | null>(null);
 
+  // Perculator state
+  const [sendingToPerco, setSendingToPerco] = useState(false);
+
   const updateItem = useUpdateItem();
   const moveItem = useMoveItem();
   const createSubtask = useCreateSubtask();
@@ -233,6 +236,27 @@ export function ItemDrawer({ itemId, onClose }: ItemDrawerProps) {
       invalidateItem();
     } catch {
       toast.error("Failed to update assignees");
+    }
+  }
+
+  // Perculator — manual send
+  async function handleSendToPerco() {
+    if (!itemId || !item) return;
+    setSendingToPerco(true);
+    try {
+      const r = await fetch(`${API}/api/items/${itemId}/send-to-perculator`, { method: "POST" });
+      if (!r.ok) {
+        const err = await r.json().catch(() => ({}));
+        throw new Error(err.error ?? "Failed to send to Perculator");
+      }
+      const data = await r.json();
+      toast.success(`Sent to Perculator — ref ${data.ref}`);
+      invalidateItem();
+      queryClient.invalidateQueries({ queryKey: getListActivityQueryKey({ itemId: String(itemId) }) });
+    } catch (e: unknown) {
+      toast.error(e instanceof Error ? e.message : "Failed to send to Perculator");
+    } finally {
+      setSendingToPerco(false);
     }
   }
 
@@ -403,6 +427,9 @@ export function ItemDrawer({ itemId, onClose }: ItemDrawerProps) {
   const isApprovedKickoff = stages?.find(s => s.id === item?.stageId)?.name?.toLowerCase().includes("kickoff");
   const isCompleted = stages?.find(s => s.id === item?.stageId)?.name?.toLowerCase().includes("complet");
 
+  const hasPercolationService = (item?.serviceNames ?? []).some((n: string) => /percolat/i.test(n));
+  const perculatorRef = (item?.customFields as Record<string, unknown> | null)?.perculatorRef as string | undefined;
+
   return (
     <>
     <Sheet open={!!itemId} onOpenChange={open => !open && onClose()}>
@@ -453,6 +480,29 @@ export function ItemDrawer({ itemId, onClose }: ItemDrawerProps) {
                 <div className="mt-3 p-3 bg-blue-50 border border-blue-200 rounded-md text-sm text-blue-800 flex items-center gap-2">
                   <Briefcase className="h-4 w-4 flex-shrink-0" />
                   <span>Project completed — ready to create an invoice for this project.</span>
+                </div>
+              )}
+              {hasPercolationService && (
+                <div className={`mt-3 p-3 rounded-md border text-sm flex items-center justify-between gap-3 ${perculatorRef ? "bg-purple-50 border-purple-200 text-purple-800" : "bg-amber-50 border-amber-200 text-amber-800"}`}>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <FlaskConical className="h-4 w-4 flex-shrink-0" />
+                    {perculatorRef
+                      ? <span>Sent to Perculator — ref <strong>{perculatorRef}</strong></span>
+                      : <span>Percolation test service detected — push to Perculator to book.</span>
+                    }
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className={`flex-shrink-0 h-7 px-2.5 text-xs font-medium ${perculatorRef ? "border-purple-300 text-purple-700 hover:bg-purple-100" : "border-amber-300 text-amber-800 hover:bg-amber-100"}`}
+                    onClick={handleSendToPerco}
+                    disabled={sendingToPerco}
+                  >
+                    {sendingToPerco
+                      ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      : <><Send className="h-3.5 w-3.5 mr-1" />{perculatorRef ? "Resend" : "Send to Perco"}</>
+                    }
+                  </Button>
                 </div>
               )}
             </div>

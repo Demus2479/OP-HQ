@@ -5,6 +5,7 @@ import {
   itemServicesTable, servicesTable, subtasksTable, attachmentsTable, activityTable
 } from "@workspace/db";
 import { eq, and, inArray, like, or, sql } from "drizzle-orm";
+import { sendToPerculator, isPercolationService } from "../lib/perculator.js";
 
 const router = Router();
 
@@ -205,7 +206,8 @@ router.post("/items/:id/duplicate", async (req, res) => {
 router.post("/items/:id/move", async (req, res) => {
   try {
     const { stageId } = req.body as { stageId: number };
-    const [prev] = await db.select().from(itemsTable).where(eq(itemsTable.id, Number(req.params.id)));
+    const itemId = Number(req.params.id);
+    const [prev] = await db.select().from(itemsTable).where(eq(itemsTable.id, itemId));
     if (!prev) return res.status(404).json({ error: "Item not found" });
 
     const [prevStage, newStage] = await Promise.all([
@@ -215,7 +217,7 @@ router.post("/items/:id/move", async (req, res) => {
 
     const [item] = await db.update(itemsTable)
       .set({ stageId, updatedAt: new Date() })
-      .where(eq(itemsTable.id, Number(req.params.id)))
+      .where(eq(itemsTable.id, itemId))
       .returning();
 
     await db.insert(activityTable).values({
@@ -223,6 +225,53 @@ router.post("/items/:id/move", async (req, res) => {
       description: `"${item.title}" moved from ${prevStage?.name ?? "?"} to ${newStage?.name ?? "?"}`,
       itemId: item.id,
     });
+
+    // Auto-push to Perculator when moved to a Kickoff stage and item has a percolation service
+    const movingToKickoff = /kickoff/i.test(newStage?.name ?? "");
+    const wasAlreadyKickoff = /kickoff/i.test(prevStage?.name ?? "");
+    if (movingToKickoff && !wasAlreadyKickoff) {
+      try {
+        const serviceRows = await db.select({
+          serviceName: servicesTable.name,
+          qty: itemServicesTable.qty,
+        }).from(itemServicesTable)
+          .leftJoin(servicesTable, eq(itemServicesTable.serviceId, servicesTable.id))
+          .where(eq(itemServicesTable.itemId, itemId));
+
+        const hasPercolation = serviceRows.some(s => isPercolationService(s.serviceName ?? ""));
+        if (hasPercolation) {
+          const client = item.clientId
+            ? await db.select().from(clientsTable).where(eq(clientsTable.id, item.clientId)).then(r => r[0])
+            : null;
+
+          const customFields = (item.customFields ?? {}) as Record<string, unknown>;
+          const result = await sendToPerculator({
+            clientName: client?.name ?? item.title,
+            siteAddress: item.siteAddress ?? "",
+            clientEmail: client?.email ?? null,
+            clientPhone: client?.phone ?? null,
+            clientCompany: client?.company ?? null,
+            notes: item.description ?? null,
+            numPits: typeof customFields.numPits === "number" ? customFields.numPits : null,
+            pitType: typeof customFields.pitType === "string" ? customFields.pitType : null,
+          });
+
+          // Store the returned ref in customFields
+          await db.update(itemsTable)
+            .set({ customFields: { ...customFields, perculatorRef: result.ref, perculatorQuoteId: result.quoteId } })
+            .where(eq(itemsTable.id, itemId));
+
+          await db.insert(activityTable).values({
+            type: "perculator_sent",
+            description: `Percolation test pushed to Perculator — ref ${result.ref}`,
+            itemId: item.id,
+          });
+        }
+      } catch (perculatorErr) {
+        // Non-fatal — log but don't block the move response
+        console.error("Perculator push failed:", perculatorErr);
+      }
+    }
 
     res.json(await buildItemRow(item));
   } catch (err) {
@@ -249,6 +298,45 @@ router.get("/items/:id/services", async (req, res) => {
     })));
   } catch (err) {
     res.status(500).json({ error: "Failed to get item services" });
+  }
+});
+
+router.post("/items/:id/send-to-perculator", async (req, res) => {
+  try {
+    const itemId = Number(req.params.id);
+    const [item] = await db.select().from(itemsTable).where(eq(itemsTable.id, itemId));
+    if (!item) return res.status(404).json({ error: "Item not found" });
+
+    const client = item.clientId
+      ? await db.select().from(clientsTable).where(eq(clientsTable.id, item.clientId)).then(r => r[0])
+      : null;
+
+    const customFields = (item.customFields ?? {}) as Record<string, unknown>;
+    const result = await sendToPerculator({
+      clientName: client?.name ?? item.title,
+      siteAddress: item.siteAddress ?? "",
+      clientEmail: client?.email ?? null,
+      clientPhone: client?.phone ?? null,
+      clientCompany: client?.company ?? null,
+      notes: item.description ?? null,
+      numPits: typeof customFields.numPits === "number" ? customFields.numPits : null,
+      pitType: typeof customFields.pitType === "string" ? customFields.pitType : null,
+    });
+
+    await db.update(itemsTable)
+      .set({ customFields: { ...customFields, perculatorRef: result.ref, perculatorQuoteId: result.quoteId } })
+      .where(eq(itemsTable.id, itemId));
+
+    await db.insert(activityTable).values({
+      type: "perculator_sent",
+      description: `Percolation test pushed to Perculator — ref ${result.ref}`,
+      itemId: item.id,
+    });
+
+    res.json(result);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "Failed to send to Perculator";
+    res.status(500).json({ error: msg });
   }
 });
 
