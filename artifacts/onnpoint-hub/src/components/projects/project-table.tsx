@@ -58,15 +58,15 @@ const BOARD_COLUMN_PRESETS: Record<string, {
   labels: Record<string, string>;
 }> = {
   enquiries: {
-    builtins: ["title", "client", "company", "clientEmail", "clientPhone", "site"],
+    builtins: ["title", "client", "company", "clientEmail", "clientPhone", "c1", "site", "c2"],
     labels: { title: "Enquiry Number", client: "Client Name", site: "Site Address" },
   },
   quotes: {
-    builtins: ["title", "client", "company", "clientEmail", "clientPhone", "site"],
+    builtins: ["title", "client", "company", "clientEmail", "clientPhone", "site", "c3", "c4"],
     labels: { title: "Quote Number", client: "Client Name", site: "Site Address" },
   },
   "live-projects": {
-    builtins: ["title", "site", "client", "company", "status", "value", "dueDate"],
+    builtins: ["title", "site", "client", "company", "status", "value", "c5", "dueDate"],
     labels: { title: "Project Number", site: "Site Address", client: "Client Name", status: "Project Status", value: "Total Fee", dueDate: "Project Due Date" },
   },
 };
@@ -841,9 +841,7 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
 
   // Column drag & drop — order persisted in localStorage
   const colOrderStorageKey = `col-order-${boardType}`;
-  const [colOrder, setColOrder] = useState<string[]>(() => {
-    try { return JSON.parse(localStorage.getItem(`col-order-${boardType}`) ?? "[]"); } catch { return []; }
-  });
+  const [colOrder, setColOrder] = useState<string[]>([]);
   const [draggedColKey, setDraggedColKey] = useState<string | null>(null);
   const [dropBeforeColKey, setDropBeforeColKey] = useState<string | null>(null);
 
@@ -851,7 +849,9 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
   const orderedColKeys = useMemo(() => {
     const preset = BOARD_COLUMN_PRESETS[boardType];
     const defaultBuiltins = preset ? preset.builtins : [...BUILTIN_COL_KEYS as readonly string[]];
-    const defaultKeys = [...defaultBuiltins, ...customColumns.map(c => `c${c.id}`)];
+    const presetSet = new Set(defaultBuiltins);
+    const extraCustom = customColumns.map(c => `c${c.id}`).filter(k => !presetSet.has(k));
+    const defaultKeys = [...defaultBuiltins, ...extraCustom];
     if (!colOrder.length) return defaultKeys;
     const validSet = new Set(defaultKeys);
     const filtered = colOrder.filter(k => validSet.has(k));
