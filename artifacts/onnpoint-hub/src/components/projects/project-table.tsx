@@ -805,7 +805,7 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
   const [sendQuoteItem, setSendQuoteItem] = useState<{ id: number; title: string; email?: string; name?: string } | null>(null);
   const [showCreate, setShowCreate] = useState(false);
   const [createStageId, setCreateStageId] = useState<number | null>(null);
-  const [createForm, setCreateForm] = useState({ title: "", clientId: "", priority: "", valueGbp: "" });
+  const [createForm, setCreateForm] = useState({ title: "", clientId: "", priority: "", valueGbp: "", contactName: "", contactEmail: "", contactPhone: "", contactCompany: "", siteAddress: "" });
 
   // Inline group name editing
   const [editingGroupId, setEditingGroupId] = useState<number | null>(null);
@@ -1091,21 +1091,40 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
   }
 
   async function handleCreate() {
-    if (!createForm.title.trim()) { toast.error("Title is required"); return; }
     const stageId = createStageId ?? defaultNewStageId ?? pageStageIds[0];
+    let title: string;
+    let extraPayload: Record<string, unknown> = {};
+
+    if (boardType === "enquiries") {
+      if (!createForm.contactName.trim()) { toast.error("Contact name is required"); return; }
+      const name = createForm.contactName.trim();
+      const company = createForm.contactCompany.trim();
+      title = company ? `${name} — ${company}` : name;
+      const customFields: Record<string, unknown> = { contactName: name };
+      if (createForm.contactEmail.trim()) customFields.contactEmail = createForm.contactEmail.trim().toLowerCase();
+      if (createForm.contactPhone.trim()) customFields.contactPhone = createForm.contactPhone.trim();
+      if (company) customFields.contactCompany = company;
+      extraPayload = { customFields, siteAddress: createForm.siteAddress.trim() || null };
+    } else {
+      if (!createForm.siteAddress.trim() && !createForm.title.trim()) { toast.error("Site address is required"); return; }
+      title = createForm.siteAddress.trim() || createForm.title.trim();
+      extraPayload = { siteAddress: createForm.siteAddress.trim() || null };
+    }
+
     try {
       await createItem.mutateAsync({
         data: {
-          title: createForm.title, stageId,
+          title, stageId,
           clientId: createForm.clientId ? Number(createForm.clientId) : undefined,
           priority: createForm.priority || undefined,
           valueGbp: createForm.valueGbp || undefined,
-        } as Parameters<typeof createItem.mutateAsync>[0]["data"],
+          ...extraPayload,
+        } as any,
       });
       queryClient.invalidateQueries({ queryKey: getListItemsQueryKey() });
       toast.success("Item created");
       setShowCreate(false);
-      setCreateForm({ title: "", clientId: "", priority: "", valueGbp: "" });
+      setCreateForm({ title: "", clientId: "", priority: "", valueGbp: "", contactName: "", contactEmail: "", contactPhone: "", contactCompany: "", siteAddress: "" });
     } catch { toast.error("Failed to create item"); }
   }
 
@@ -1395,10 +1414,77 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                         {/* Data cells — rendered in column order */}
                         {orderedColKeys.map(key => {
                           if (key === "refNumber") return (
-                            <td key="refNumber" className="px-2 py-2 min-w-[120px]">
-                              {(item as any).refNumber
-                                ? <span className="text-xs font-mono font-semibold text-slate-600 bg-slate-100 px-2 py-0.5 rounded">{(item as any).refNumber}</span>
-                                : <span className="text-xs text-slate-300">—</span>}
+                            <td key="refNumber" className="px-2 py-1.5 min-w-[140px]">
+                              <div className="flex items-center gap-1">
+                                {boardType !== "enquiries" && (
+                                  <button
+                                    onClick={e => { e.stopPropagation(); toggleExpand(item.id); }}
+                                    className="flex-shrink-0 text-slate-400 hover:text-slate-700 transition-colors p-0.5 rounded"
+                                    title={expandedItemIds.has(item.id) ? "Collapse" : "Expand fee lines"}
+                                  >
+                                    {expandedItemIds.has(item.id) ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+                                  </button>
+                                )}
+                                {(item as any).refNumber
+                                  ? <span className="text-xs font-mono font-semibold text-slate-600 bg-slate-100 px-2 py-0.5 rounded">{(item as any).refNumber}</span>
+                                  : <span className="text-xs text-slate-300">—</span>}
+                                <ExternalLink
+                                  onClick={() => setSelectedItemId(item.id)}
+                                  className="h-3.5 w-3.5 text-slate-400 flex-shrink-0 cursor-pointer hover:text-red-600 transition-colors opacity-0 group-hover:opacity-100"
+                                />
+                                {boardType === "quotes" && (<>
+                                  <button
+                                    title="Download PDF"
+                                    onClick={async e => {
+                                      e.stopPropagation();
+                                      const clientObj = clients?.find(c => c.id === item.clientId);
+                                      const serviceRows = (item as unknown as { serviceNames?: string[] }).serviceNames ?? [];
+                                      const settingsAny = settings as unknown as Record<string, string>;
+                                      const logoDataUrl = settingsAny?.logoUrl
+                                        ? await fetchLogoDataUrl(settingsAny.logoUrl, import.meta.env.VITE_API_URL ?? "")
+                                        : undefined;
+                                      const pdf = generateQuotePdf({
+                                        projectTitle: item.siteAddress || item.title,
+                                        clientName: clientObj?.name,
+                                        clientEmail: clientObj?.email ?? undefined,
+                                        clientAddress: clientObj?.address ?? undefined,
+                                        siteAddress: item.siteAddress ?? undefined,
+                                        planningRef: (item as any).planningRef ?? undefined,
+                                        dueDate: item.dueDate ?? undefined,
+                                        description: (item as any).description ?? undefined,
+                                        notes: (item as any).notes ?? undefined,
+                                        services: serviceRows.map(n => ({ name: n, qty: 1, unitPrice: 0, lineTotal: 0 })),
+                                        valueGbp: item.valueGbp ? Number(item.valueGbp) : null,
+                                        companyName: settings?.companyName,
+                                        tagline: (settings as unknown as Record<string,string>)?.tagline ?? undefined,
+                                        legalEntityName: (settings as unknown as Record<string,string>)?.legalEntityName ?? undefined,
+                                        companyAddress: settings?.address ?? undefined,
+                                        companyPhone: settings?.phone ?? undefined,
+                                        companyEmail: settings?.email ?? undefined,
+                                        companyWebsite: settings?.website ?? undefined,
+                                        vatNumber: settings?.vatNumber ?? undefined,
+                                        defaultPaymentTerms: settings?.defaultPaymentTerms ?? undefined,
+                                        logoDataUrl,
+                                      });
+                                      pdf.save(`quote-${(item.siteAddress || item.title).slice(0, 30).replace(/\s+/g, "-")}.pdf`);
+                                    }}
+                                    className="flex-shrink-0 p-1 rounded hover:bg-slate-200 text-slate-400 hover:text-slate-700 transition-colors opacity-0 group-hover:opacity-100"
+                                  >
+                                    <FileDown className="h-3.5 w-3.5" />
+                                  </button>
+                                  <button
+                                    title="Send Quote"
+                                    onClick={e => {
+                                      e.stopPropagation();
+                                      const clientObj = clients?.find(c => c.id === item.clientId);
+                                      setSendQuoteItem({ id: item.id, title: item.siteAddress || item.title, email: clientObj?.email ?? undefined, name: clientObj?.name ?? undefined });
+                                    }}
+                                    className="flex-shrink-0 p-1 rounded hover:bg-blue-50 text-slate-400 hover:text-blue-600 transition-colors opacity-0 group-hover:opacity-100"
+                                  >
+                                    <Send className="h-3.5 w-3.5" />
+                                  </button>
+                                </>)}
+                              </div>
                             </td>
                           );
                           if (key === "title") return (
@@ -1725,38 +1811,59 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
       <Dialog open={showCreate} onOpenChange={setShowCreate}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>New Item{createStageId && stages && <span className="ml-2 text-sm font-normal text-slate-500">in {stages.find(s => s.id === createStageId)?.name}</span>}</DialogTitle>
+            <DialogTitle>
+              {boardType === "enquiries" ? "New Enquiry" : boardType === "quotes" ? "New Quote" : "New Item"}
+              {createStageId && stages && <span className="ml-2 text-sm font-normal text-slate-500">in {stages.find(s => s.id === createStageId)?.name}</span>}
+            </DialogTitle>
           </DialogHeader>
           <div className="grid gap-4 py-2">
-            <div className="grid gap-1.5">
-              <Label>Title</Label>
-              <Input placeholder="Project title..." value={createForm.title} onChange={e => setCreateForm(f => ({ ...f, title: e.target.value }))} onKeyDown={e => e.key === "Enter" && handleCreate()} autoFocus />
-            </div>
-            <div className="grid grid-cols-2 gap-4">
-              <div className="grid gap-1.5">
-                <Label>Client</Label>
-                <Select value={createForm.clientId} onValueChange={v => setCreateForm(f => ({ ...f, clientId: v }))}>
-                  <SelectTrigger><SelectValue placeholder="No client" /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="">None</SelectItem>
-                    {clients?.map(c => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}
-                  </SelectContent>
-                </Select>
+            {boardType === "enquiries" ? (<>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="grid gap-1.5">
+                  <Label>Contact Name <span className="text-red-500">*</span></Label>
+                  <Input placeholder="e.g. Mr Smith" value={createForm.contactName} onChange={e => setCreateForm(f => ({ ...f, contactName: e.target.value }))} autoFocus />
+                </div>
+                <div className="grid gap-1.5">
+                  <Label>Company</Label>
+                  <Input placeholder="e.g. Smith Ltd" value={createForm.contactCompany} onChange={e => setCreateForm(f => ({ ...f, contactCompany: e.target.value }))} />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="grid gap-1.5">
+                  <Label>Email</Label>
+                  <Input type="email" placeholder="email@example.com" value={createForm.contactEmail} onChange={e => setCreateForm(f => ({ ...f, contactEmail: e.target.value }))} />
+                </div>
+                <div className="grid gap-1.5">
+                  <Label>Phone</Label>
+                  <Input type="tel" placeholder="07700 900 000" value={createForm.contactPhone} onChange={e => setCreateForm(f => ({ ...f, contactPhone: e.target.value }))} />
+                </div>
               </div>
               <div className="grid gap-1.5">
-                <Label>Value (£)</Label>
-                <Input type="number" placeholder="0" value={createForm.valueGbp} onChange={e => setCreateForm(f => ({ ...f, valueGbp: e.target.value }))} />
+                <Label>Site Address</Label>
+                <Input placeholder="e.g. 14 High Street, Birmingham" value={createForm.siteAddress} onChange={e => setCreateForm(f => ({ ...f, siteAddress: e.target.value }))} onKeyDown={e => e.key === "Enter" && handleCreate()} />
               </div>
-            </div>
-            <div className="grid gap-1.5">
-              <Label>Priority</Label>
-              <Select value={createForm.priority} onValueChange={v => setCreateForm(f => ({ ...f, priority: v }))}>
-                <SelectTrigger><SelectValue placeholder="No priority" /></SelectTrigger>
-                <SelectContent>
-                  {["urgent","high","medium","low"].map(p => <SelectItem key={p} value={p} className="capitalize">{p}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            </div>
+            </>) : (<>
+              <div className="grid gap-1.5">
+                <Label>Site Address <span className="text-red-500">*</span></Label>
+                <Input placeholder="e.g. 14 High Street, Birmingham" value={createForm.siteAddress} onChange={e => setCreateForm(f => ({ ...f, siteAddress: e.target.value }))} autoFocus onKeyDown={e => e.key === "Enter" && handleCreate()} />
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="grid gap-1.5">
+                  <Label>Client</Label>
+                  <Select value={createForm.clientId} onValueChange={v => setCreateForm(f => ({ ...f, clientId: v }))}>
+                    <SelectTrigger><SelectValue placeholder="No client" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="">None</SelectItem>
+                      {clients?.map(c => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="grid gap-1.5">
+                  <Label>Value (£)</Label>
+                  <Input type="number" placeholder="0" value={createForm.valueGbp} onChange={e => setCreateForm(f => ({ ...f, valueGbp: e.target.value }))} />
+                </div>
+              </div>
+            </>)}
             <div className="flex justify-end gap-2 pt-1">
               <Button variant="outline" onClick={() => setShowCreate(false)}>Cancel</Button>
               <Button className="bg-red-700 hover:bg-red-800" onClick={handleCreate} disabled={createItem.isPending}>
