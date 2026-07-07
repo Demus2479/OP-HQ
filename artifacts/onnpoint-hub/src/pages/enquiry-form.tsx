@@ -18,6 +18,7 @@ export default function EnquiryFormPage() {
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [state, setState] = useState<FormState>("idle");
   const [errorMsg, setErrorMsg] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<keyof typeof form, string>>>({});
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [companyInfo, setCompanyInfo] = useState({
     companyName: "Onn Point Civil Engineering",
@@ -32,8 +33,23 @@ export default function EnquiryFormPage() {
       .catch(() => {});
   }, []);
 
-  function set(field: string, value: string) {
+  function set(field: keyof typeof form, value: string) {
     setForm(f => ({ ...f, [field]: value }));
+    if (fieldErrors[field]) setFieldErrors(e => ({ ...e, [field]: undefined }));
+  }
+
+  function validate(): Partial<Record<keyof typeof form, string>> {
+    const errs: Partial<Record<keyof typeof form, string>> = {};
+    if (!form.name.trim()) errs.name = "Full name is required.";
+    if (!form.email.trim()) {
+      errs.email = "Email address is required.";
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
+      errs.email = "Please enter a valid email address.";
+    }
+    if (form.phone.trim() && !/^[\d\s\+\-\(\)]{7,20}$/.test(form.phone.trim())) {
+      errs.phone = "Please enter a valid phone number.";
+    }
+    return errs;
   }
 
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
@@ -69,7 +85,8 @@ export default function EnquiryFormPage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!form.name.trim() || !form.email.trim()) return;
+    const errs = validate();
+    if (Object.keys(errs).length > 0) { setFieldErrors(errs); return; }
     setState("submitting");
     setErrorMsg("");
     try {
@@ -133,11 +150,11 @@ export default function EnquiryFormPage() {
 
         <form onSubmit={handleSubmit} style={styles.form} noValidate>
           <div style={styles.row}>
-            <Field label="Full Name *" id="name">
+            <Field label="Full Name *" id="name" error={fieldErrors.name}>
               <input
                 id="name" type="text" required placeholder="e.g. John Smith"
                 value={form.name} onChange={e => set("name", e.target.value)}
-                style={styles.input}
+                style={{ ...styles.input, ...(fieldErrors.name ? styles.inputError : {}) }}
               />
             </Field>
             <Field label="Company / Organisation" id="company">
@@ -150,18 +167,18 @@ export default function EnquiryFormPage() {
           </div>
 
           <div style={styles.row}>
-            <Field label="Email Address *" id="email">
+            <Field label="Email Address *" id="email" error={fieldErrors.email}>
               <input
                 id="email" type="email" required placeholder="e.g. john@example.com"
                 value={form.email} onChange={e => set("email", e.target.value)}
-                style={styles.input}
+                style={{ ...styles.input, ...(fieldErrors.email ? styles.inputError : {}) }}
               />
             </Field>
-            <Field label="Phone Number" id="phone">
+            <Field label="Phone Number" id="phone" error={fieldErrors.phone}>
               <input
                 id="phone" type="tel" placeholder="e.g. 07700 900 000"
                 value={form.phone} onChange={e => set("phone", e.target.value)}
-                style={styles.input}
+                style={{ ...styles.input, ...(fieldErrors.phone ? styles.inputError : {}) }}
               />
             </Field>
           </div>
@@ -247,11 +264,12 @@ export default function EnquiryFormPage() {
   );
 }
 
-function Field({ label, id, children }: { label: string; id: string; children: React.ReactNode }) {
+function Field({ label, id, error, children }: { label: string; id: string; error?: string; children: React.ReactNode }) {
   return (
     <div style={styles.field}>
       <label htmlFor={id} style={styles.label}>{label}</label>
       {children}
+      {error && <span style={styles.fieldError}>{error}</span>}
     </div>
   );
 }
@@ -435,6 +453,15 @@ const styles: Record<string, React.CSSProperties> = {
   submitBtnDisabled: {
     background: "#94a3b8",
     cursor: "not-allowed",
+  },
+  inputError: {
+    borderColor: "#dc2626",
+    background: "#fff5f5",
+  },
+  fieldError: {
+    color: "#dc2626",
+    fontSize: 12,
+    marginTop: 2,
   },
   successIcon: {
     width: 56,
