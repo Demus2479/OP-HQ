@@ -1488,7 +1488,7 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                                   onClick={() => setSelectedItemId(item.id)}
                                   className="h-3.5 w-3.5 text-slate-400 flex-shrink-0 cursor-pointer hover:text-red-600 transition-colors opacity-0 group-hover:opacity-100"
                                 />
-                                {boardType === "quotes" && (<>
+                                {(boardType === "quotes" || boardType === "live-projects") && (<>
                                   <button
                                     title="Download PDF"
                                     onClick={async e => {
@@ -1560,7 +1560,7 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                                 </div>
                                 <ExternalLink onClick={() => setSelectedItemId(item.id)}
                                   className="h-3.5 w-3.5 text-slate-400 flex-shrink-0 cursor-pointer hover:text-red-600 transition-colors" />
-                                {boardType === "quotes" && (<>
+                                {(boardType === "quotes" || boardType === "live-projects") && (<>
                                   <button
                                     title="Download PDF"
                                     onClick={async e => {
