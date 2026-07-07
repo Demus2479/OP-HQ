@@ -96,7 +96,7 @@ export default function InvoicesPage() {
   async function handleDelete(id: number) {
     if (!confirm("Delete this invoice?")) return;
     try {
-      await deleteInvoice.mutateAsync(id);
+      await deleteInvoice.mutateAsync({ id });
       queryClient.invalidateQueries({ queryKey: getListInvoicesQueryKey() });
       toast.success("Invoice deleted");
     } catch {
