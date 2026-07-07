@@ -18,14 +18,8 @@ router.get("/notifications", async (_req, res) => {
         ORDER BY i.created_at DESC
       `)),
 
-      // Quotes pending client approval
-      db.execute(sql.raw(`
-        SELECT i.id, i.title, c.name AS client_name
-        FROM items i
-        JOIN stages s ON i.stage_id = s.id
-        LEFT JOIN clients c ON i.client_id = c.id
-        WHERE s.board_type = 'quotes' AND s.name = 'Pending Client Approval'
-      `)),
+      // Placeholder so Promise.all indices stay aligned
+      Promise.resolve({ rows: [] }),
 
       // Quotes approved — ready to convert to live project
       db.execute(sql.raw(`
