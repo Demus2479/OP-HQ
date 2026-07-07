@@ -1,11 +1,12 @@
 import { Link, useLocation } from "wouter";
 import { useClerk, useUser } from "@clerk/react";
-import { LayoutDashboard, Users, Calendar, FileText, Settings, LogOut, Bell, Inbox, FileSignature, Briefcase, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { LayoutDashboard, Users, Calendar, FileText, Settings, LogOut, Inbox, FileSignature, Briefcase, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useUpsertTeamMember } from "@workspace/api-client-react";
 import { useEffect, useState } from "react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { BusinessPanel } from "@/components/layout/business-panel";
+import { NotificationTicker } from "@/components/layout/notification-ticker";
 
 const navItems = [
   { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
@@ -192,12 +193,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   className="pl-3 pr-3 py-1.5 bg-slate-100 border-none rounded-md text-xs focus:outline-none focus:ring-2 focus:ring-red-400 w-48"
                 />
               </div>
-              <button className="relative p-1.5 text-slate-400 hover:bg-slate-100 rounded-full transition-colors">
-                <Bell className="h-4 w-4" />
-                <span className="absolute top-1 right-1 h-1.5 w-1.5 bg-red-500 rounded-full"></span>
-              </button>
             </div>
           </header>
+
+          {/* Notification Ticker */}
+          <NotificationTicker />
 
           {/* Page Content */}
           <div className="flex-1 overflow-auto p-6">

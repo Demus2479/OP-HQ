@@ -278,3 +278,16 @@
     inset: -1px;
   }
 }
+
+@keyframes ticker-move {
+  0% { transform: translateX(0); }
+  100% { transform: translateX(-50%); }
+}
+
+.ticker-scroll {
+  animation: ticker-move linear infinite;
+}
+
+.ticker-scroll:hover {
+  animation-play-state: paused;
+}
