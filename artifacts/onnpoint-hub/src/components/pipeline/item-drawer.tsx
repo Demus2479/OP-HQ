@@ -640,16 +640,35 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
                     </div>
                     <div className="grid gap-1.5">
                       <label className="text-xs font-medium text-slate-500 uppercase tracking-wide">Client</label>
-                      <Select value={item.clientId ? String(item.clientId) : ""} onValueChange={v => handleFieldChange("clientId", v ? Number(v) : null)}>
-                        <SelectTrigger className="h-9"><SelectValue placeholder="No client" /></SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="">None</SelectItem>
-                          {clients?.map(c => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}
-                        </SelectContent>
-                      </Select>
-                      {(item as any).boardType === "enquiries" && !item.clientId && ((item as any).customFields as Record<string,unknown> | null)?.contactName && (
-                        <PromoteToClientButton itemId={item.id} onSuccess={() => queryClient.invalidateQueries({ queryKey: getGetItemQueryKey(item.id) })} />
-                      )}
+                      {(() => {
+                        const contactName = !item.clientId
+                          ? (((item as any).customFields as Record<string, unknown> | null)?.contactName as string | undefined)
+                          : undefined;
+                        const selectValue = item.clientId ? String(item.clientId) : contactName ? "__contact__" : "";
+                        return (
+                          <>
+                            <Select
+                              value={selectValue}
+                              onValueChange={v => {
+                                if (v === "__contact__") return;
+                                handleFieldChange("clientId", v ? Number(v) : null);
+                              }}
+                            >
+                              <SelectTrigger className="h-9"><SelectValue placeholder="No client" /></SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="">None</SelectItem>
+                                {contactName && (
+                                  <SelectItem value="__contact__">{contactName}</SelectItem>
+                                )}
+                                {clients?.map(c => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}
+                              </SelectContent>
+                            </Select>
+                            {(item as any).boardType === "enquiries" && !item.clientId && contactName && (
+                              <PromoteToClientButton itemId={item.id} onSuccess={() => queryClient.invalidateQueries({ queryKey: getGetItemQueryKey(item.id) })} />
+                            )}
+                          </>
+                        );
+                      })()}
                     </div>
                     <div className="grid gap-1.5">
                       <label className="text-xs font-medium text-slate-500 uppercase tracking-wide">Value (£)</label>
