@@ -4,6 +4,7 @@ import { publishableKeyFromHost } from '@clerk/react/internal';
 import { shadcn } from '@clerk/themes';
 import { Switch, Route, useLocation, Router as WouterRouter } from 'wouter';
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
+import { ErrorBoundary } from "@/components/layout/error-boundary";
 import NotFoundPage from "@/pages/not-found";
 import DashboardPage from "@/pages/dashboard";
 import EnquiriesPage from "@/pages/enquiries";
@@ -173,20 +174,22 @@ function ClerkProviderWithRoutes() {
     >
       <QueryClientProvider client={queryClient}>
         <ClerkQueryClientCacheInvalidator />
-        <Switch>
-          <Route path="/" component={HomeRedirect} />
-          <Route path="/sign-in/*?" component={SignInPage} />
-          <Route path="/dashboard" component={DashboardPage} />
-          <Route path="/enquiries" component={EnquiriesPage} />
-          <Route path="/quotes" component={QuotesPage} />
-          <Route path="/live-projects" component={LiveProjectsPage} />
-          <Route path="/clients" component={ClientsPage} />
-          <Route path="/appointments" component={AppointmentsPage} />
-          <Route path="/invoices" component={InvoicesPage} />
-          <Route path="/team" component={TeamPage} />
-          <Route path="/settings" component={SettingsPage} />
-          <Route component={NotFoundPage} />
-        </Switch>
+        <ErrorBoundary>
+          <Switch>
+            <Route path="/" component={HomeRedirect} />
+            <Route path="/sign-in/*?" component={SignInPage} />
+            <Route path="/dashboard" component={DashboardPage} />
+            <Route path="/enquiries" component={EnquiriesPage} />
+            <Route path="/quotes" component={QuotesPage} />
+            <Route path="/live-projects" component={LiveProjectsPage} />
+            <Route path="/clients" component={ClientsPage} />
+            <Route path="/appointments" component={AppointmentsPage} />
+            <Route path="/invoices" component={InvoicesPage} />
+            <Route path="/team" component={TeamPage} />
+            <Route path="/settings" component={SettingsPage} />
+            <Route component={NotFoundPage} />
+          </Switch>
+        </ErrorBoundary>
       </QueryClientProvider>
     </ClerkProvider>
   );
