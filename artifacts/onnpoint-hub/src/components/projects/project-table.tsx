@@ -794,9 +794,10 @@ interface ProjectTableProps {
   defaultNewStageId?: number;
   boardType: string;
   emptyMessage?: string;
+  createTrigger?: number;
 }
 
-export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType, emptyMessage = "No items yet" }: ProjectTableProps) {
+export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType, emptyMessage = "No items yet", createTrigger }: ProjectTableProps) {
   const queryClient = useQueryClient();
   const { data: stages } = useListStages();
   const { data: clients } = useListClients();
@@ -855,6 +856,7 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
   const [sendQuoteItem, setSendQuoteItem] = useState<{ id: number; title: string; email?: string; name?: string } | null>(null);
   const [showCreate, setShowCreate] = useState(false);
   const [createStageId, setCreateStageId] = useState<number | null>(null);
+  useEffect(() => { if (createTrigger && createTrigger > 0) setShowCreate(true); }, [createTrigger]);
   const [createForm, setCreateForm] = useState({ title: "", clientId: "", priority: "", valueGbp: "", contactName: "", contactEmail: "", contactPhone: "", contactCompany: "", siteAddress: "" });
 
   // Inline group name editing

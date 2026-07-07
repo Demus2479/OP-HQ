@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { AppShell } from "@/components/layout/app-shell";
 import { ProjectTable } from "@/components/projects/project-table";
 import { useListItems, useListStages } from "@workspace/api-client-react";
@@ -7,6 +8,7 @@ import { Plus } from "lucide-react";
 export default function QuotesPage() {
   const { data: stages } = useListStages();
   const { data: items } = useListItems();
+  const [createTrigger, setCreateTrigger] = useState(0);
 
   const quoteStages = stages?.filter(s => s.boardType === "quotes") ?? [];
   const quoteStageIds = quoteStages.map(s => s.id);
@@ -25,7 +27,7 @@ export default function QuotesPage() {
               {totalValue > 0 && ` · £${totalValue.toLocaleString("en-GB")} quoted`}
             </p>
           </div>
-          <Button className="bg-red-700 hover:bg-red-800 h-9">
+          <Button className="bg-red-700 hover:bg-red-800 h-9" onClick={() => setCreateTrigger(t => t + 1)}>
             <Plus className="mr-2 h-4 w-4" /> New Quote
           </Button>
         </div>
@@ -38,6 +40,7 @@ export default function QuotesPage() {
               defaultNewStageId={quoteStageIds[0]}
               boardType="quotes"
               emptyMessage="No quotes yet"
+              createTrigger={createTrigger}
             />
           ) : (
             <div className="text-center py-16 text-slate-400 text-sm">Loading stages...</div>
