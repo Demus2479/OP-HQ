@@ -135,12 +135,17 @@ type Tab = typeof TABS[number]["id"];
 interface ItemDrawerProps {
   itemId: number | null;
   onClose: () => void;
+  defaultTab?: Tab;
 }
 
-export function ItemDrawer({ itemId, onClose }: ItemDrawerProps) {
+export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
   const queryClient = useQueryClient();
   const { user } = useUser();
-  const [activeTab, setActiveTab] = useState<Tab>("overview");
+  const [activeTab, setActiveTab] = useState<Tab>(defaultTab ?? "overview");
+
+  useEffect(() => {
+    setActiveTab(defaultTab ?? "overview");
+  }, [itemId, defaultTab]);
   const [newComment, setNewComment] = useState("");
   const [newSubtask, setNewSubtask] = useState("");
   const [saving, setSaving] = useState(false);

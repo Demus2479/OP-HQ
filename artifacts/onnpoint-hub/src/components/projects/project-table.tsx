@@ -27,10 +27,13 @@ import {
   X, GripVertical, MoveRight, Check, Copy, FileSignature, FileDown, Send,
 } from "lucide-react";
 import { generateQuotePdf, fetchLogoDataUrl } from "@/lib/generateQuotePdf";
+import { generateInvoicePdf } from "@/lib/generateInvoicePdf";
 import { SendQuoteDialog } from "@/components/projects/send-quote-dialog";
 import { toast } from "sonner";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
+
+const API = import.meta.env.VITE_API_URL ?? "";
 
 const PRIORITY_COLORS: Record<string, string> = {
   urgent: "bg-red-100 text-red-700",
@@ -843,6 +846,12 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
 
   const [collapsedStages, setCollapsedStages] = useState<Set<number>>(new Set());
   const [selectedItemId, setSelectedItemId] = useState<number | null>(null);
+  const [drawerDefaultTab, setDrawerDefaultTab] = useState<"overview" | "invoices" | "subtasks" | "comments" | "attachments" | "activity" | undefined>(undefined);
+
+  function openDrawerAtInvoices(itemId: number) {
+    setDrawerDefaultTab("invoices");
+    setSelectedItemId(itemId);
+  }
   const [sendQuoteItem, setSendQuoteItem] = useState<{ id: number; title: string; email?: string; name?: string } | null>(null);
   const [showCreate, setShowCreate] = useState(false);
   const [createStageId, setCreateStageId] = useState<number | null>(null);
@@ -1488,16 +1497,16 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                                   onClick={() => setSelectedItemId(item.id)}
                                   className="h-3.5 w-3.5 text-slate-400 flex-shrink-0 cursor-pointer hover:text-red-600 transition-colors opacity-0 group-hover:opacity-100"
                                 />
-                                {(boardType === "quotes" || boardType === "live-projects") && (<>
+                                {boardType === "quotes" && (<>
                                   <button
-                                    title="Download PDF"
+                                    title="Download Fee Proposal"
                                     onClick={async e => {
                                       e.stopPropagation();
                                       const clientObj = clients?.find(c => c.id === item.clientId);
                                       const serviceRows = (item as unknown as { serviceNames?: string[] }).serviceNames ?? [];
                                       const settingsAny = settings as unknown as Record<string, string>;
                                       const logoDataUrl = settingsAny?.logoUrl
-                                        ? await fetchLogoDataUrl(settingsAny.logoUrl, import.meta.env.VITE_API_URL ?? "")
+                                        ? await fetchLogoDataUrl(settingsAny.logoUrl, API)
                                         : undefined;
                                       const pdf = generateQuotePdf({
                                         projectTitle: item.siteAddress || item.title,
@@ -1540,6 +1549,99 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                                     <Send className="h-3.5 w-3.5" />
                                   </button>
                                 </>)}
+                                {boardType === "live-projects" && (<>
+                                  <button
+                                    title="Download Invoice"
+                                    onClick={async e => {
+                                      e.stopPropagation();
+                                      try {
+                                        const resp = await fetch(`${API}/api/items/${item.id}/invoices`);
+                                        const invs: any[] = await resp.json();
+                                        if (!invs.length) {
+                                          toast.info("No invoices yet — open the project and go to the Invoices tab to raise one.");
+                                          openDrawerAtInvoices(item.id);
+                                          return;
+                                        }
+                                        const inv = invs[0];
+                                        const clientObj = clients?.find(c => c.id === (inv.clientId ?? item.clientId));
+                                        const settingsAny = settings as unknown as Record<string, string>;
+                                        const logoDataUrl = settingsAny?.logoUrl
+                                          ? await fetchLogoDataUrl(settingsAny.logoUrl, API)
+                                          : undefined;
+                                        const pdf = generateInvoicePdf({
+                                          invoiceNumber: inv.invoiceNumber,
+                                          issueDate: inv.issueDate ?? undefined,
+                                          dueDate: inv.dueDate ?? undefined,
+                                          clientName: clientObj?.name,
+                                          clientEmail: clientObj?.email ?? undefined,
+                                          clientAddress: clientObj?.address ?? undefined,
+                                          projectTitle: item.siteAddress || item.title,
+                                          siteAddress: item.siteAddress ?? undefined,
+                                          lineItems: (inv.lineItems ?? []).map((li: any) => ({
+                                            description: li.description,
+                                            qty: Number(li.qty),
+                                            unitPrice: Number(li.unitPrice),
+                                            lineTotal: Number(li.lineTotal),
+                                          })),
+                                          subtotal: Number(inv.subtotal ?? 0),
+                                          vatRate: Number(inv.vatRate ?? 20),
+                                          vatAmount: Number(inv.vatAmount ?? 0),
+                                          total: Number(inv.total ?? 0),
+                                          notes: inv.notes ?? undefined,
+                                          paymentTerms: inv.paymentTerms ?? undefined,
+                                          companyName: settings?.companyName,
+                                          tagline: settingsAny?.tagline ?? undefined,
+                                          legalEntityName: settingsAny?.legalEntityName ?? undefined,
+                                          companyAddress: settings?.address ?? undefined,
+                                          companyPhone: settings?.phone ?? undefined,
+                                          companyEmail: settings?.email ?? undefined,
+                                          companyWebsite: settings?.website ?? undefined,
+                                          vatNumber: settings?.vatNumber ?? undefined,
+                                          bankDetails: settingsAny?.bankDetails ?? undefined,
+                                          logoDataUrl,
+                                        });
+                                        pdf.save(`invoice-${inv.invoiceNumber}-${(item.siteAddress || item.title).slice(0, 25).replace(/\s+/g, "-")}.pdf`);
+                                      } catch {
+                                        toast.error("Failed to download invoice");
+                                      }
+                                    }}
+                                    className="flex-shrink-0 p-1 rounded hover:bg-slate-200 text-slate-400 hover:text-slate-700 transition-colors opacity-0 group-hover:opacity-100"
+                                  >
+                                    <FileDown className="h-3.5 w-3.5" />
+                                  </button>
+                                  <button
+                                    title="Send Invoice"
+                                    onClick={async e => {
+                                      e.stopPropagation();
+                                      try {
+                                        const resp = await fetch(`${API}/api/items/${item.id}/invoices`);
+                                        const invs: any[] = await resp.json();
+                                        if (!invs.length) {
+                                          toast.info("No invoices yet — open the project and go to the Invoices tab to raise one.");
+                                          openDrawerAtInvoices(item.id);
+                                          return;
+                                        }
+                                        const inv = invs[0];
+                                        const sendResp = await fetch(`${API}/api/invoices/${inv.id}/send`, {
+                                          method: "POST",
+                                          headers: { "Content-Type": "application/json" },
+                                          body: JSON.stringify({}),
+                                        });
+                                        if (!sendResp.ok) {
+                                          const err = await sendResp.json().catch(() => ({}));
+                                          toast.error((err as any).error || "Failed to send invoice");
+                                          return;
+                                        }
+                                        toast.success(`Invoice ${inv.invoiceNumber} sent successfully`);
+                                      } catch {
+                                        toast.error("Failed to send invoice");
+                                      }
+                                    }}
+                                    className="flex-shrink-0 p-1 rounded hover:bg-blue-50 text-slate-400 hover:text-blue-600 transition-colors opacity-0 group-hover:opacity-100"
+                                  >
+                                    <Send className="h-3.5 w-3.5" />
+                                  </button>
+                                </>)}
                               </div>
                             </td>
                           );
@@ -1560,16 +1662,16 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                                 </div>
                                 <ExternalLink onClick={() => setSelectedItemId(item.id)}
                                   className="h-3.5 w-3.5 text-slate-400 flex-shrink-0 cursor-pointer hover:text-red-600 transition-colors" />
-                                {(boardType === "quotes" || boardType === "live-projects") && (<>
+                                {boardType === "quotes" && (<>
                                   <button
-                                    title="Download PDF"
+                                    title="Download Fee Proposal"
                                     onClick={async e => {
                                       e.stopPropagation();
                                       const clientObj = clients?.find(c => c.id === item.clientId);
                                       const serviceRows = (item as unknown as { serviceNames?: string[] }).serviceNames ?? [];
                                       const settingsAny = settings as unknown as Record<string, string>;
                                       const logoDataUrl = settingsAny?.logoUrl
-                                        ? await fetchLogoDataUrl(settingsAny.logoUrl, import.meta.env.VITE_API_URL ?? "")
+                                        ? await fetchLogoDataUrl(settingsAny.logoUrl, API)
                                         : undefined;
                                       const pdf = generateQuotePdf({
                                         projectTitle: item.title,
@@ -1577,10 +1679,10 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                                         clientEmail: clientObj?.email ?? undefined,
                                         clientAddress: clientObj?.address ?? undefined,
                                         siteAddress: item.siteAddress ?? undefined,
-                                        planningRef: item.planningRef ?? undefined,
+                                        planningRef: (item as any).planningRef ?? undefined,
                                         dueDate: item.dueDate ?? undefined,
-                                        description: item.description ?? undefined,
-                                        notes: item.notes ?? undefined,
+                                        description: (item as any).description ?? undefined,
+                                        notes: (item as any).notes ?? undefined,
                                         services: serviceRows.map(n => ({ name: n, qty: 1, unitPrice: 0, lineTotal: 0 })),
                                         valueGbp: item.valueGbp ? Number(item.valueGbp) : null,
                                         companyName: settings?.companyName,
@@ -1861,7 +1963,7 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
       )}
 
       {/* Item drawer */}
-      <ItemDrawer itemId={selectedItemId} onClose={() => setSelectedItemId(null)} />
+      <ItemDrawer itemId={selectedItemId} onClose={() => { setSelectedItemId(null); setDrawerDefaultTab(undefined); }} defaultTab={drawerDefaultTab} />
 
       {/* Create item dialog */}
       <Dialog open={showCreate} onOpenChange={setShowCreate}>
