@@ -294,7 +294,7 @@ function ColumnHeader({ col, boardType, colKey, draggedColKey, dropBeforeColKey,
       onDrop={e => onColDrop(e, colKey)}
       onDragEnd={onColDragEnd}
       className={cn(
-        "text-left px-3 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wide min-w-[130px] group/col border-l border-l-white cursor-grab active:cursor-grabbing select-none transition-all",
+        "text-left px-3 py-2.5 text-xs font-semibold text-slate-500 min-w-[130px] group/col border-l border-l-white cursor-grab active:cursor-grabbing select-none transition-all",
         isDragging && "opacity-40",
         isDropLeft && "border-l-2 border-red-500",
         isDropRight && "border-r-2 border-red-500",
@@ -306,9 +306,9 @@ function ColumnHeader({ col, boardType, colKey, draggedColKey, dropBeforeColKey,
         {renaming ? (
           <input ref={inputRef} value={draft} onChange={e => setDraft(e.target.value)}
             onBlur={commitRename} onKeyDown={e => { if (e.key === "Enter") commitRename(); if (e.key === "Escape") setRenaming(false); }}
-            className="text-xs font-semibold uppercase tracking-wide border-b border-red-400 focus:outline-none bg-transparent w-20" />
+            className="text-xs font-semibold border-b border-red-400 focus:outline-none bg-transparent w-20" />
         ) : (
-          <span className="flex-1 truncate">{col.name}</span>
+          <span className="flex-1">{col.name}</span>
         )}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -446,7 +446,7 @@ function BuiltinHeader({ id, defaultLabel, boardType, minWidth = "min-w-[100px]"
       onDrop={e => onColDrop(e, colKey)}
       onDragEnd={onColDragEnd}
       className={cn(
-        "text-left px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wide group/bh cursor-grab active:cursor-grabbing select-none transition-all border-l border-l-white",
+        "text-left px-4 py-2.5 text-xs font-semibold text-slate-500 group/bh cursor-grab active:cursor-grabbing select-none transition-all border-l border-l-white",
         minWidth,
         isDragging && "opacity-40",
         isDropLeft && "border-l-2 border-red-500",
@@ -457,7 +457,7 @@ function BuiltinHeader({ id, defaultLabel, boardType, minWidth = "min-w-[100px]"
         <input
           ref={inputRef} value={draft} onChange={e => setDraft(e.target.value)}
           onBlur={save} onKeyDown={e => { if (e.key === "Enter") save(); if (e.key === "Escape") setEditing(false); }}
-          className="text-xs font-semibold uppercase tracking-wide text-slate-500 border-b border-red-400 focus:outline-none bg-transparent w-full"
+          className="text-xs font-semibold text-slate-500 border-b border-red-400 focus:outline-none bg-transparent w-full"
         />
       ) : (
         <button onClick={() => { setDraft(label); setEditing(true); }}
