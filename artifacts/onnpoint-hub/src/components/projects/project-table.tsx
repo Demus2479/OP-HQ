@@ -265,15 +265,39 @@ interface ColDragProps {
   onColDragLeave: () => void;
   onColDrop: (e: React.DragEvent, key: string) => void;
   onColDragEnd: () => void;
+  colWidth?: number;
+  onColResize: (key: string, width: number) => void;
 }
 
-function ColumnHeader({ col, boardType, colKey, draggedColKey, dropBeforeColKey, onColDragStart, onColDragOver, onColDragLeave, onColDrop, onColDragEnd }: { col: BoardColumn; boardType: string } & ColDragProps) {
+function useResizeHandle(colKey: string, onColResize: (key: string, w: number) => void) {
+  const thRef = useRef<HTMLTableCellElement>(null);
+  const resizingRef = useRef(false);
+  function onResizeMouseDown(e: React.MouseEvent) {
+    e.preventDefault();
+    e.stopPropagation();
+    resizingRef.current = true;
+    const startX = e.clientX;
+    const startWidth = thRef.current?.getBoundingClientRect().width ?? 100;
+    function onMove(ev: MouseEvent) { onColResize(colKey, Math.max(60, startWidth + ev.clientX - startX)); }
+    function onUp() {
+      resizingRef.current = false;
+      document.removeEventListener("mousemove", onMove);
+      document.removeEventListener("mouseup", onUp);
+    }
+    document.addEventListener("mousemove", onMove);
+    document.addEventListener("mouseup", onUp);
+  }
+  return { thRef, resizingRef, onResizeMouseDown };
+}
+
+function ColumnHeader({ col, boardType, colKey, draggedColKey, dropBeforeColKey, onColDragStart, onColDragOver, onColDragLeave, onColDrop, onColDragEnd, colWidth, onColResize }: { col: BoardColumn; boardType: string } & ColDragProps) {
   const deleteCol = useDeleteBoardColumn(boardType);
   const updateCol = useUpdateBoardColumn(boardType);
   const [renaming, setRenaming] = useState(false);
   const [draft, setDraft] = useState(col.name);
   const inputRef = useRef<HTMLInputElement>(null);
   useEffect(() => { if (renaming) inputRef.current?.select(); }, [renaming]);
+  const { thRef, resizingRef, onResizeMouseDown } = useResizeHandle(colKey, onColResize);
 
   function commitRename() {
     setRenaming(false);
@@ -287,20 +311,22 @@ function ColumnHeader({ col, boardType, colKey, draggedColKey, dropBeforeColKey,
 
   return (
     <th
+      ref={thRef}
       draggable
-      onDragStart={() => onColDragStart(colKey)}
+      onDragStart={e => { if (resizingRef.current) { e.preventDefault(); return; } onColDragStart(colKey); }}
       onDragOver={e => onColDragOver(e, colKey)}
       onDragLeave={onColDragLeave}
       onDrop={e => onColDrop(e, colKey)}
       onDragEnd={onColDragEnd}
+      style={colWidth ? { width: colWidth, minWidth: colWidth } : undefined}
       className={cn(
-        "text-left px-3 py-2.5 text-xs font-semibold text-slate-500 min-w-[130px] group/col border-l border-l-white cursor-grab active:cursor-grabbing select-none transition-all",
+        "relative text-left px-3 py-2.5 text-xs font-semibold text-slate-500 min-w-[130px] group/col border-l border-l-white cursor-grab active:cursor-grabbing select-none transition-all",
         isDragging && "opacity-40",
         isDropLeft && "border-l-2 border-red-500",
         isDropRight && "border-r-2 border-red-500",
       )}
     >
-      <div className="flex items-center gap-1.5">
+      <div className="flex items-center gap-1.5 pr-1">
         <GripVertical className="h-3 w-3 text-slate-300 opacity-0 group-hover/col:opacity-100 flex-shrink-0" />
         <span className="text-slate-400 flex-shrink-0">{TYPE_ICON[col.type]}</span>
         {renaming ? (
@@ -329,6 +355,12 @@ function ColumnHeader({ col, boardType, colKey, draggedColKey, dropBeforeColKey,
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+      <div
+        className="absolute inset-y-0 right-0 w-1.5 cursor-col-resize opacity-0 group-hover/col:opacity-100 hover:bg-blue-300 hover:opacity-100 transition-colors rounded-r"
+        onMouseDown={onResizeMouseDown}
+        draggable={false}
+        onClick={e => e.stopPropagation()}
+      />
     </th>
   );
 }
@@ -413,7 +445,7 @@ function OptionsEditor({ type, options, onChange }: {
 }
 
 // ── Built-in column header (click to rename, stored in localStorage) ─────────
-function BuiltinHeader({ id, defaultLabel, boardType, minWidth = "min-w-[100px]", colKey, draggedColKey, dropBeforeColKey, onColDragStart, onColDragOver, onColDragLeave, onColDrop, onColDragEnd }: {
+function BuiltinHeader({ id, defaultLabel, boardType, minWidth = "min-w-[100px]", colKey, draggedColKey, dropBeforeColKey, onColDragStart, onColDragOver, onColDragLeave, onColDrop, onColDragEnd, colWidth, onColResize }: {
   id: string; defaultLabel: string; boardType: string; minWidth?: string;
 } & ColDragProps) {
   const storageKey = `col-labels-${boardType}`;
@@ -422,6 +454,7 @@ function BuiltinHeader({ id, defaultLabel, boardType, minWidth = "min-w-[100px]"
   const [draft, setDraft] = useState(label);
   const inputRef = useRef<HTMLInputElement>(null);
   useEffect(() => { if (editing) inputRef.current?.select(); }, [editing]);
+  const { thRef, resizingRef, onResizeMouseDown } = useResizeHandle(colKey, onColResize);
 
   function save() {
     const next = draft.trim() || defaultLabel;
@@ -439,14 +472,16 @@ function BuiltinHeader({ id, defaultLabel, boardType, minWidth = "min-w-[100px]"
 
   return (
     <th
+      ref={thRef}
       draggable
-      onDragStart={() => onColDragStart(colKey)}
+      onDragStart={e => { if (resizingRef.current) { e.preventDefault(); return; } onColDragStart(colKey); }}
       onDragOver={e => onColDragOver(e, colKey)}
       onDragLeave={onColDragLeave}
       onDrop={e => onColDrop(e, colKey)}
       onDragEnd={onColDragEnd}
+      style={colWidth ? { width: colWidth, minWidth: colWidth } : undefined}
       className={cn(
-        "text-left px-4 py-2.5 text-xs font-semibold text-slate-500 group/bh cursor-grab active:cursor-grabbing select-none transition-all border-l border-l-white",
+        "relative text-left px-4 py-2.5 text-xs font-semibold text-slate-500 group/bh cursor-grab active:cursor-grabbing select-none transition-all border-l border-l-white",
         minWidth,
         isDragging && "opacity-40",
         isDropLeft && "border-l-2 border-red-500",
@@ -461,12 +496,18 @@ function BuiltinHeader({ id, defaultLabel, boardType, minWidth = "min-w-[100px]"
         />
       ) : (
         <button onClick={() => { setDraft(label); setEditing(true); }}
-          className="flex items-center gap-1 hover:text-slate-700 transition-colors w-full text-left">
+          className="flex items-center gap-1 hover:text-slate-700 transition-colors w-full text-left pr-1">
           <GripVertical className="h-3 w-3 text-slate-300 opacity-0 group-hover/bh:opacity-100 flex-shrink-0" />
           {label}
           <Pencil className="h-2.5 w-2.5 opacity-0 group-hover/bh:opacity-100 transition-opacity flex-shrink-0" />
         </button>
       )}
+      <div
+        className="absolute inset-y-0 right-0 w-1.5 cursor-col-resize opacity-0 group-hover/bh:opacity-100 hover:bg-blue-300 hover:opacity-100 transition-colors rounded-r"
+        onMouseDown={onResizeMouseDown}
+        draggable={false}
+        onClick={e => e.stopPropagation()}
+      />
     </th>
   );
 }
@@ -840,6 +881,19 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
   const [dropBeforeGroupId, setDropBeforeGroupId] = useState<number | "end" | null>(null);
   const groupHeaderRefs = useRef<Map<number, HTMLTableRowElement>>(new Map());
 
+  // Column widths — persisted in localStorage
+  const colWidthStorageKey = `col-widths-${boardType}`;
+  const [colWidths, setColWidths] = useState<Record<string, number>>(() => {
+    try { return JSON.parse(localStorage.getItem(`col-widths-${boardType}`) ?? "{}"); } catch { return {}; }
+  });
+  function onColResize(key: string, width: number) {
+    setColWidths(prev => {
+      const next = { ...prev, [key]: width };
+      try { localStorage.setItem(colWidthStorageKey, JSON.stringify(next)); } catch {}
+      return next;
+    });
+  }
+
   // Column drag & drop — order persisted in localStorage
   const colOrderStorageKey = `col-order-${boardType}`;
   const [colOrder, setColOrder] = useState<string[]>([]);
@@ -890,6 +944,8 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
   const colDragProps = (key: string): ColDragProps => ({
     colKey: key, draggedColKey, dropBeforeColKey,
     onColDragStart, onColDragOver, onColDragLeave, onColDrop, onColDragEnd,
+    colWidth: colWidths[key],
+    onColResize,
   });
 
   // Add column
