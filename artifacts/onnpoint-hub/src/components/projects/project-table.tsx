@@ -59,16 +59,16 @@ const BOARD_COLUMN_PRESETS: Record<string, {
   labels: Record<string, string>;
 }> = {
   enquiries: {
-    builtins: ["refNumber", "title", "client", "company", "clientEmail", "clientPhone", "c1", "site", "c2"],
-    labels: { refNumber: "Enquiry No.", title: "Project Name", client: "Client Name", site: "Site Address" },
+    builtins: ["refNumber", "client", "company", "clientEmail", "clientPhone", "c1", "site", "c2"],
+    labels: { refNumber: "Enquiry Number", client: "Client Name", company: "Company", clientEmail: "Email Address", clientPhone: "Phone Number", site: "Site Address" },
   },
   quotes: {
-    builtins: ["refNumber", "title", "client", "company", "clientEmail", "clientPhone", "site", "c3", "c4"],
-    labels: { refNumber: "Quote No.", title: "Project Name", client: "Client Name", site: "Site Address" },
+    builtins: ["refNumber", "client", "company", "clientEmail", "clientPhone", "site", "c3", "c4"],
+    labels: { refNumber: "Quote No.", client: "Client Name", site: "Site Address" },
   },
   "live-projects": {
-    builtins: ["refNumber", "title", "site", "client", "company", "status", "value", "c5", "dueDate"],
-    labels: { refNumber: "Project No.", title: "Project Name", site: "Site Address", client: "Client Name", status: "Project Status", value: "Total Fee", dueDate: "Project Due Date" },
+    builtins: ["refNumber", "site", "client", "company", "status", "value", "c5", "dueDate"],
+    labels: { refNumber: "Project No.", site: "Site Address", client: "Client Name", status: "Project Status", value: "Total Fee", dueDate: "Project Due Date" },
   },
 };
 

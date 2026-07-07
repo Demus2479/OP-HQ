@@ -191,7 +191,7 @@ export default function EnquiryFormPage() {
             />
           </Field>
 
-          <Field label="Tell us about your project" id="message">
+          <Field label="Comments from Client" id="message">
             <textarea
               id="message" rows={4}
               placeholder="Describe your project, the work required, any planning considerations, timescales etc."
@@ -200,7 +200,7 @@ export default function EnquiryFormPage() {
             />
           </Field>
 
-          <Field label="Supporting Documents" id="files">
+          <Field label="Incoming Files" id="files">
             <div style={styles.fileZone}>
               <button
                 type="button"
