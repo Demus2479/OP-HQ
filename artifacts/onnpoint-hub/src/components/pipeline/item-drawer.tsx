@@ -530,9 +530,6 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
                   )}
                   <h2 className="text-xl font-bold text-slate-900 leading-tight">{item.title}</h2>
                 </div>
-                <button onClick={onClose} className="p-1.5 rounded-md hover:bg-slate-100 text-slate-400">
-                  <X className="h-5 w-5" />
-                </button>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 {item.stageName && (
