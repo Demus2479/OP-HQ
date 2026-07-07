@@ -1,241 +1,485 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { AppShell } from "@/components/layout/app-shell";
-import {
-  useListAppointments, useCreateAppointment, useDeleteAppointment,
-  useListClients, useListItems, useListTeamMembers, getListAppointmentsQueryKey,
-} from "@workspace/api-client-react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useListItems, useListClients } from "@workspace/api-client-react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Plus, Calendar, MapPin, Clock, Users, Trash2, Filter } from "lucide-react";
+import { Plus, ChevronLeft, ChevronRight, Trash2, CalendarDays, X } from "lucide-react";
 import { toast } from "sonner";
-import { format, isPast } from "date-fns";
+import {
+  format, startOfMonth, endOfMonth, startOfWeek, endOfWeek, eachDayOfInterval,
+  isSameMonth, isToday, addMonths, subMonths, parseISO, isBefore, isAfter,
+  addDays, differenceInCalendarDays,
+} from "date-fns";
 
-const APPOINTMENT_TYPES = ["Site Survey", "Percolation Test", "CCTV Survey", "Client Meeting", "Kickoff", "Sign-off", "Other"];
+const API = import.meta.env.VITE_API_URL ?? "";
 
-const typeColors: Record<string, string> = {
-  "Site Survey": "bg-blue-100 text-blue-700",
-  "Percolation Test": "bg-purple-100 text-purple-700",
-  "CCTV Survey": "bg-orange-100 text-orange-700",
-  "Client Meeting": "bg-red-100 text-red-700",
-  "Kickoff": "bg-green-100 text-green-700",
-  "Sign-off": "bg-amber-100 text-amber-700",
-  "Other": "bg-slate-100 text-slate-700",
-};
+const PROJECT_COLORS = [
+  { label: "Red", value: "#b91c1c" },
+  { label: "Blue", value: "#1d4ed8" },
+  { label: "Green", value: "#15803d" },
+  { label: "Orange", value: "#c2410c" },
+  { label: "Purple", value: "#7e22ce" },
+  { label: "Teal", value: "#0f766e" },
+  { label: "Slate", value: "#475569" },
+];
 
-export default function AppointmentsPage() {
-  const [filter, setFilter] = useState<"all" | "upcoming" | "past">("upcoming");
-  const [typeFilter, setTypeFilter] = useState<string>("all");
+interface CalendarEntry {
+  id: number;
+  item_id: number | null;
+  title: string;
+  start_date: string;
+  end_date: string;
+  color: string;
+  notes: string | null;
+}
+
+function useCalendarEntries(month: string) {
+  return useQuery<CalendarEntry[]>({
+    queryKey: ["calendar-entries", month],
+    queryFn: async () => {
+      const r = await fetch(`${API}/api/calendar-entries?month=${month}`);
+      if (!r.ok) throw new Error("Failed to fetch");
+      return r.json();
+    },
+  });
+}
+
+function useCreateEntry() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: object) => {
+      const r = await fetch(`${API}/api/calendar-entries`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      if (!r.ok) throw new Error("Failed");
+      return r.json();
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["calendar-entries"] }),
+  });
+}
+
+function useDeleteEntry() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: number) => {
+      const r = await fetch(`${API}/api/calendar-entries/${id}`, { method: "DELETE" });
+      if (!r.ok) throw new Error("Failed");
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["calendar-entries"] }),
+  });
+}
+
+export default function CalendarPage() {
+  const [currentMonth, setCurrentMonth] = useState(new Date());
   const [showCreate, setShowCreate] = useState(false);
-  const queryClient = useQueryClient();
+  const [prefillDate, setPrefillDate] = useState<string>("");
+  const [selectedEntry, setSelectedEntry] = useState<CalendarEntry | null>(null);
 
-  const queryParams: Record<string, string> = {};
-  if (filter === "upcoming") queryParams.upcoming = "true";
-  if (typeFilter !== "all") queryParams.type = typeFilter;
-
-  const { data: appointments, isLoading } = useListAppointments(Object.keys(queryParams).length ? queryParams : undefined);
-  const { data: clients } = useListClients();
+  const monthKey = format(currentMonth, "yyyy-MM");
+  const { data: entries = [], isLoading } = useCalendarEntries(monthKey);
   const { data: items } = useListItems();
-  const { data: teamMembers } = useListTeamMembers();
-  const createAppt = useCreateAppointment();
-  const deleteAppt = useDeleteAppointment();
+  const { data: clients } = useListClients();
+  const createEntry = useCreateEntry();
+  const deleteEntry = useDeleteEntry();
 
   const [form, setForm] = useState({
-    title: "", type: "Client Meeting", scheduledAt: "", duration: "60",
-    location: "", notes: "", clientId: "", itemId: "", assigneeId: "",
+    mode: "project" as "project" | "custom",
+    itemId: "",
+    customTitle: "",
+    startDate: "",
+    days: "1",
+    color: "#b91c1c",
+    notes: "",
   });
 
-  const filtered = appointments?.filter(a => {
-    if (filter === "past") return isPast(new Date(a.scheduledAt));
-    return true;
-  });
+  function openCreate(dateStr?: string) {
+    setPrefillDate(dateStr || "");
+    setForm(f => ({
+      ...f,
+      mode: "project",
+      itemId: "",
+      customTitle: "",
+      startDate: dateStr || format(new Date(), "yyyy-MM-dd"),
+      days: "1",
+      color: "#b91c1c",
+      notes: "",
+    }));
+    setShowCreate(true);
+  }
 
   async function handleCreate() {
-    if (!form.title || !form.scheduledAt) { toast.error("Title and date/time are required"); return; }
+    const days = Math.max(1, Number(form.days) || 1);
+    const startDate = form.startDate;
+    if (!startDate) { toast.error("Start date is required"); return; }
+    const endDate = format(addDays(parseISO(startDate), days - 1), "yyyy-MM-dd");
+
+    let title = form.customTitle.trim();
+    let itemId: number | undefined;
+
+    if (form.mode === "project") {
+      if (!form.itemId) { toast.error("Select a project"); return; }
+      const item = items?.find(i => String(i.id) === form.itemId);
+      if (!item) { toast.error("Project not found"); return; }
+      title = (item as any).siteAddress || item.title;
+      itemId = item.id;
+    } else {
+      if (!title) { toast.error("Title is required"); return; }
+    }
+
     try {
-      await createAppt.mutateAsync({
-        data: {
-          title: form.title,
-          type: form.type,
-          scheduledAt: new Date(form.scheduledAt).toISOString(),
-          duration: form.duration ? Number(form.duration) : undefined,
-          location: form.location || undefined,
-          notes: form.notes || undefined,
-          clientId: form.clientId ? Number(form.clientId) : undefined,
-          itemId: form.itemId ? Number(form.itemId) : undefined,
-          assigneeId: form.assigneeId || undefined,
-        } as Parameters<typeof createAppt.mutateAsync>[0]["data"]
-      });
-      queryClient.invalidateQueries({ queryKey: getListAppointmentsQueryKey() });
-      toast.success("Appointment scheduled");
+      await createEntry.mutateAsync({ itemId, title, startDate, endDate, color: form.color, notes: form.notes || undefined });
+      toast.success("Added to calendar");
       setShowCreate(false);
-      setForm({ title: "", type: "Client Meeting", scheduledAt: "", duration: "60", location: "", notes: "", clientId: "", itemId: "", assigneeId: "" });
     } catch {
-      toast.error("Failed to schedule appointment");
+      toast.error("Failed to add to calendar");
     }
   }
 
   async function handleDelete(id: number) {
-    if (!confirm("Delete this appointment?")) return;
     try {
-      await deleteAppt.mutateAsync({ params: { id } });
-      queryClient.invalidateQueries({ queryKey: getListAppointmentsQueryKey() });
-      toast.success("Appointment deleted");
+      await deleteEntry.mutateAsync(id);
+      toast.success("Removed from calendar");
+      setSelectedEntry(null);
     } catch {
-      toast.error("Failed to delete appointment");
+      toast.error("Failed to remove");
     }
   }
 
+  const weeks = useMemo(() => {
+    const monthStart = startOfMonth(currentMonth);
+    const monthEnd = endOfMonth(currentMonth);
+    const calStart = startOfWeek(monthStart, { weekStartsOn: 1 });
+    const calEnd = endOfWeek(monthEnd, { weekStartsOn: 1 });
+    const days = eachDayOfInterval({ start: calStart, end: calEnd });
+    const result: Date[][] = [];
+    for (let i = 0; i < days.length; i += 7) result.push(days.slice(i, i + 7));
+    return result;
+  }, [currentMonth]);
+
+  function entriesForWeek(weekDays: Date[]): { entry: CalendarEntry; startCol: number; span: number }[] {
+    const weekStart = weekDays[0];
+    const weekEnd = weekDays[6];
+    const result: { entry: CalendarEntry; startCol: number; span: number }[] = [];
+    for (const entry of entries) {
+      const eStart = parseISO(entry.start_date);
+      const eEnd = parseISO(entry.end_date);
+      if (isAfter(eStart, weekEnd) || isBefore(eEnd, weekStart)) continue;
+      const clampedStart = isBefore(eStart, weekStart) ? weekStart : eStart;
+      const clampedEnd = isAfter(eEnd, weekEnd) ? weekEnd : eEnd;
+      const startCol = differenceInCalendarDays(clampedStart, weekStart);
+      const span = differenceInCalendarDays(clampedEnd, clampedStart) + 1;
+      const continuesLeft = isBefore(eStart, weekStart);
+      const continuesRight = isAfter(eEnd, weekEnd);
+      result.push({ entry, startCol, span, ...(continuesLeft ? { continuesLeft: true } : {}), ...(continuesRight ? { continuesRight: true } : {}) } as any);
+    }
+    return result;
+  }
+
+  const DAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
   return (
     <AppShell>
-      <div className="grid gap-6">
+      <div className="flex flex-col h-full gap-4">
+        {/* Header */}
         <div className="flex items-center justify-between">
-          <h1 className="text-2xl font-bold text-slate-900">Appointments</h1>
           <div className="flex items-center gap-3">
-            <div className="flex items-center gap-2">
-              <Filter className="h-4 w-4 text-slate-400" />
-              <Select value={typeFilter} onValueChange={setTypeFilter}>
-                <SelectTrigger className="w-40 h-9"><SelectValue placeholder="All types" /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All types</SelectItem>
-                  {APPOINTMENT_TYPES.map(t => <SelectItem key={t} value={t}>{t}</SelectItem>)}
-                </SelectContent>
-              </Select>
+            <button
+              onClick={() => setCurrentMonth(m => subMonths(m, 1))}
+              className="p-1.5 rounded-md text-slate-500 hover:bg-slate-100 transition-colors"
+            >
+              <ChevronLeft className="h-5 w-5" />
+            </button>
+            <h1 className="text-xl font-bold text-slate-900 min-w-[200px] text-center">
+              {format(currentMonth, "MMMM yyyy")}
+            </h1>
+            <button
+              onClick={() => setCurrentMonth(m => addMonths(m, 1))}
+              className="p-1.5 rounded-md text-slate-500 hover:bg-slate-100 transition-colors"
+            >
+              <ChevronRight className="h-5 w-5" />
+            </button>
+            <button
+              onClick={() => setCurrentMonth(new Date())}
+              className="px-3 py-1.5 text-sm rounded-md border border-slate-200 text-slate-600 hover:bg-slate-50 transition-colors"
+            >
+              Today
+            </button>
+          </div>
+          <Button className="bg-red-700 hover:bg-red-800" onClick={() => openCreate()}>
+            <Plus className="mr-2 h-4 w-4" /> Add to Calendar
+          </Button>
+        </div>
+
+        {/* Calendar grid */}
+        <div className="flex-1 bg-white rounded-xl border border-slate-200 overflow-hidden flex flex-col">
+          {/* Day headers */}
+          <div className="grid grid-cols-7 border-b border-slate-200">
+            {DAY_LABELS.map(d => (
+              <div key={d} className="py-2 text-center text-xs font-semibold text-slate-500 uppercase tracking-wide">
+                {d}
+              </div>
+            ))}
+          </div>
+
+          {/* Weeks */}
+          {isLoading ? (
+            <div className="flex-1 flex items-center justify-center text-slate-400">
+              <CalendarDays className="h-8 w-8 animate-pulse" />
             </div>
-            <div className="flex rounded-md border border-slate-200 overflow-hidden">
-              {(["upcoming", "all", "past"] as const).map(f => (
-                <button key={f} onClick={() => setFilter(f)} className={`px-3 py-1.5 text-sm capitalize transition-colors ${filter === f ? "bg-red-700 text-white" : "bg-white text-slate-600 hover:bg-slate-50"}`}>
-                  {f}
+          ) : (
+            <div className="flex-1 flex flex-col divide-y divide-slate-100">
+              {weeks.map((weekDays, wi) => {
+                const weekEntries = entriesForWeek(weekDays);
+                return (
+                  <div key={wi} className="flex-1 relative min-h-[100px]">
+                    {/* Day number cells */}
+                    <div className="grid grid-cols-7 h-full divide-x divide-slate-100">
+                      {weekDays.map((day, di) => {
+                        const inMonth = isSameMonth(day, currentMonth);
+                        const today = isToday(day);
+                        const dayStr = format(day, "yyyy-MM-dd");
+                        return (
+                          <div
+                            key={di}
+                            className={`relative pt-1 pb-1 px-1 cursor-pointer group transition-colors hover:bg-slate-50 ${!inMonth ? "bg-slate-50/50" : ""}`}
+                            onClick={() => openCreate(dayStr)}
+                          >
+                            <div className="flex justify-between items-start">
+                              <span
+                                className={`inline-flex items-center justify-center h-6 w-6 rounded-full text-xs font-medium transition-colors
+                                  ${today ? "bg-red-700 text-white" : inMonth ? "text-slate-700" : "text-slate-300"}
+                                `}
+                              >
+                                {format(day, "d")}
+                              </span>
+                              <button
+                                className="opacity-0 group-hover:opacity-100 text-slate-300 hover:text-red-600 transition-colors p-0.5 rounded"
+                                onClick={e => { e.stopPropagation(); openCreate(dayStr); }}
+                                title="Add event"
+                              >
+                                <Plus className="h-3 w-3" />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {/* Event bars — absolutely positioned */}
+                    <div className="absolute inset-0 pointer-events-none top-7 px-0">
+                      {weekEntries.map(({ entry, startCol, span, ...rest }, ei) => {
+                        const continuesLeft = (rest as any).continuesLeft;
+                        const continuesRight = (rest as any).continuesRight;
+                        const left = `calc(${(startCol / 7) * 100}% + 2px)`;
+                        const width = `calc(${(span / 7) * 100}% - 4px)`;
+                        return (
+                          <div
+                            key={`${entry.id}-${wi}`}
+                            className="pointer-events-auto absolute flex items-center cursor-pointer group/bar"
+                            style={{
+                              left,
+                              width,
+                              top: `${ei * 22}px`,
+                              height: "20px",
+                            }}
+                            onClick={e => { e.stopPropagation(); setSelectedEntry(entry); }}
+                          >
+                            <div
+                              className="w-full h-full flex items-center px-1.5 text-white text-[11px] font-medium overflow-hidden gap-1 hover:brightness-90 transition-all"
+                              style={{
+                                backgroundColor: entry.color,
+                                borderRadius: continuesLeft ? "0 4px 4px 0" : continuesRight ? "4px 0 0 4px" : "4px",
+                              }}
+                            >
+                              <span className="truncate leading-none">{entry.title}</span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Add to Calendar dialog */}
+      <Dialog open={showCreate} onOpenChange={setShowCreate}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Add to Calendar</DialogTitle>
+          </DialogHeader>
+          <div className="grid gap-4 py-2">
+            {/* Mode toggle */}
+            <div className="flex rounded-lg border border-slate-200 overflow-hidden">
+              {(["project", "custom"] as const).map(m => (
+                <button
+                  key={m}
+                  onClick={() => setForm(f => ({ ...f, mode: m }))}
+                  className={`flex-1 py-2 text-sm font-medium transition-colors ${form.mode === m ? "bg-red-700 text-white" : "bg-white text-slate-600 hover:bg-slate-50"}`}
+                >
+                  {m === "project" ? "From a Project" : "Custom Entry"}
                 </button>
               ))}
             </div>
-            <Button className="bg-red-700 hover:bg-red-800" onClick={() => setShowCreate(true)}>
-              <Plus className="mr-2 h-4 w-4" /> Schedule
-            </Button>
-          </div>
-        </div>
 
-        {isLoading ? (
-          <div className="space-y-3">
-            {[...Array(4)].map((_, i) => <div key={i} className="h-20 bg-slate-100 animate-pulse rounded-lg" />)}
-          </div>
-        ) : filtered && filtered.length > 0 ? (
-          <div className="space-y-3">
-            {filtered.map(appt => {
-              const past = isPast(new Date(appt.scheduledAt));
-              return (
-                <div key={appt.id} data-testid={`card-appointment-${appt.id}`} className={`bg-white border rounded-lg p-4 flex items-start justify-between gap-4 ${past ? "border-slate-200 opacity-75" : "border-slate-200 hover:border-red-300 transition-colors"}`}>
-                  <div className="flex items-start gap-4 flex-1 min-w-0">
-                    <div className={`flex-shrink-0 w-1 self-stretch rounded-full ${past ? "bg-slate-300" : "bg-red-500"}`} />
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 mb-1">
-                        <h3 className="font-semibold text-slate-900 truncate">{appt.title}</h3>
-                        <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium flex-shrink-0 ${typeColors[appt.type] || typeColors.Other}`}>{appt.type}</span>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-slate-500">
-                        <span className="flex items-center gap-1"><Calendar className="h-3.5 w-3.5" />{format(new Date(appt.scheduledAt), "EEE dd MMM yyyy, h:mm a")}</span>
-                        {appt.duration && <span className="flex items-center gap-1"><Clock className="h-3.5 w-3.5" />{appt.duration} min</span>}
-                        {appt.location && <span className="flex items-center gap-1"><MapPin className="h-3.5 w-3.5" />{appt.location}</span>}
-                        {appt.assigneeName && <span className="flex items-center gap-1"><Users className="h-3.5 w-3.5" />{appt.assigneeName}</span>}
-                      </div>
-                      {appt.clientName && <p className="text-xs text-red-700 mt-1 font-medium">{appt.clientName}{appt.itemTitle ? ` · ${appt.itemTitle}` : ""}</p>}
-                      {appt.notes && <p className="text-xs text-slate-500 mt-1 truncate">{appt.notes}</p>}
-                    </div>
-                  </div>
-                  <Button variant="ghost" size="icon" className="h-8 w-8 text-slate-400 hover:text-red-500 hover:bg-red-50 flex-shrink-0" onClick={() => handleDelete(appt.id)}>
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </Button>
-                </div>
-              );
-            })}
-          </div>
-        ) : (
-          <div className="text-center py-16 text-slate-500">
-            <Calendar className="h-10 w-10 mx-auto mb-3 text-slate-300" />
-            <p className="font-medium">No appointments found</p>
-            <p className="text-sm mt-1">Schedule a site visit, survey, or client meeting to get started.</p>
-          </div>
-        )}
-      </div>
-
-      <Dialog open={showCreate} onOpenChange={setShowCreate}>
-        <DialogContent className="max-w-lg">
-          <DialogHeader><DialogTitle>Schedule Appointment</DialogTitle></DialogHeader>
-          <div className="grid gap-4 py-2">
-            <div className="grid gap-1.5">
-              <Label>Title</Label>
-              <Input placeholder="Site visit - Thornton Site" value={form.title} onChange={e => setForm(f => ({ ...f, title: e.target.value }))} data-testid="input-appointment-title" />
-            </div>
-            <div className="grid grid-cols-2 gap-4">
-              <div className="grid gap-1.5">
-                <Label>Type</Label>
-                <Select value={form.type} onValueChange={v => setForm(f => ({ ...f, type: v }))}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>{APPOINTMENT_TYPES.map(t => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent>
-                </Select>
-              </div>
-              <div className="grid gap-1.5">
-                <Label>Duration (min)</Label>
-                <Input type="number" placeholder="60" value={form.duration} onChange={e => setForm(f => ({ ...f, duration: e.target.value }))} />
-              </div>
-            </div>
-            <div className="grid gap-1.5">
-              <Label>Date & Time</Label>
-              <Input type="datetime-local" value={form.scheduledAt} onChange={e => setForm(f => ({ ...f, scheduledAt: e.target.value }))} data-testid="input-appointment-datetime" />
-            </div>
-            <div className="grid gap-1.5">
-              <Label>Location</Label>
-              <Input placeholder="Site address or Teams call" value={form.location} onChange={e => setForm(f => ({ ...f, location: e.target.value }))} />
-            </div>
-            <div className="grid grid-cols-2 gap-4">
-              <div className="grid gap-1.5">
-                <Label>Client</Label>
-                <Select value={form.clientId} onValueChange={v => setForm(f => ({ ...f, clientId: v }))}>
-                  <SelectTrigger><SelectValue placeholder="Select client" /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="">None</SelectItem>
-                    {clients?.map(c => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-              </div>
+            {form.mode === "project" ? (
               <div className="grid gap-1.5">
                 <Label>Project</Label>
-                <Select value={form.itemId} onValueChange={v => setForm(f => ({ ...f, itemId: v }))}>
-                  <SelectTrigger><SelectValue placeholder="Select project" /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="">None</SelectItem>
-                    {items?.map(i => <SelectItem key={i.id} value={String(i.id)}>{i.title}</SelectItem>)}
+                <Select value={form.itemId} onValueChange={v => {
+                  const item = items?.find(i => String(i.id) === v);
+                  const cl = clients?.find(c => c.id === item?.clientId);
+                  const autoColor = "#b91c1c";
+                  setForm(f => ({ ...f, itemId: v, color: autoColor }));
+                }}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select a project…" />
+                  </SelectTrigger>
+                  <SelectContent className="max-h-64">
+                    {items?.map(i => (
+                      <SelectItem key={i.id} value={String(i.id)}>
+                        {(i as any).siteAddress || i.title}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>
+            ) : (
+              <div className="grid gap-1.5">
+                <Label>Title</Label>
+                <Input
+                  placeholder="e.g. Team Training Day"
+                  value={form.customTitle}
+                  onChange={e => setForm(f => ({ ...f, customTitle: e.target.value }))}
+                />
+              </div>
+            )}
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="grid gap-1.5">
+                <Label>Start Date</Label>
+                <Input
+                  type="date"
+                  value={form.startDate}
+                  onChange={e => setForm(f => ({ ...f, startDate: e.target.value }))}
+                />
+              </div>
+              <div className="grid gap-1.5">
+                <Label>Duration (days)</Label>
+                <Input
+                  type="number"
+                  min="1"
+                  placeholder="1"
+                  value={form.days}
+                  onChange={e => setForm(f => ({ ...f, days: e.target.value }))}
+                />
+              </div>
             </div>
+
+            {form.startDate && Number(form.days) > 0 && (
+              <p className="text-xs text-slate-500 -mt-1">
+                Spans <span className="font-medium text-slate-700">{format(parseISO(form.startDate), "d MMM")}</span>
+                {Number(form.days) > 1 && (
+                  <> → <span className="font-medium text-slate-700">{format(addDays(parseISO(form.startDate), Number(form.days) - 1), "d MMM yyyy")}</span></>
+                )}
+                {Number(form.days) === 1 && <span className="font-medium text-slate-700"> · 1 day</span>}
+                {Number(form.days) > 1 && <span className="text-slate-400"> · {form.days} days</span>}
+              </p>
+            )}
+
             <div className="grid gap-1.5">
-              <Label>Assignee</Label>
-              <Select value={form.assigneeId} onValueChange={v => setForm(f => ({ ...f, assigneeId: v }))}>
-                <SelectTrigger><SelectValue placeholder="Select engineer" /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="">Unassigned</SelectItem>
-                  {teamMembers?.map(m => <SelectItem key={m.id} value={m.id}>{m.name}</SelectItem>)}
-                </SelectContent>
-              </Select>
+              <Label>Colour</Label>
+              <div className="flex gap-2 flex-wrap">
+                {PROJECT_COLORS.map(c => (
+                  <button
+                    key={c.value}
+                    onClick={() => setForm(f => ({ ...f, color: c.value }))}
+                    className="h-7 w-7 rounded-full border-2 transition-transform hover:scale-110"
+                    style={{
+                      backgroundColor: c.value,
+                      borderColor: form.color === c.value ? "currentColor" : "transparent",
+                      outline: form.color === c.value ? `2px solid ${c.value}` : "none",
+                      outlineOffset: "2px",
+                    }}
+                    title={c.label}
+                  />
+                ))}
+              </div>
             </div>
+
             <div className="grid gap-1.5">
-              <Label>Notes</Label>
-              <Textarea placeholder="Access instructions, agenda, etc." value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} rows={2} />
+              <Label>Notes <span className="text-slate-400 font-normal">(optional)</span></Label>
+              <Textarea
+                placeholder="Any notes about this calendar entry…"
+                value={form.notes}
+                onChange={e => setForm(f => ({ ...f, notes: e.target.value }))}
+                rows={2}
+              />
             </div>
+
             <div className="flex justify-end gap-2 pt-1">
               <Button variant="outline" onClick={() => setShowCreate(false)}>Cancel</Button>
-              <Button className="bg-red-700 hover:bg-red-800" onClick={handleCreate} disabled={createAppt.isPending} data-testid="button-schedule-appointment">
-                {createAppt.isPending ? "Scheduling..." : "Schedule"}
+              <Button
+                className="bg-red-700 hover:bg-red-800"
+                onClick={handleCreate}
+                disabled={createEntry.isPending}
+              >
+                {createEntry.isPending ? "Adding…" : "Add to Calendar"}
               </Button>
             </div>
           </div>
         </DialogContent>
       </Dialog>
+
+      {/* Entry detail popover */}
+      {selectedEntry && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center" onClick={() => setSelectedEntry(null)}>
+          <div className="bg-white rounded-xl shadow-2xl border border-slate-200 p-5 w-72 relative" onClick={e => e.stopPropagation()}>
+            <button
+              onClick={() => setSelectedEntry(null)}
+              className="absolute top-3 right-3 text-slate-400 hover:text-slate-600"
+            >
+              <X className="h-4 w-4" />
+            </button>
+            <div className="flex items-center gap-2 mb-3">
+              <div className="h-3 w-3 rounded-full flex-shrink-0" style={{ backgroundColor: selectedEntry.color }} />
+              <h3 className="font-semibold text-slate-900 text-sm leading-snug">{selectedEntry.title}</h3>
+            </div>
+            <p className="text-xs text-slate-500 mb-1">
+              <span className="font-medium text-slate-700">{format(parseISO(selectedEntry.start_date), "d MMM yyyy")}</span>
+              {selectedEntry.start_date !== selectedEntry.end_date && (
+                <> → <span className="font-medium text-slate-700">{format(parseISO(selectedEntry.end_date), "d MMM yyyy")}</span></>
+              )}
+            </p>
+            {(() => {
+              const days = differenceInCalendarDays(parseISO(selectedEntry.end_date), parseISO(selectedEntry.start_date)) + 1;
+              return <p className="text-xs text-slate-400 mb-3">{days} {days === 1 ? "day" : "days"}</p>;
+            })()}
+            {selectedEntry.notes && (
+              <p className="text-xs text-slate-600 bg-slate-50 rounded-md p-2 mb-3">{selectedEntry.notes}</p>
+            )}
+            <Button
+              variant="outline"
+              size="sm"
+              className="w-full text-red-600 border-red-200 hover:bg-red-50"
+              onClick={() => handleDelete(selectedEntry.id)}
+              disabled={deleteEntry.isPending}
+            >
+              <Trash2 className="h-3.5 w-3.5 mr-1.5" />
+              Remove from Calendar
+            </Button>
+          </div>
+        </div>
+      )}
     </AppShell>
   );
 }

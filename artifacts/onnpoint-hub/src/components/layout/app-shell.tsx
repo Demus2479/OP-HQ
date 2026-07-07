@@ -14,7 +14,7 @@ const navItems = [
   { name: "Live Projects", href: "/live-projects", icon: Briefcase },
   { type: "divider", label: "Manage" },
   { name: "Clients", href: "/clients", icon: Users },
-  { name: "Appointments", href: "/appointments", icon: Calendar },
+  { name: "Calendar", href: "/appointments", icon: Calendar },
   { name: "Invoices", href: "/invoices", icon: FileText },
   { name: "Team", href: "/team", icon: Users },
   { name: "Settings", href: "/settings", icon: Settings },
