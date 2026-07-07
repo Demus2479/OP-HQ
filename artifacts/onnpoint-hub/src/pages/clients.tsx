@@ -146,7 +146,8 @@ export default function ClientsPage() {
           <div className="grid gap-4 py-2">
             <div className="grid gap-1.5">
               <Label>Name <span className="text-red-500">*</span></Label>
-              <Input value={form.name} onChange={set("name")} placeholder="Full name" autoFocus />
+              <Input value={form.name} onChange={set("name")} placeholder="e.g. Mr Smith or Mr & Mrs Smith" autoFocus />
+              <p className="text-xs text-slate-400">Include title (Mr, Mrs, Dr, etc.) — used in email greetings</p>
             </div>
             <div className="grid gap-1.5">
               <Label>Company</Label>

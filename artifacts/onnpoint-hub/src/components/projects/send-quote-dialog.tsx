@@ -70,8 +70,8 @@ export function SendQuoteDialog({ open, onClose, itemId, itemTitle, prefillEmail
         {!sent ? (
           <div className="space-y-4 py-2">
             <div className="space-y-1.5">
-              <Label>Client name</Label>
-              <Input placeholder="e.g. John Smith" value={name} onChange={e => setName(e.target.value)} />
+              <Label>Client name <span className="text-slate-400 font-normal">(appears in "Dear …" greeting)</span></Label>
+              <Input placeholder="e.g. Mr Smith or Mr & Mrs Smith" value={name} onChange={e => setName(e.target.value)} />
             </div>
             <div className="space-y-1.5">
               <Label>Client email *</Label>
