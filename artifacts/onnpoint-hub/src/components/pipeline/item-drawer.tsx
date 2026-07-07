@@ -9,7 +9,7 @@ import {
   getListItemAttachmentsQueryKey, getListActivityQueryKey, getListItemsQueryKey,
   getGetItemAssigneesQueryKey,
 } from "@workspace/api-client-react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueryClient, useQuery } from "@tanstack/react-query";
 
 const API = import.meta.env.VITE_API_URL ?? "";
 
@@ -169,9 +169,17 @@ export function ItemDrawer({ itemId, onClose }: ItemDrawerProps) {
 
   const quoteToken = useQuoteToken(itemId);
 
-  // Invoice state
-  const [invoices, setInvoices] = useState<InvoiceRecord[]>([]);
-  const [invoicesLoading, setInvoicesLoading] = useState(false);
+  // Invoice state — live via React Query
+  const invoiceQueryKey = ["item-invoices", itemId];
+  const { data: invoices = [], isLoading: invoicesLoading, refetch: refetchInvoices } = useQuery<InvoiceRecord[]>({
+    queryKey: invoiceQueryKey,
+    queryFn: async () => {
+      const r = await fetch(`${API}/api/items/${itemId}/invoices`);
+      if (!r.ok) throw new Error("Failed to fetch invoices");
+      return r.json();
+    },
+    enabled: !!itemId,
+  });
   const [showRaiseModal, setShowRaiseModal] = useState(false);
   const [modalLineItems, setModalLineItems] = useState<ModalLineItem[]>([]);
   const [invoiceIssueDate, setInvoiceIssueDate] = useState(new Date().toISOString().split("T")[0]);
@@ -336,22 +344,6 @@ export function ItemDrawer({ itemId, onClose }: ItemDrawerProps) {
     }
   }
 
-  // Fetch invoices when itemId changes or activeTab is invoices
-  const fetchInvoices = async () => {
-    if (!itemId) return;
-    setInvoicesLoading(true);
-    try {
-      const r = await fetch(`${API}/api/items/${itemId}/invoices`);
-      const data = await r.json();
-      setInvoices(Array.isArray(data) ? data : []);
-    } catch { /* ignore */ }
-    setInvoicesLoading(false);
-  };
-
-  useEffect(() => {
-    if (activeTab === "invoices" && itemId) fetchInvoices();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTab, itemId]);
 
   // Open raise invoice modal: pre-populate from item services
   async function openRaiseModal() {
@@ -402,7 +394,7 @@ export function ItemDrawer({ itemId, onClose }: ItemDrawerProps) {
       if (!resp.ok) throw new Error("Failed");
       toast.success("Invoice created");
       setShowRaiseModal(false);
-      await fetchInvoices();
+      refetchInvoices();
     } catch { toast.error("Failed to create invoice"); }
     setRaisingInvoice(false);
   }
@@ -474,7 +466,7 @@ export function ItemDrawer({ itemId, onClose }: ItemDrawerProps) {
       if (!sendResp.ok) { const e = await sendResp.json(); throw new Error(e.error ?? "Send failed"); }
 
       toast.success("Invoice sent to client");
-      await fetchInvoices();
+      refetchInvoices();
     } catch (e: unknown) {
       toast.error(e instanceof Error ? e.message : "Failed to send invoice");
     }
@@ -487,7 +479,7 @@ export function ItemDrawer({ itemId, onClose }: ItemDrawerProps) {
     try {
       await fetch(`${API}/api/invoices/${invoiceId}/mark-paid`, { method: "PATCH" });
       toast.success("Invoice marked as paid");
-      await fetchInvoices();
+      refetchInvoices();
     } catch { toast.error("Failed to mark as paid"); }
     finally { setMarkingPaidId(null); }
   }
@@ -499,7 +491,7 @@ export function ItemDrawer({ itemId, onClose }: ItemDrawerProps) {
     try {
       await fetch(`${API}/api/invoices/${invoiceId}`, { method: "DELETE" });
       toast.success("Invoice deleted");
-      await fetchInvoices();
+      refetchInvoices();
     } catch { toast.error("Failed to delete invoice"); }
     finally { setDeletingInvoiceId(null); }
   }
