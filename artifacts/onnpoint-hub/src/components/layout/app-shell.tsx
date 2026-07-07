@@ -5,6 +5,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useUpsertTeamMember } from "@workspace/api-client-react";
 import { useEffect, useState } from "react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { BusinessPanel } from "@/components/layout/business-panel";
 
 const navItems = [
   { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
@@ -182,7 +183,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <header className="h-12 bg-white border-b border-slate-200 flex items-center justify-between px-5 shrink-0">
             <h2 className="text-sm font-semibold text-slate-700 tracking-tight">{pageTitle}</h2>
 
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2">
+              <BusinessPanel />
               <div className="relative">
                 <input
                   type="text"
