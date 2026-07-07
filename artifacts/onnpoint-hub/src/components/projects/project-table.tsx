@@ -1719,14 +1719,22 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                               </div>
                             </td>
                           );
-                          if (key === "client") return (
-                            <td key="client" className="px-2 py-2" onClick={e => e.stopPropagation()}>
-                              <BuiltinCell type="select" value={String(item.clientId ?? "")}
-                                onSave={v => saveItemField(item.id, { clientId: v ? Number(v) : null })}
-                                options={[{ value: "", label: "No client" }, ...(clients?.map(c => ({ value: String(c.id), label: c.name })) ?? [])]}
-                              />
-                            </td>
-                          );
+                          if (key === "client") {
+                            const cf = item.customFields as Record<string, unknown> | null;
+                            const contactName = cf?.contactName as string | undefined;
+                            return (
+                              <td key="client" className="px-2 py-2" onClick={e => e.stopPropagation()}>
+                                {item.clientId || !contactName ? (
+                                  <BuiltinCell type="select" value={String(item.clientId ?? "")}
+                                    onSave={v => saveItemField(item.id, { clientId: v ? Number(v) : null })}
+                                    options={[{ value: "", label: "No client" }, ...(clients?.map(c => ({ value: String(c.id), label: c.name })) ?? [])]}
+                                  />
+                                ) : (
+                                  <span className="text-xs text-slate-700 truncate block max-w-[130px]">{contactName}</span>
+                                )}
+                              </td>
+                            );
+                          }
                           if (key === "company") {
                             const cl = clients?.find(c => c.id === item.clientId);
                             const cf = item.customFields as Record<string, unknown> | null;
