@@ -255,7 +255,7 @@ export default function SettingsPage() {
     if (!editingStage) return;
     try {
       if (editingStage.id) {
-        await updateStage.mutateAsync({ data: { name: editingStage.name, color: editingStage.color }, params: { id: editingStage.id } });
+        await updateStage.mutateAsync({ id: editingStage.id, data: { name: editingStage.name, color: editingStage.color } });
       } else {
         await createStage.mutateAsync({ data: { name: editingStage.name, color: editingStage.color } });
       }
@@ -270,7 +270,7 @@ export default function SettingsPage() {
   async function handleDeleteStage(id: number) {
     if (!confirm("Delete this stage? Items in this stage must be moved first.")) return;
     try {
-      await deleteStage.mutateAsync({ params: { id } });
+      await deleteStage.mutateAsync({ id });
       queryClient.invalidateQueries({ queryKey: getListStagesQueryKey() });
       toast.success("Stage deleted");
     } catch {
