@@ -16,7 +16,6 @@ const navItems = [
   { name: "Enquiries", href: "/enquiries", icon: Inbox },
   { name: "Quotes", href: "/quotes", icon: FileSignature },
   { name: "Live Projects", href: "/live-projects", icon: Briefcase },
-  { name: "Calculations", href: "/calculations", icon: Calculator },
   { type: "divider", label: "Manage" },
   { name: "Clients", href: "/clients", icon: Users },
   { name: "Calendar", href: "/appointments", icon: Calendar },
@@ -59,9 +58,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     });
   }
 
-  const pageTitle = (navItems as NavItem[])
-    .filter((i): i is { name: string; href: string; icon: React.ComponentType<{ className?: string }> } => !("type" in i))
-    .find(i => location.startsWith(i.href))?.name || "Dashboard";
+  const topBarPages: { href: string; name: string }[] = [
+    { href: "/planning-data", name: "Planning Data" },
+    { href: "/calculations", name: "Calculations" },
+  ];
+
+  const pageTitle =
+    topBarPages.find(p => location.startsWith(p.href))?.name ||
+    (navItems as NavItem[])
+      .filter((i): i is { name: string; href: string; icon: React.ComponentType<{ className?: string }> } => !("type" in i))
+      .find(i => location.startsWith(i.href))?.name ||
+    "Dashboard";
 
   return (
     <TooltipProvider delayDuration={300}>
@@ -187,22 +194,40 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <header className="h-12 bg-white border-b border-slate-200 flex items-center justify-between px-5 shrink-0">
             <h2 className="text-sm font-semibold text-slate-700 tracking-tight">{pageTitle}</h2>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1">
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Link
                     href="/planning-data"
-                    className={`p-1.5 rounded-md transition-colors ${
+                    className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
                       location.startsWith("/planning-data")
-                        ? "text-red-700 bg-red-50"
-                        : "text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+                        ? "text-red-700 bg-red-50 ring-1 ring-red-200"
+                        : "text-slate-500 hover:text-slate-800 hover:bg-slate-100"
                     }`}
                   >
-                    <MapPin className="h-4 w-4" />
+                    <MapPin className="h-3.5 w-3.5" />
+                    <span>Planning</span>
                   </Link>
                 </TooltipTrigger>
                 <TooltipContent side="bottom">Planning Data</TooltipContent>
               </Tooltip>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Link
+                    href="/calculations"
+                    className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                      location.startsWith("/calculations")
+                        ? "text-red-700 bg-red-50 ring-1 ring-red-200"
+                        : "text-slate-500 hover:text-slate-800 hover:bg-slate-100"
+                    }`}
+                  >
+                    <Calculator className="h-3.5 w-3.5" />
+                    <span>Calculators</span>
+                  </Link>
+                </TooltipTrigger>
+                <TooltipContent side="bottom">Drainage Calculators</TooltipContent>
+              </Tooltip>
+              <div className="w-px h-5 bg-slate-200 mx-1" />
               <BusinessPanel />
               <div className="relative">
                 <input
