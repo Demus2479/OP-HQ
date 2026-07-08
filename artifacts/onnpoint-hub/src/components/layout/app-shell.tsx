@@ -191,17 +191,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <TooltipTrigger asChild>
                   <Link
                     href="/planning-data"
-                    className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors border ${
+                    className={`p-1.5 rounded-md transition-colors ${
                       location.startsWith("/planning-data")
-                        ? "bg-red-700 text-white border-red-700"
-                        : "text-slate-600 border-slate-200 hover:bg-slate-100 hover:text-slate-900"
+                        ? "text-red-700 bg-red-50"
+                        : "text-slate-400 hover:text-slate-700 hover:bg-slate-100"
                     }`}
                   >
-                    <MapPin className="h-3.5 w-3.5 shrink-0" />
-                    <span>Planning Data</span>
+                    <MapPin className="h-4 w-4" />
                   </Link>
                 </TooltipTrigger>
-                <TooltipContent side="bottom">Search UK planning applications</TooltipContent>
+                <TooltipContent side="bottom">Planning Data</TooltipContent>
               </Tooltip>
               <BusinessPanel />
               <div className="relative">
