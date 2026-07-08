@@ -99,6 +99,7 @@ export default function SettingsPage() {
   const createStage = useCreateStage();
   const updateStage = useUpdateStage();
   const deleteStage = useDeleteStage();
+  const reorderStages = useReorderStages();
   const createService = useCreateService();
   const updateService = useUpdateService();
   const deleteService = useDeleteService();
@@ -245,6 +246,40 @@ export default function SettingsPage() {
       toast.success("Settings saved");
     } catch {
       toast.error("Failed to save settings");
+    }
+  }
+
+  const [localStageIds, setLocalStageIds] = useState<number[]>([]);
+  const [dragStageId, setDragStageId] = useState<number | null>(null);
+  const [dragOverStageId, setDragOverStageId] = useState<number | null>(null);
+  useEffect(() => {
+    if (stages) setLocalStageIds(stages.map(s => s.id));
+  }, [stages]);
+  const orderedStages = localStageIds.map(id => stages?.find(s => s.id === id)).filter(Boolean) as typeof stages & NonNullable<typeof stages>;
+
+  function handleStageDragOver(e: React.DragEvent, overId: number) {
+    e.preventDefault();
+    if (dragStageId === null || dragStageId === overId) return;
+    setDragOverStageId(overId);
+    setLocalStageIds(prev => {
+      const ids = [...prev];
+      const from = ids.indexOf(dragStageId);
+      const to = ids.indexOf(overId);
+      if (from === -1 || to === -1) return prev;
+      ids.splice(from, 1);
+      ids.splice(to, 0, dragStageId);
+      return ids;
+    });
+  }
+
+  async function handleStageDrop() {
+    setDragStageId(null);
+    setDragOverStageId(null);
+    try {
+      await reorderStages.mutateAsync({ data: { stageIds: localStageIds } });
+      queryClient.invalidateQueries({ queryKey: getListStagesQueryKey() });
+    } catch {
+      toast.error("Failed to save order");
     }
   }
 
@@ -505,12 +540,20 @@ export default function SettingsPage() {
             <div className="h-32 bg-slate-50 animate-pulse rounded-md" />
           ) : (
             <div className="space-y-2">
-              {stages?.map((stage, idx) => (
-                <div key={stage.id} data-testid={`row-stage-${stage.id}`} className="flex items-center gap-3 py-2 px-3 rounded-md hover:bg-slate-50 border border-slate-100">
-                  <GripVertical className="h-4 w-4 text-slate-300 flex-shrink-0" />
+              {orderedStages?.map((stage) => (
+                <div
+                  key={stage.id}
+                  data-testid={`row-stage-${stage.id}`}
+                  draggable
+                  onDragStart={() => setDragStageId(stage.id)}
+                  onDragOver={e => handleStageDragOver(e, stage.id)}
+                  onDrop={handleStageDrop}
+                  onDragEnd={() => { setDragStageId(null); setDragOverStageId(null); }}
+                  className={`flex items-center gap-3 py-2 px-3 rounded-md border transition-all ${dragStageId === stage.id ? "opacity-40 border-slate-300 bg-slate-50" : dragOverStageId === stage.id ? "border-red-400 bg-red-50" : "hover:bg-slate-50 border-slate-100"}`}
+                >
+                  <GripVertical className="h-4 w-4 text-slate-400 flex-shrink-0 cursor-grab active:cursor-grabbing" />
                   <div className="w-4 h-4 rounded-full flex-shrink-0" style={{ backgroundColor: stage.color }} />
                   <span className="flex-1 font-medium text-slate-800">{stage.name}</span>
-                  <span className="text-xs text-slate-400">Order {idx + 1}</span>
                   <Button variant="ghost" size="icon" className="h-7 w-7 text-slate-400 hover:text-slate-700" onClick={() => { setEditingStage({ id: stage.id, name: stage.name, color: stage.color }); setShowStageDialog(true); }}>
                     <Pencil className="h-3.5 w-3.5" />
                   </Button>
