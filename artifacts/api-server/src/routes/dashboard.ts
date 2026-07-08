@@ -104,6 +104,36 @@ router.get("/dashboard/upcoming-appointments", async (req, res) => {
   }
 });
 
+router.get("/dashboard/invoiced-by-month", async (req, res) => {
+  try {
+    const rows = await db.execute(sql`
+      SELECT
+        TO_CHAR(issue_date, 'YYYY-MM') AS month,
+        SUM(total) AS total_invoiced
+      FROM invoices
+      WHERE issue_date >= (CURRENT_DATE - INTERVAL '11 months')
+        AND status IN ('sent', 'paid')
+      GROUP BY TO_CHAR(issue_date, 'YYYY-MM')
+      ORDER BY month ASC
+    `);
+    const dataMap = new Map<string, number>();
+    for (const row of rows.rows as { month: string; total_invoiced: string }[]) {
+      dataMap.set(row.month, Math.round(Number(row.total_invoiced) * 100) / 100);
+    }
+    const months: { month: string; label: string; totalInvoiced: number }[] = [];
+    const now = new Date();
+    for (let i = 11; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+      const label = d.toLocaleString("en-GB", { month: "short", year: "2-digit" });
+      months.push({ month: key, label, totalInvoiced: dataMap.get(key) ?? 0 });
+    }
+    res.json(months);
+  } catch (err) {
+    res.status(500).json({ error: "Failed to get invoiced by month" });
+  }
+});
+
 router.get("/dashboard/recent-activity", async (req, res) => {
   try {
     const rows = await db.select().from(activityTable).orderBy(desc(activityTable.createdAt)).limit(15);

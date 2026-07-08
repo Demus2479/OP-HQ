@@ -4,6 +4,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from "recharts";
 import { format } from "date-fns";
 import { useLocation } from "wouter";
+import { useQuery } from "@tanstack/react-query";
+
+const API = import.meta.env.VITE_API_URL ?? "";
 
 type StageCount = { stageId: number; stageName: string; boardType: string; color: string; count: number; valueGbp: number };
 
@@ -20,6 +23,10 @@ export default function DashboardPage() {
   const { data: pipelineBreakdown, isLoading: pipelineLoading } = useGetPipelineBreakdown();
   const { data: upcomingEventsRaw, isLoading: appointmentsLoading } = useGetUpcomingAppointments();
   const { data: recentActivity, isLoading: activityLoading } = useGetRecentActivity();
+  const { data: invoicedByMonth, isLoading: invoicedLoading } = useQuery<{ month: string; label: string; totalInvoiced: number }[]>({
+    queryKey: ["invoiced-by-month"],
+    queryFn: () => fetch(`${API}/api/dashboard/invoiced-by-month`).then(r => r.json()),
+  });
 
   const upcomingEvents = upcomingEventsRaw as unknown as Array<{ id: number; title: string; start_date: string; end_date: string; color: string; item_title: string | null; item_site_address: string | null }>;
   const stageCounts = (stats as unknown as { stageCounts?: StageCount[] })?.stageCounts ?? [];
@@ -85,6 +92,43 @@ export default function DashboardPage() {
             <StatsCard title="Draft Invoices" value={stats.draftInvoices} />
           </div>
         ) : null}
+
+        {/* Invoiced by Month */}
+        <Card>
+          <CardHeader>
+            <CardTitle>Invoiced — Last 12 Months</CardTitle>
+          </CardHeader>
+          <CardContent>
+            {invoicedLoading ? (
+              <div className="h-64 bg-slate-100 animate-pulse rounded-md" />
+            ) : invoicedByMonth && invoicedByMonth.length > 0 ? (
+              <div className="h-64">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={invoicedByMonth} margin={{ top: 4, right: 8, left: 8, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
+                    <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fill: "#64748b", fontSize: 11 }} />
+                    <YAxis
+                      axisLine={false}
+                      tickLine={false}
+                      tick={{ fill: "#64748b", fontSize: 11 }}
+                      tickFormatter={(v) => v === 0 ? "£0" : `£${(v / 1000).toFixed(0)}k`}
+                      allowDecimals={false}
+                    />
+                    <Tooltip
+                      cursor={{ fill: "#f8fafc" }}
+                      contentStyle={{ borderRadius: "8px", border: "1px solid #e2e8f0" }}
+                      formatter={(value: number) => [`£${value.toLocaleString("en-GB")}`, "Invoiced"]}
+                      labelFormatter={(label) => label}
+                    />
+                    <Bar dataKey="totalInvoiced" radius={[4, 4, 0, 0]} fill="#b91c1c" />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            ) : (
+              <div className="h-64 flex items-center justify-center text-slate-500 text-sm">No invoiced data in the last 12 months</div>
+            )}
+          </CardContent>
+        </Card>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <Card className="lg:col-span-2">
