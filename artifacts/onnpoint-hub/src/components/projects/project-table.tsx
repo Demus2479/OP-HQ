@@ -20,6 +20,7 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import {
   ChevronDown, ChevronRight, Plus, CalendarDays, ExternalLink,
   MoreHorizontal, Trash2, Pencil, Type, Hash, Calendar, CheckSquare,
@@ -857,7 +858,7 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
   const [showCreate, setShowCreate] = useState(false);
   const [createStageId, setCreateStageId] = useState<number | null>(null);
   useEffect(() => { if (createTrigger && createTrigger > 0) setShowCreate(true); }, [createTrigger]);
-  const [createForm, setCreateForm] = useState({ title: "", clientId: "", priority: "", valueGbp: "", contactName: "", contactEmail: "", contactPhone: "", contactCompany: "", siteAddress: "" });
+  const [createForm, setCreateForm] = useState({ title: "", clientId: "", priority: "", valueGbp: "", contactName: "", contactEmail: "", contactPhone: "", contactCompany: "", siteAddress: "", description: "", dueDate: "", planningRef: "" });
 
   // Inline group name editing
   const [editingGroupId, setEditingGroupId] = useState<number | null>(null);
@@ -1175,7 +1176,18 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
     } else {
       if (!createForm.siteAddress.trim() && !createForm.title.trim()) { toast.error("Site address is required"); return; }
       title = createForm.siteAddress.trim() || createForm.title.trim();
-      extraPayload = { siteAddress: createForm.siteAddress.trim() || null };
+      const customFields: Record<string, unknown> = {};
+      if (createForm.contactName.trim()) customFields.contactName = createForm.contactName.trim();
+      if (createForm.contactEmail.trim()) customFields.contactEmail = createForm.contactEmail.trim().toLowerCase();
+      if (createForm.contactPhone.trim()) customFields.contactPhone = createForm.contactPhone.trim();
+      if (createForm.contactCompany.trim()) customFields.contactCompany = createForm.contactCompany.trim();
+      extraPayload = {
+        siteAddress: createForm.siteAddress.trim() || null,
+        description: createForm.description.trim() || null,
+        dueDate: createForm.dueDate || null,
+        planningRef: createForm.planningRef.trim() || null,
+        customFields: Object.keys(customFields).length > 0 ? customFields : undefined,
+      };
     }
 
     try {
@@ -1191,7 +1203,7 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
       queryClient.invalidateQueries({ queryKey: getListItemsQueryKey() });
       toast.success("Item created");
       setShowCreate(false);
-      setCreateForm({ title: "", clientId: "", priority: "", valueGbp: "", contactName: "", contactEmail: "", contactPhone: "", contactCompany: "", siteAddress: "" });
+      setCreateForm({ title: "", clientId: "", priority: "", valueGbp: "", contactName: "", contactEmail: "", contactPhone: "", contactCompany: "", siteAddress: "", description: "", dueDate: "", planningRef: "" });
     } catch { toast.error("Failed to create item"); }
   }
 
@@ -1977,7 +1989,7 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
 
       {/* Create item dialog */}
       <Dialog open={showCreate} onOpenChange={setShowCreate}>
-        <DialogContent className="max-w-md">
+        <DialogContent className={boardType === "quotes" ? "max-w-2xl max-h-[90vh] overflow-y-auto" : "max-w-md"}>
           <DialogHeader>
             <DialogTitle>
               {boardType === "enquiries" ? "New Enquiry" : boardType === "quotes" ? "New Quote" : "New Item"}
@@ -2009,6 +2021,82 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
               <div className="grid gap-1.5">
                 <Label>Site Address</Label>
                 <Input placeholder="e.g. 14 High Street, Birmingham" value={createForm.siteAddress} onChange={e => setCreateForm(f => ({ ...f, siteAddress: e.target.value }))} onKeyDown={e => e.key === "Enter" && handleCreate()} />
+              </div>
+            </>) : boardType === "quotes" ? (<>
+              {/* Site & Project */}
+              <p className="text-xs font-semibold text-slate-400 uppercase tracking-wide -mb-2">Site Details</p>
+              <div className="grid gap-1.5">
+                <Label>Site Address <span className="text-red-500">*</span></Label>
+                <Input placeholder="e.g. 14 High Street, Birmingham" value={createForm.siteAddress} onChange={e => setCreateForm(f => ({ ...f, siteAddress: e.target.value }))} autoFocus />
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="grid gap-1.5">
+                  <Label>Planning Ref</Label>
+                  <Input placeholder="e.g. 22/01234/FUL" value={createForm.planningRef} onChange={e => setCreateForm(f => ({ ...f, planningRef: e.target.value }))} />
+                </div>
+                <div className="grid gap-1.5">
+                  <Label>Due Date</Label>
+                  <Input type="date" value={createForm.dueDate} onChange={e => setCreateForm(f => ({ ...f, dueDate: e.target.value }))} />
+                </div>
+              </div>
+
+              {/* Client */}
+              <p className="text-xs font-semibold text-slate-400 uppercase tracking-wide -mb-2">Client</p>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="grid gap-1.5">
+                  <Label>Existing Client</Label>
+                  <Select value={createForm.clientId} onValueChange={v => setCreateForm(f => ({ ...f, clientId: v }))}>
+                    <SelectTrigger><SelectValue placeholder="Select client…" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="">None</SelectItem>
+                      {clients?.map(c => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="grid gap-1.5">
+                  <Label>Contact Name</Label>
+                  <Input placeholder="e.g. Mr Smith" value={createForm.contactName} onChange={e => setCreateForm(f => ({ ...f, contactName: e.target.value }))} />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="grid gap-1.5">
+                  <Label>Contact Email</Label>
+                  <Input type="email" placeholder="email@example.com" value={createForm.contactEmail} onChange={e => setCreateForm(f => ({ ...f, contactEmail: e.target.value }))} />
+                </div>
+                <div className="grid gap-1.5">
+                  <Label>Contact Phone</Label>
+                  <Input type="tel" placeholder="07700 900 000" value={createForm.contactPhone} onChange={e => setCreateForm(f => ({ ...f, contactPhone: e.target.value }))} />
+                </div>
+              </div>
+              <div className="grid gap-1.5">
+                <Label>Company</Label>
+                <Input placeholder="e.g. Smith Ltd" value={createForm.contactCompany} onChange={e => setCreateForm(f => ({ ...f, contactCompany: e.target.value }))} />
+              </div>
+
+              {/* Quote Details */}
+              <p className="text-xs font-semibold text-slate-400 uppercase tracking-wide -mb-2">Quote Details</p>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="grid gap-1.5">
+                  <Label>Quote Value (£)</Label>
+                  <Input type="number" placeholder="0.00" value={createForm.valueGbp} onChange={e => setCreateForm(f => ({ ...f, valueGbp: e.target.value }))} />
+                </div>
+                <div className="grid gap-1.5">
+                  <Label>Priority</Label>
+                  <Select value={createForm.priority} onValueChange={v => setCreateForm(f => ({ ...f, priority: v }))}>
+                    <SelectTrigger><SelectValue placeholder="None" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="">None</SelectItem>
+                      <SelectItem value="urgent">Urgent</SelectItem>
+                      <SelectItem value="high">High</SelectItem>
+                      <SelectItem value="medium">Medium</SelectItem>
+                      <SelectItem value="low">Low</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+              <div className="grid gap-1.5">
+                <Label>Description / Scope of Works</Label>
+                <Textarea placeholder="Describe the works, services required, or any notes…" value={createForm.description} onChange={e => setCreateForm(f => ({ ...f, description: e.target.value }))} className="min-h-[80px]" />
               </div>
             </>) : (<>
               <div className="grid gap-1.5">
