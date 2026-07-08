@@ -859,6 +859,9 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
   const [createStageId, setCreateStageId] = useState<number | null>(null);
   useEffect(() => { if (createTrigger && createTrigger > 0) setShowCreate(true); }, [createTrigger]);
   const [createForm, setCreateForm] = useState({ title: "", clientId: "", priority: "", valueGbp: "", contactName: "", contactEmail: "", contactPhone: "", contactCompany: "", siteAddress: "", description: "", dueDate: "", planningRef: "" });
+  const [createSelectedServices, setCreateSelectedServices] = useState<number[]>([]);
+  const { data: servicesCatalog = [] } = useListServices();
+  const setItemServices = useSetItemServices();
 
   // Inline group name editing
   const [editingGroupId, setEditingGroupId] = useState<number | null>(null);
@@ -1191,7 +1194,7 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
     }
 
     try {
-      await createItem.mutateAsync({
+      const item = await createItem.mutateAsync({
         data: {
           title, stageId,
           clientId: createForm.clientId ? Number(createForm.clientId) : undefined,
@@ -1200,9 +1203,13 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
           ...extraPayload,
         } as any,
       });
+      if (createSelectedServices.length > 0) {
+        await setItemServices.mutateAsync({ id: (item as any).id, data: { serviceIds: createSelectedServices } as any });
+      }
       queryClient.invalidateQueries({ queryKey: getListItemsQueryKey() });
       toast.success("Item created");
       setShowCreate(false);
+      setCreateSelectedServices([]);
       setCreateForm({ title: "", clientId: "", priority: "", valueGbp: "", contactName: "", contactEmail: "", contactPhone: "", contactCompany: "", siteAddress: "", description: "", dueDate: "", planningRef: "" });
     } catch { toast.error("Failed to create item"); }
   }
@@ -2095,8 +2102,34 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                 </div>
               </div>
               <div className="grid gap-1.5">
-                <Label>Description / Scope of Works</Label>
-                <Textarea placeholder="Describe the works, services required, or any notes…" value={createForm.description} onChange={e => setCreateForm(f => ({ ...f, description: e.target.value }))} className="min-h-[80px]" />
+                <Label>Scope of Works — Services</Label>
+                <p className="text-xs text-slate-400 -mt-1">Click to select, or add custom notes below.</p>
+                <div className="flex flex-wrap gap-2 p-3 rounded-md border border-input bg-background min-h-[60px]">
+                  {servicesCatalog.map((s: any) => {
+                    const selected = createSelectedServices.includes(s.id);
+                    return (
+                      <button
+                        key={s.id}
+                        type="button"
+                        onClick={() => setCreateSelectedServices(prev =>
+                          selected ? prev.filter(id => id !== s.id) : [...prev, s.id]
+                        )}
+                        className={cn(
+                          "px-2.5 py-1 rounded-full text-xs font-medium border transition-colors",
+                          selected
+                            ? "bg-red-700 text-white border-red-700"
+                            : "bg-white text-slate-600 border-slate-200 hover:border-red-400 hover:text-red-700"
+                        )}
+                      >
+                        {s.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <div className="grid gap-1.5">
+                <Label>Additional Notes</Label>
+                <Textarea placeholder="Any custom scope, special requirements, or notes…" value={createForm.description} onChange={e => setCreateForm(f => ({ ...f, description: e.target.value }))} className="min-h-[72px]" />
               </div>
             </>) : (<>
               <div className="grid gap-1.5">
