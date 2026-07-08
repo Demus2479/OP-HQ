@@ -5,7 +5,7 @@ import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContaine
 import { format } from "date-fns";
 import { useLocation } from "wouter";
 
-type StageCount = { stageId: number; stageName: string; boardType: string; color: string; count: number };
+type StageCount = { stageId: number; stageName: string; boardType: string; color: string; count: number; valueGbp: number };
 
 const BOARD_ORDER = ["enquiries", "quotes", "live-projects"];
 const BOARD_LABELS: Record<string, string> = {
@@ -56,11 +56,14 @@ export default function DashboardPage() {
                 <CardContent className="px-5 pb-4 space-y-2">
                   {group.stages.map(s => (
                     <div key={s.stageId} className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
                         <div className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: s.color }} />
-                        <span className="text-sm text-slate-700">{s.stageName}</span>
+                        <span className="text-sm text-slate-700 truncate">{s.stageName}</span>
+                        {s.valueGbp > 0 && (
+                          <span className="text-xs text-slate-400 whitespace-nowrap">(£{s.valueGbp.toLocaleString("en-GB")})</span>
+                        )}
                       </div>
-                      <span className="text-lg font-bold text-slate-900">{s.count}</span>
+                      <span className="text-lg font-bold text-slate-900 ml-2">{s.count}</span>
                     </div>
                   ))}
                 </CardContent>

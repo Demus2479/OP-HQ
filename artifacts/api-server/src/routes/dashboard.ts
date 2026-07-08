@@ -33,13 +33,17 @@ router.get("/dashboard/stats", async (req, res) => {
     const pipelineValue = allItems.reduce((sum, item) => sum + (item.valueGbp ? Number(item.valueGbp) : 0), 0);
     const overdue = allItems.filter(item => item.dueDate && new Date(item.dueDate) < now).length;
 
-    const stageCounts = stages.map(s => ({
-      stageId: s.id,
-      stageName: s.name,
-      boardType: s.boardType,
-      color: s.color,
-      count: allItems.filter(item => item.stageId === s.id).length,
-    }));
+    const stageCounts = stages.map(s => {
+      const stageItems = allItems.filter(item => item.stageId === s.id);
+      return {
+        stageId: s.id,
+        stageName: s.name,
+        boardType: s.boardType,
+        color: s.color,
+        count: stageItems.length,
+        valueGbp: Math.round(stageItems.reduce((sum, item) => sum + (item.valueGbp ? Number(item.valueGbp) : 0), 0) * 100) / 100,
+      };
+    });
 
     res.json({
       activeProjects,
