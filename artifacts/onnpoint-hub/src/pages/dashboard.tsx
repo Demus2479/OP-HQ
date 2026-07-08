@@ -27,7 +27,7 @@ export default function DashboardPage() {
     queryKey: ["invoiced-by-month"],
     queryFn: () => fetch(`${API}/api/dashboard/invoiced-by-month`).then(r => r.json()),
   });
-  const { data: pipelineActivity, isLoading: activityChartLoading } = useQuery<{ month: string; label: string; enquiries: number; quotesIssued: number; quotesAccepted: number; projects: number }[]>({
+  const { data: pipelineActivity, isLoading: activityChartLoading } = useQuery<{ month: string; label: string; enquiries: number; quotesIssued: number; quotesAccepted: number; projectsInvoiced: number }[]>({
     queryKey: ["pipeline-activity"],
     queryFn: () => fetch(`${API}/api/dashboard/pipeline-activity`).then(r => r.json()),
   });
@@ -120,7 +120,7 @@ export default function DashboardPage() {
                     <Bar dataKey="enquiries" name="Enquiries Received" fill="#3b82f6" radius={[3, 3, 0, 0]} />
                     <Bar dataKey="quotesIssued" name="Quotes Issued" fill="#f59e0b" radius={[3, 3, 0, 0]} />
                     <Bar dataKey="quotesAccepted" name="Quotes Accepted" fill="#10b981" radius={[3, 3, 0, 0]} />
-                    <Bar dataKey="projects" name="Projects Started" fill="#b91c1c" radius={[3, 3, 0, 0]} />
+                    <Bar dataKey="projectsInvoiced" name="Projects Invoiced" fill="#b91c1c" radius={[3, 3, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
