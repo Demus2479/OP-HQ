@@ -1,8 +1,6 @@
 import { AppShell } from "@/components/layout/app-shell";
 import { ProjectTable } from "@/components/projects/project-table";
 import { useListItems, useListStages } from "@workspace/api-client-react";
-import { Button } from "@/components/ui/button";
-import { Plus } from "lucide-react";
 
 export default function LiveProjectsPage() {
   const { data: stages } = useListStages();
@@ -25,9 +23,6 @@ export default function LiveProjectsPage() {
               {totalValue > 0 && ` · £${totalValue.toLocaleString("en-GB")} in pipeline`}
             </p>
           </div>
-          <Button className="bg-red-700 hover:bg-red-800 h-9">
-            <Plus className="mr-2 h-4 w-4" /> New Project
-          </Button>
         </div>
 
         <div className="flex-1 flex flex-col overflow-hidden">
