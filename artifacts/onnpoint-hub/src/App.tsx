@@ -17,6 +17,7 @@ import TeamPage from "@/pages/team";
 import SettingsPage from "@/pages/settings";
 import SignQuotePage from "@/pages/sign-quote";
 import EnquiryFormPage from "@/pages/enquiry-form";
+import PlanningDataPage from "@/pages/planning-data";
 
 const queryClient = new QueryClient();
 
@@ -187,6 +188,7 @@ function ClerkProviderWithRoutes() {
             <Route path="/invoices" component={InvoicesPage} />
             <Route path="/team" component={TeamPage} />
             <Route path="/settings" component={SettingsPage} />
+            <Route path="/planning-data" component={PlanningDataPage} />
             <Route component={NotFoundPage} />
           </Switch>
         </ErrorBoundary>

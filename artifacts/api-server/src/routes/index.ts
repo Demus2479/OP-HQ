@@ -19,6 +19,7 @@ import settingsRouter from "./settings";
 import boardColumnsRouter from "./board-columns";
 import quotesRouter from "./quotes";
 import publicRouter from "./public";
+import planningRouter from "./planning";
 
 const router: IRouter = Router();
 
@@ -42,5 +43,6 @@ router.use(teamRouter);
 router.use(settingsRouter);
 router.use(boardColumnsRouter);
 router.use(quotesRouter);
+router.use(planningRouter);
 
 export default router;
