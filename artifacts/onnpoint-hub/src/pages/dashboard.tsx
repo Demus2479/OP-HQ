@@ -5,13 +5,30 @@ import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContaine
 import { format } from "date-fns";
 import { useLocation } from "wouter";
 
+type StageCount = { stageId: number; stageName: string; boardType: string; color: string; count: number };
+
+const BOARD_ORDER = ["enquiries", "quotes", "live-projects"];
+const BOARD_LABELS: Record<string, string> = {
+  "enquiries": "Enquiries",
+  "quotes": "Quotes",
+  "live-projects": "Live Projects",
+};
+
 export default function DashboardPage() {
   const [, navigate] = useLocation();
   const { data: stats, isLoading: statsLoading } = useGetDashboardStats();
   const { data: pipelineBreakdown, isLoading: pipelineLoading } = useGetPipelineBreakdown();
   const { data: upcomingEventsRaw, isLoading: appointmentsLoading } = useGetUpcomingAppointments();
-  const upcomingEvents = upcomingEventsRaw as unknown as Array<{ id: number; title: string; start_date: string; end_date: string; color: string; item_title: string | null; item_site_address: string | null }>;
   const { data: recentActivity, isLoading: activityLoading } = useGetRecentActivity();
+
+  const upcomingEvents = upcomingEventsRaw as unknown as Array<{ id: number; title: string; start_date: string; end_date: string; color: string; item_title: string | null; item_site_address: string | null }>;
+  const stageCounts = (stats as unknown as { stageCounts?: StageCount[] })?.stageCounts ?? [];
+
+  const groupedStages = BOARD_ORDER.map(bt => ({
+    boardType: bt,
+    label: BOARD_LABELS[bt],
+    stages: stageCounts.filter(s => s.boardType === bt),
+  })).filter(g => g.stages.length > 0);
 
   return (
     <AppShell>
@@ -24,19 +41,42 @@ export default function DashboardPage() {
           </div>
         </div>
 
+        {/* Stage counts by board */}
         {statsLoading ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-            {[...Array(8)].map((_, i) => (
-              <Card key={i} className="animate-pulse bg-slate-100 h-24"></Card>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {[...Array(3)].map((_, i) => <Card key={i} className="animate-pulse bg-slate-100 h-36" />)}
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {groupedStages.map(group => (
+              <Card key={group.boardType} className="overflow-hidden">
+                <CardHeader className="pb-2 pt-4 px-5">
+                  <CardTitle className="text-sm font-semibold text-slate-500 uppercase tracking-wide">{group.label}</CardTitle>
+                </CardHeader>
+                <CardContent className="px-5 pb-4 space-y-2">
+                  {group.stages.map(s => (
+                    <div key={s.stageId} className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <div className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: s.color }} />
+                        <span className="text-sm text-slate-700">{s.stageName}</span>
+                      </div>
+                      <span className="text-lg font-bold text-slate-900">{s.count}</span>
+                    </div>
+                  ))}
+                </CardContent>
+              </Card>
             ))}
           </div>
+        )}
+
+        {/* Key metrics row */}
+        {statsLoading ? (
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            {[...Array(4)].map((_, i) => <Card key={i} className="animate-pulse bg-slate-100 h-24" />)}
+          </div>
         ) : stats ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-            <StatsCard title="Active Projects" value={stats.activeProjects} />
-            <StatsCard title="Pipeline Value" value={`£${stats.pipelineValueGbp?.toLocaleString() || 0}`} />
-            <StatsCard title="Quotes Awaiting" value={stats.quotesAwaitingResponse} />
-            <StatsCard title="Appointments This Week" value={stats.appointmentsThisWeek} />
-            <StatsCard title="Completion Rate" value={`${stats.completionRate}%`} />
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <StatsCard title="Pipeline Value" value={`£${(stats.pipelineValueGbp ?? 0).toLocaleString("en-GB")}`} />
             <StatsCard title="Overdue Items" value={stats.overdueItems} valueClass={stats.overdueItems > 0 ? "text-red-600" : ""} />
             <StatsCard title="Total Clients" value={stats.totalClients} />
             <StatsCard title="Draft Invoices" value={stats.draftInvoices} />
@@ -57,11 +97,11 @@ export default function DashboardPage() {
                     <BarChart data={pipelineBreakdown}>
                       <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
                       <XAxis dataKey="stageName" axisLine={false} tickLine={false} tick={{fill: '#64748b', fontSize: 12}} />
-                      <YAxis axisLine={false} tickLine={false} tick={{fill: '#64748b', fontSize: 12}} />
+                      <YAxis axisLine={false} tickLine={false} tick={{fill: '#64748b', fontSize: 12}} allowDecimals={false} />
                       <Tooltip cursor={{fill: '#f8fafc'}} contentStyle={{borderRadius: '8px', border: '1px solid #e2e8f0'}} />
                       <Bar dataKey="count" radius={[4, 4, 0, 0]}>
                         {pipelineBreakdown.map((entry, index) => (
-                          <Cell key={`cell-${index}`} fill={entry.stageColor || '#0F766E'} />
+                          <Cell key={`cell-${index}`} fill={entry.stageColor || '#b91c1c'} />
                         ))}
                       </Bar>
                     </BarChart>
@@ -115,9 +155,9 @@ export default function DashboardPage() {
 function StatsCard({ title, value, valueClass = "" }: { title: string, value: string | number, valueClass?: string }) {
   return (
     <Card>
-      <CardContent className="p-6">
-        <p className="text-sm font-medium text-slate-500 mb-1">{title}</p>
-        <p className={`text-3xl font-bold text-slate-900 ${valueClass}`}>{value}</p>
+      <CardContent className="p-5">
+        <p className="text-xs font-medium text-slate-500 uppercase tracking-wide mb-1">{title}</p>
+        <p className={`text-2xl font-bold text-slate-900 ${valueClass}`}>{value}</p>
       </CardContent>
     </Card>
   );

@@ -17,36 +17,37 @@ router.get("/dashboard/stats", async (req, res) => {
     weekEnd.setDate(weekStart.getDate() + 7);
 
     const stages = await db.select().from(stagesTable).orderBy(asc(stagesTable.order));
-    const completedStage = stages.find(s => s.name.toLowerCase().includes("complet"));
-    const quotesStage = stages.find(s => s.name.toLowerCase().includes("quot"));
 
-    const [allItemsRes, appointmentsRes, draftInvoicesRes, clientsRes] = await Promise.allSettled([
+    const [allItemsRes, draftInvoicesRes, clientsRes] = await Promise.allSettled([
       db.select({ id: itemsTable.id, stageId: itemsTable.stageId, valueGbp: itemsTable.valueGbp, dueDate: itemsTable.dueDate }).from(itemsTable),
-      db.select().from(appointmentsTable).where(and(gte(appointmentsTable.scheduledAt, weekStart), lte(appointmentsTable.scheduledAt, weekEnd))),
       db.select({ id: invoicesTable.id }).from(invoicesTable).where(eq(invoicesTable.status, "draft")),
       db.select({ id: clientsTable.id }).from(clientsTable),
     ]);
     const allItems = allItemsRes.status === "fulfilled" ? allItemsRes.value : [];
-    const appointments = appointmentsRes.status === "fulfilled" ? appointmentsRes.value : [];
     const draftInvoices = draftInvoicesRes.status === "fulfilled" ? draftInvoicesRes.value : [];
     const clients = clientsRes.status === "fulfilled" ? clientsRes.value : [];
 
-    const completed = completedStage ? allItems.filter(item => item.stageId === completedStage.id) : [];
-    const active = allItems.filter(item => !completedStage || item.stageId !== completedStage.id);
-    const pipelineValue = active.reduce((sum, item) => sum + (item.valueGbp ? Number(item.valueGbp) : 0), 0);
-    const quotesAwaiting = quotesStage ? allItems.filter(item => item.stageId === quotesStage.id).length : 0;
-    const overdue = allItems.filter(item => item.dueDate && new Date(item.dueDate) < now && (!completedStage || item.stageId !== completedStage.id)).length;
-    const completionRate = allItems.length > 0 ? (completed.length / allItems.length) * 100 : 0;
+    const liveStages = stages.filter(s => s.boardType === "live-projects");
+    const liveStageIds = new Set(liveStages.map(s => s.id));
+    const activeProjects = allItems.filter(item => liveStageIds.has(item.stageId)).length;
+    const pipelineValue = allItems.reduce((sum, item) => sum + (item.valueGbp ? Number(item.valueGbp) : 0), 0);
+    const overdue = allItems.filter(item => item.dueDate && new Date(item.dueDate) < now).length;
+
+    const stageCounts = stages.map(s => ({
+      stageId: s.id,
+      stageName: s.name,
+      boardType: s.boardType,
+      color: s.color,
+      count: allItems.filter(item => item.stageId === s.id).length,
+    }));
 
     res.json({
-      activeProjects: active.length,
+      activeProjects,
       pipelineValueGbp: Math.round(pipelineValue * 100) / 100,
-      quotesAwaitingResponse: quotesAwaiting,
-      appointmentsThisWeek: appointments.length,
-      completionRate: Math.round(completionRate * 10) / 10,
       overdueItems: overdue,
       totalClients: clients.length,
       draftInvoices: draftInvoices.length,
+      stageCounts,
     });
   } catch (err) {
     res.status(500).json({ error: "Failed to get dashboard stats" });
