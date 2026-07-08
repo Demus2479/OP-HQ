@@ -1,7 +1,7 @@
 import { AppShell } from "@/components/layout/app-shell";
 import { useGetDashboardStats, useGetPipelineBreakdown, useGetUpcomingAppointments, useGetRecentActivity } from "@workspace/api-client-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from "recharts";
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell, Legend } from "recharts";
 import { format } from "date-fns";
 import { useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
@@ -26,6 +26,10 @@ export default function DashboardPage() {
   const { data: invoicedByMonth, isLoading: invoicedLoading } = useQuery<{ month: string; label: string; totalInvoiced: number }[]>({
     queryKey: ["invoiced-by-month"],
     queryFn: () => fetch(`${API}/api/dashboard/invoiced-by-month`).then(r => r.json()),
+  });
+  const { data: pipelineActivity, isLoading: activityChartLoading } = useQuery<{ month: string; label: string; enquiries: number; quotesIssued: number; quotesAccepted: number; projects: number }[]>({
+    queryKey: ["pipeline-activity"],
+    queryFn: () => fetch(`${API}/api/dashboard/pipeline-activity`).then(r => r.json()),
   });
 
   const upcomingEvents = upcomingEventsRaw as unknown as Array<{ id: number; title: string; start_date: string; end_date: string; color: string; item_title: string | null; item_site_address: string | null }>;
@@ -92,6 +96,39 @@ export default function DashboardPage() {
             <StatsCard title="Draft Invoices" value={stats.draftInvoices} />
           </div>
         ) : null}
+
+        {/* Pipeline Activity by Month */}
+        <Card>
+          <CardHeader>
+            <CardTitle>Pipeline Activity — Last 12 Months</CardTitle>
+          </CardHeader>
+          <CardContent>
+            {activityChartLoading ? (
+              <div className="h-72 bg-slate-100 animate-pulse rounded-md" />
+            ) : pipelineActivity && pipelineActivity.length > 0 ? (
+              <div className="h-72">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={pipelineActivity} margin={{ top: 4, right: 8, left: 8, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
+                    <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fill: "#64748b", fontSize: 11 }} />
+                    <YAxis axisLine={false} tickLine={false} tick={{ fill: "#64748b", fontSize: 11 }} allowDecimals={false} />
+                    <Tooltip
+                      cursor={{ fill: "#f8fafc" }}
+                      contentStyle={{ borderRadius: "8px", border: "1px solid #e2e8f0" }}
+                    />
+                    <Legend wrapperStyle={{ fontSize: "12px", paddingTop: "12px" }} />
+                    <Bar dataKey="enquiries" name="Enquiries Received" fill="#3b82f6" radius={[3, 3, 0, 0]} />
+                    <Bar dataKey="quotesIssued" name="Quotes Issued" fill="#f59e0b" radius={[3, 3, 0, 0]} />
+                    <Bar dataKey="quotesAccepted" name="Quotes Accepted" fill="#10b981" radius={[3, 3, 0, 0]} />
+                    <Bar dataKey="projects" name="Projects Started" fill="#b91c1c" radius={[3, 3, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            ) : (
+              <div className="h-72 flex items-center justify-center text-slate-500 text-sm">No pipeline activity data</div>
+            )}
+          </CardContent>
+        </Card>
 
         {/* Invoiced by Month */}
         <Card>
