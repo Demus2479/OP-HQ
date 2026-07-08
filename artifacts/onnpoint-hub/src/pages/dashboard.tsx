@@ -9,7 +9,8 @@ export default function DashboardPage() {
   const [, navigate] = useLocation();
   const { data: stats, isLoading: statsLoading } = useGetDashboardStats();
   const { data: pipelineBreakdown, isLoading: pipelineLoading } = useGetPipelineBreakdown();
-  const { data: upcomingAppointments, isLoading: appointmentsLoading } = useGetUpcomingAppointments();
+  const { data: upcomingEventsRaw, isLoading: appointmentsLoading } = useGetUpcomingAppointments();
+  const upcomingEvents = upcomingEventsRaw as unknown as Array<{ id: number; title: string; start_date: string; end_date: string; color: string; item_title: string | null; item_site_address: string | null }>;
   const { data: recentActivity, isLoading: activityLoading } = useGetRecentActivity();
 
   return (
@@ -74,30 +75,33 @@ export default function DashboardPage() {
 
           <Card>
             <CardHeader>
-              <CardTitle>Upcoming Appointments</CardTitle>
+              <CardTitle>Upcoming Calendar Events</CardTitle>
             </CardHeader>
             <CardContent>
               {appointmentsLoading ? (
                 <div className="space-y-4">
                   {[...Array(3)].map((_, i) => <div key={i} className="h-12 bg-slate-100 animate-pulse rounded-md"></div>)}
                 </div>
-              ) : upcomingAppointments && upcomingAppointments.length > 0 ? (
-                <div className="space-y-4">
-                  {upcomingAppointments.slice(0, 5).map(app => (
-                    <div key={app.id} className="flex justify-between items-start border-b border-slate-100 pb-3 last:border-0">
-                      <div>
-                        <p className="font-medium text-slate-900 text-sm">{app.title}</p>
-                        <p className="text-xs text-slate-500">{app.clientName}</p>
+              ) : upcomingEvents && upcomingEvents.length > 0 ? (
+                <div className="space-y-3">
+                  {upcomingEvents.slice(0, 5).map(ev => {
+                    const start = format(new Date(ev.start_date + "T00:00:00"), "MMM d");
+                    const end = format(new Date(ev.end_date + "T00:00:00"), "MMM d");
+                    const dateLabel = start === end ? start : `${start} – ${end}`;
+                    return (
+                      <div key={ev.id} className="flex items-start gap-3 border-b border-slate-100 pb-3 last:border-0">
+                        <div className="w-3 h-3 rounded-full mt-1 flex-shrink-0" style={{ backgroundColor: ev.color || "#b91c1c" }} />
+                        <div className="flex-1 min-w-0">
+                          <p className="font-medium text-slate-900 text-sm truncate">{ev.title}</p>
+                          {ev.item_title && <p className="text-xs text-slate-500 truncate">{ev.item_title}</p>}
+                        </div>
+                        <p className="text-xs font-medium text-slate-600 whitespace-nowrap">{dateLabel}</p>
                       </div>
-                      <div className="text-right">
-                        <p className="text-xs font-medium text-slate-900">{format(new Date(app.scheduledAt), 'MMM d, h:mm a')}</p>
-                        <span className="text-[10px] px-2 py-0.5 bg-slate-100 text-slate-600 rounded-full inline-block mt-1">{app.type}</span>
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               ) : (
-                <div className="text-center py-6 text-slate-500 text-sm">No upcoming appointments</div>
+                <div className="text-center py-6 text-slate-500 text-sm">No upcoming calendar events</div>
               )}
             </CardContent>
           </Card>

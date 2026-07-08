@@ -75,22 +75,27 @@ router.get("/dashboard/pipeline-breakdown", async (req, res) => {
 
 router.get("/dashboard/upcoming-appointments", async (req, res) => {
   try {
-    const now = new Date();
-    const appts = await db.select().from(appointmentsTable)
-      .where(gte(appointmentsTable.scheduledAt, now))
-      .orderBy(asc(appointmentsTable.scheduledAt))
-      .limit(10);
-    const enriched = await Promise.all(appts.map(async (appt) => {
-      const [item, client, assignee] = await Promise.all([
-        appt.itemId ? db.select().from(itemsTable).where(eq(itemsTable.id, appt.itemId)).then(r => r[0]) : null,
-        appt.clientId ? db.select().from(clientsTable).where(eq(clientsTable.id, appt.clientId)).then(r => r[0]) : null,
-        appt.assigneeId ? db.select().from(teamMembersTable).where(eq(teamMembersTable.id, appt.assigneeId)).then(r => r[0]) : null,
-      ]);
-      return { ...appt, itemTitle: item?.title ?? null, clientName: client?.name ?? null, assigneeName: assignee?.name ?? null };
-    }));
-    res.json(enriched);
+    const today = new Date().toISOString().split("T")[0];
+    const rows = await db.execute(sql`
+      SELECT
+        ce.id,
+        ce.item_id,
+        ce.title,
+        ce.start_date::text AS start_date,
+        ce.end_date::text AS end_date,
+        ce.color,
+        ce.notes,
+        i.title AS item_title,
+        i.site_address AS item_site_address
+      FROM calendar_entries ce
+      LEFT JOIN items i ON i.id = ce.item_id
+      WHERE ce.end_date >= ${today}
+      ORDER BY ce.start_date ASC
+      LIMIT 10
+    `);
+    res.json(rows.rows);
   } catch (err) {
-    res.status(500).json({ error: "Failed to get upcoming appointments" });
+    res.status(500).json({ error: "Failed to get upcoming calendar events" });
   }
 });
 
