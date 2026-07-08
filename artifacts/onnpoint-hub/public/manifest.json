@@ -1,0 +1,25 @@
+{
+  "name": "OnnPoint Hub",
+  "short_name": "OnnPoint Hub",
+  "description": "Project management for Onn Point Civil Engineering Design Consultancy",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#b91c1c",
+  "orientation": "landscape",
+  "icons": [
+    {
+      "src": "/logo-onn-point.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/logo-onn-point.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

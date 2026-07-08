@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { BusinessPanel } from "@/components/layout/business-panel";
 import { NotificationTicker } from "@/components/layout/notification-ticker";
+import { InstallPrompt } from "@/components/layout/install-prompt";
 
 const navItems = [
   { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
@@ -205,6 +206,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </main>
       </div>
+      <InstallPrompt />
     </TooltipProvider>
   );
 }
