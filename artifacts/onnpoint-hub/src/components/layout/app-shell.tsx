@@ -1,6 +1,7 @@
 import { Link, useLocation } from "wouter";
 import { useClerk, useUser } from "@clerk/react";
 import { LayoutDashboard, Users, Calendar, FileText, Settings, LogOut, Inbox, FileSignature, Briefcase, PanelLeftClose, PanelLeftOpen, MapPin } from "lucide-react";
+
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useUpsertTeamMember } from "@workspace/api-client-react";
 import { useEffect, useState } from "react";
@@ -16,7 +17,6 @@ const navItems = [
   { name: "Quotes", href: "/quotes", icon: FileSignature },
   { name: "Live Projects", href: "/live-projects", icon: Briefcase },
   { type: "divider", label: "Manage" },
-  { name: "Planning Data", href: "/planning-data", icon: MapPin },
   { name: "Clients", href: "/clients", icon: Users },
   { name: "Calendar", href: "/appointments", icon: Calendar },
   { name: "Invoices", href: "/invoices", icon: FileText },
@@ -187,6 +187,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <h2 className="text-sm font-semibold text-slate-700 tracking-tight">{pageTitle}</h2>
 
             <div className="flex items-center gap-2">
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Link
+                    href="/planning-data"
+                    className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors border ${
+                      location.startsWith("/planning-data")
+                        ? "bg-red-700 text-white border-red-700"
+                        : "text-slate-600 border-slate-200 hover:bg-slate-100 hover:text-slate-900"
+                    }`}
+                  >
+                    <MapPin className="h-3.5 w-3.5 shrink-0" />
+                    <span>Planning Data</span>
+                  </Link>
+                </TooltipTrigger>
+                <TooltipContent side="bottom">Search UK planning applications</TooltipContent>
+              </Tooltip>
               <BusinessPanel />
               <div className="relative">
                 <input
