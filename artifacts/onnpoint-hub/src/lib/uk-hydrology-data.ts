@@ -2,6 +2,85 @@
 // Calibrated from Site3D: Region 4, Soil 3, A=0.01ha, SAAR=670mm → QBAR=0.030 l/s
 // Derivation: BASE_K = QBAR_m3s / (A_km2^0.89 × SAAR^1.17) = 3e-5 / 0.5577 = 5.38e-5
 
+// ─── SoilGrids v2.0 (ISRIC) soil lookup ──────────────────────────────────────
+//
+// API: https://rest.isric.org/soilgrids/v2.0/properties/query
+// Returns clay & sand content from 0–5cm depth. d_factor converts raw integer
+// to percentage: clay_% = rawValue / d_factor (typically d_factor = 10).
+//
+// HOST class mapping from clay %:
+//   < 8% clay + >75% sand → Class 1 (very coarse / chalk-like drainage)
+//   8–18% clay            → Class 2 (sandy, freely draining)
+//   18–28% clay           → Class 3 (loam, moderate — the most common)
+//   28–42% clay           → Class 4 (clay loam, slowly permeable)
+//   > 42% clay            → Class 5 (heavy clay / peat)
+//
+// Note: Class 1 strictly requires chalk/oolite bedrock (not just sandy topsoil).
+// The BGS geology WMS can confirm but requires a separate call. SoilGrids alone
+// is sufficient for Classes 2–5 and gives a strong signal for Class 1 candidates.
+
+export interface SoilLookupResult {
+  soilIndex: number;
+  clayPct: number;
+  sandPct: number;
+  confidence: "api" | "fallback";
+  source: string;
+  note?: string;
+}
+
+export async function fetchSoilClass(lat: number, lon: number): Promise<SoilLookupResult> {
+  const url =
+    `https://rest.isric.org/soilgrids/v2.0/properties/query` +
+    `?lon=${lon.toFixed(5)}&lat=${lat.toFixed(5)}` +
+    `&property=clay&property=sand&depth=0-5cm&value=mean`;
+
+  const resp = await fetch(url, {
+    headers: { Accept: "application/json" },
+    signal: AbortSignal.timeout(10000),
+  });
+
+  if (!resp.ok) throw new Error(`SoilGrids ${resp.status}`);
+
+  const data = await resp.json();
+  const layers: any[] = data?.properties?.layers ?? [];
+
+  const clayLayer = layers.find((l: any) => l.name === "clay");
+  const sandLayer = layers.find((l: any) => l.name === "sand");
+
+  const clayRaw = clayLayer?.depths?.[0]?.values?.mean;
+  const sandRaw = sandLayer?.depths?.[0]?.values?.mean;
+  if (clayRaw == null) throw new Error("No clay data returned");
+
+  const dClay = clayLayer?.unit_measure?.d_factor ?? 10;
+  const dSand = sandLayer?.unit_measure?.d_factor ?? 10;
+  const clayPct = clayRaw / dClay;
+  const sandPct = sandRaw != null ? sandRaw / dSand : 50;
+
+  let soilIndex: number;
+  let note: string | undefined;
+  if (clayPct < 8 && sandPct > 75) {
+    soilIndex = 1;
+    note = "Very coarse soil — confirm chalk/limestone geology with BGS for Class 1";
+  } else if (clayPct < 18) {
+    soilIndex = 2;
+  } else if (clayPct < 28) {
+    soilIndex = 3;
+  } else if (clayPct < 42) {
+    soilIndex = 4;
+  } else {
+    soilIndex = 5;
+  }
+
+  return {
+    soilIndex,
+    clayPct: Math.round(clayPct * 10) / 10,
+    sandPct: Math.round(sandPct * 10) / 10,
+    confidence: "api",
+    source: "SoilGrids v2.0 (ISRIC)",
+    note,
+  };
+}
+
 export interface IH124Region {
   id: number;
   name: string;

@@ -17,7 +17,8 @@ import {
 import { generateCalcPdf, loadLogoAsDataUrl, type CalcPdfData } from "@/lib/generateCalcPdf";
 import {
   IH124_REGIONS, SOIL_CLASSES, GF_RETURN_PERIODS, GF_LABELS,
-  calcAllFlows, estimateSAAR, detectRegion,
+  calcAllFlows, estimateSAAR, detectRegion, fetchSoilClass,
+  type SoilLookupResult,
 } from "@/lib/uk-hydrology-data";
 
 const API = import.meta.env.VITE_API_URL ?? "";
@@ -56,7 +57,14 @@ const CALC_DEFS: { id: CalcType; label: string; shortLabel: string; description:
 
 // ─── Site Map Picker ──────────────────────────────────────────────────────────
 
-interface PickedLocation { lat: number; lon: number; saar: number; regionId: number; }
+interface PickedLocation {
+  lat: number;
+  lon: number;
+  saar: number;
+  regionId: number;
+  soilIndex: number;
+  soilData?: SoilLookupResult;
+}
 
 function SiteMapPicker({ open, onClose, onApply }: {
   open: boolean;
@@ -67,12 +75,16 @@ function SiteMapPicker({ open, onClose, onApply }: {
   const mapRef = useRef<any>(null);
   const markerRef = useRef<any>(null);
   const [picked, setPicked] = useState<PickedLocation | null>(null);
+  const [soilLoading, setSoilLoading] = useState(false);
+  const [soilError, setSoilError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) {
       if (mapRef.current) { mapRef.current.remove(); mapRef.current = null; }
       markerRef.current = null;
       setPicked(null);
+      setSoilLoading(false);
+      setSoilError(null);
       return;
     }
     const timer = setTimeout(async () => {
@@ -90,19 +102,35 @@ function SiteMapPicker({ open, onClose, onApply }: {
         maxZoom: 19,
       }).addTo(mapRef.current);
       mapRef.current.setView([53.5, -1.5], 6);
-      mapRef.current.on("click", (e: any) => {
+
+      mapRef.current.on("click", async (e: any) => {
         const { lat, lng } = e.latlng;
         if (markerRef.current) markerRef.current.remove();
         markerRef.current = L.marker([lat, lng]).addTo(mapRef.current);
+
         const saar = estimateSAAR(lat, lng);
         const regionId = detectRegion(lat, lng);
-        setPicked({ lat, lon: lng, saar, regionId });
+
+        // Set instant estimate first, then enrich with soil API
+        setPicked({ lat, lon: lng, saar, regionId, soilIndex: 3 });
+        setSoilLoading(true);
+        setSoilError(null);
+
+        try {
+          const soilData = await fetchSoilClass(lat, lng);
+          setPicked(prev => prev ? { ...prev, soilIndex: soilData.soilIndex, soilData } : prev);
+        } catch (err: any) {
+          setSoilError("SoilGrids unavailable — select class manually after applying");
+        } finally {
+          setSoilLoading(false);
+        }
       });
     }, 200);
     return () => clearTimeout(timer);
   }, [open]);
 
   const regionName = picked ? (IH124_REGIONS.find(r => r.id === picked.regionId)?.name ?? "") : "";
+  const soilClass = picked ? SOIL_CLASSES.find(s => s.id === picked.soilIndex) : null;
 
   return (
     <Dialog open={open} onOpenChange={onClose}>
@@ -114,39 +142,87 @@ function SiteMapPicker({ open, onClose, onApply }: {
         </DialogHeader>
         <div className="space-y-3">
           <p className="text-xs text-slate-500">
-            Click anywhere on the map to auto-detect the IH124 Hydrological Region and estimate SAAR.
-            Soil Class must still be selected manually. All values can be adjusted after applying.
+            Click anywhere on the map. Region and SAAR are detected instantly.
+            Soil class is fetched live from the <span className="font-medium text-slate-600">SoilGrids v2.0 API (ISRIC)</span> using clay &amp; sand content at 0–5cm depth.
           </p>
-          <div ref={mapDivRef} className="w-full h-80 rounded-lg border border-slate-200 overflow-hidden bg-slate-100" />
+          <div ref={mapDivRef} className="w-full h-72 rounded-lg border border-slate-200 overflow-hidden bg-slate-100" />
+
           {picked ? (
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-3 gap-2">
+              {/* SAAR */}
               <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
-                <p className="text-[10px] text-blue-500 font-medium uppercase tracking-wide">Estimated SAAR</p>
-                <p className="text-2xl font-bold text-blue-700 font-mono">{picked.saar}</p>
-                <p className="text-xs text-blue-400">mm/year (approximate)</p>
+                <p className="text-[10px] text-blue-500 font-medium uppercase tracking-wide">Est. SAAR</p>
+                <p className="text-xl font-bold text-blue-700 font-mono">{picked.saar}</p>
+                <p className="text-[10px] text-blue-400">mm/yr · verify FEH</p>
               </div>
+
+              {/* Region */}
               <div className="bg-green-50 border border-green-200 rounded-lg p-3">
-                <p className="text-[10px] text-green-500 font-medium uppercase tracking-wide">Detected Region</p>
-                <p className="text-sm font-bold text-green-700 leading-tight">{regionName}</p>
-                <p className="text-xs text-green-400 mt-0.5">IH124 Hydrological Region</p>
+                <p className="text-[10px] text-green-500 font-medium uppercase tracking-wide">IH124 Region</p>
+                <p className="text-xs font-bold text-green-700 leading-tight">{regionName}</p>
+              </div>
+
+              {/* Soil */}
+              <div className={cn(
+                "rounded-lg p-3 border",
+                soilLoading ? "bg-amber-50 border-amber-200" : soilError ? "bg-slate-50 border-slate-200" : "bg-purple-50 border-purple-200",
+              )}>
+                <p className="text-[10px] font-medium uppercase tracking-wide text-purple-500">
+                  {soilLoading ? "Fetching Soil…" : soilError ? "Soil (fallback)" : "HOST Soil Class"}
+                </p>
+                {soilLoading ? (
+                  <Loader2 className="h-4 w-4 animate-spin text-amber-500 mt-1" />
+                ) : (
+                  <>
+                    <p className="text-sm font-bold text-purple-700 leading-tight">{soilClass?.name}</p>
+                    {picked.soilData && (
+                      <p className="text-[10px] text-purple-400 mt-0.5">
+                        Clay {picked.soilData.clayPct}% · Sand {picked.soilData.sandPct}%
+                      </p>
+                    )}
+                  </>
+                )}
               </div>
             </div>
           ) : (
             <div className="flex items-center gap-2 text-xs text-slate-400 p-3 bg-slate-50 rounded-lg border border-slate-200">
               <MapPin className="h-4 w-4 shrink-0" />
-              Click anywhere on the map to detect site hydrology
+              Click the map — Region &amp; SAAR appear immediately, soil class loads from SoilGrids API
             </div>
           )}
+
+          {/* Notes / errors */}
+          {picked?.soilData?.note && !soilLoading && (
+            <div className="flex gap-2 text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-2.5">
+              <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
+              {picked.soilData.note}
+            </div>
+          )}
+          {soilError && (
+            <div className="flex gap-2 text-xs text-slate-500 bg-slate-50 border border-slate-200 rounded-lg p-2.5">
+              <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
+              {soilError}
+            </div>
+          )}
+          {picked?.soilData && (
+            <p className="text-[10px] text-slate-400">
+              Soil data: {picked.soilData.source} · 0–5cm depth · Clay/sand mapped to IH124 HOST classification
+            </p>
+          )}
         </div>
+
         <div className="flex justify-end gap-2 mt-1">
           <Button variant="outline" size="sm" onClick={onClose}>Cancel</Button>
           <Button
             size="sm"
-            disabled={!picked}
+            disabled={!picked || soilLoading}
             className="bg-red-700 hover:bg-red-800 text-white gap-1.5"
             onClick={() => { if (picked) { onApply(picked); onClose(); } }}
           >
-            <CheckCircle2 className="h-3.5 w-3.5" /> Apply to Project
+            {soilLoading
+              ? <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Fetching soil…</>
+              : <><CheckCircle2 className="h-3.5 w-3.5" /> Apply to Project</>
+            }
           </Button>
         </div>
       </DialogContent>
@@ -897,14 +973,20 @@ function ProjectBar({
   }
 
   function handleMapApply(picked: PickedLocation) {
+    const soilClass = SOIL_CLASSES.find(s => s.id === picked.soilIndex);
     setProject({
       ...project,
       lat: picked.lat,
       lng: picked.lon,
       saar: String(picked.saar),
       regionId: picked.regionId,
+      soilIndex: picked.soilIndex,
     });
-    toast.success(`Site detected: ${IH124_REGIONS.find(r => r.id === picked.regionId)?.name ?? ""} · SAAR ${picked.saar}mm`);
+    const regionName = IH124_REGIONS.find(r => r.id === picked.regionId)?.name ?? "";
+    const soilMsg = picked.soilData
+      ? ` · ${soilClass?.name} (${picked.soilData.clayPct}% clay)`
+      : "";
+    toast.success(`${regionName} · SAAR ${picked.saar}mm${soilMsg}`);
   }
 
   const detectedRegionName = project.regionId
