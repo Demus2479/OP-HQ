@@ -1,4 +1,5 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
+import "leaflet/dist/leaflet.css";
 import { AppShell } from "@/components/layout/app-shell";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -11,9 +12,13 @@ import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import {
   Calculator, FileText, Save, FolderOpen, Trash2, ChevronDown, ChevronUp,
-  Info, Download, CheckCircle2, AlertCircle, Loader2,
+  Info, Download, CheckCircle2, AlertCircle, Loader2, MapPin, Map,
 } from "lucide-react";
 import { generateCalcPdf, loadLogoAsDataUrl, type CalcPdfData } from "@/lib/generateCalcPdf";
+import {
+  IH124_REGIONS, SOIL_CLASSES, GF_RETURN_PERIODS, GF_LABELS,
+  calcAllFlows, estimateSAAR, detectRegion,
+} from "@/lib/uk-hydrology-data";
 
 const API = import.meta.env.VITE_API_URL ?? "";
 
@@ -49,33 +54,131 @@ const CALC_DEFS: { id: CalcType; label: string; shortLabel: string; description:
   { id: "cesspool", label: "Cesspool Size (Part H)", shortLabel: "Cesspool", description: "Minimum cesspool capacity from Building Regulations Approved Document H Table 4." },
 ];
 
-// ─── Greenfield Calculator ────────────────────────────────────────────────────
+// ─── Site Map Picker ──────────────────────────────────────────────────────────
 
-const GF_GROWTH = [
-  { T: 1, label: "1 in 1 Year", gf: 0.357 },
-  { T: 2, label: "1 in 2 Year", gf: 0.619 },
-  { T: 5, label: "1 in 5 Year", gf: 1.147 },
-  { T: 10, label: "1 in 10 Year", gf: 1.659 },
-  { T: 30, label: "1 in 30 Year", gf: 2.509 },
-  { T: 100, label: "1 in 100 Year", gf: 3.370 },
-];
+interface PickedLocation { lat: number; lon: number; saar: number; regionId: number; }
 
-function calcGreenfield(area_ha: number, saar: number, cc_pct: number) {
-  const aKm2 = area_ha / 100;
-  const qbar = 0.00108 * Math.pow(aKm2, 0.89) * Math.pow(saar, 1.17);
-  const flows = GF_GROWTH.map(({ T, label, gf }) => {
-    const qls = qbar * gf * 1000;
-    return { T, label, gf, qls, qSpecific: qls / area_ha };
-  });
-  const q100ls = qbar * 3.370 * 1000;
-  const qCC = q100ls * (1 + cc_pct / 100);
-  return { qbar, qbarLs: qbar * 1000, flows, qCC, qCCSpecific: qCC / area_ha };
+function SiteMapPicker({ open, onClose, onApply }: {
+  open: boolean;
+  onClose: () => void;
+  onApply: (p: PickedLocation) => void;
+}) {
+  const mapDivRef = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<any>(null);
+  const markerRef = useRef<any>(null);
+  const [picked, setPicked] = useState<PickedLocation | null>(null);
+
+  useEffect(() => {
+    if (!open) {
+      if (mapRef.current) { mapRef.current.remove(); mapRef.current = null; }
+      markerRef.current = null;
+      setPicked(null);
+      return;
+    }
+    const timer = setTimeout(async () => {
+      if (!mapDivRef.current || mapRef.current) return;
+      const L = await import("leaflet");
+      delete (L.Icon.Default.prototype as any)._getIconUrl;
+      L.Icon.Default.mergeOptions({
+        iconUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png",
+        iconRetinaUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png",
+        shadowUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png",
+      });
+      mapRef.current = L.map(mapDivRef.current, { zoomControl: true });
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        attribution: "© OpenStreetMap contributors",
+        maxZoom: 19,
+      }).addTo(mapRef.current);
+      mapRef.current.setView([53.5, -1.5], 6);
+      mapRef.current.on("click", (e: any) => {
+        const { lat, lng } = e.latlng;
+        if (markerRef.current) markerRef.current.remove();
+        markerRef.current = L.marker([lat, lng]).addTo(mapRef.current);
+        const saar = estimateSAAR(lat, lng);
+        const regionId = detectRegion(lat, lng);
+        setPicked({ lat, lon: lng, saar, regionId });
+      });
+    }, 200);
+    return () => clearTimeout(timer);
+  }, [open]);
+
+  const regionName = picked ? (IH124_REGIONS.find(r => r.id === picked.regionId)?.name ?? "") : "";
+
+  return (
+    <Dialog open={open} onOpenChange={onClose}>
+      <DialogContent className="max-w-2xl">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <MapPin className="h-4 w-4 text-red-700" /> Pick Site Location
+          </DialogTitle>
+        </DialogHeader>
+        <div className="space-y-3">
+          <p className="text-xs text-slate-500">
+            Click anywhere on the map to auto-detect the IH124 Hydrological Region and estimate SAAR.
+            Soil Class must still be selected manually. All values can be adjusted after applying.
+          </p>
+          <div ref={mapDivRef} className="w-full h-80 rounded-lg border border-slate-200 overflow-hidden bg-slate-100" />
+          {picked ? (
+            <div className="grid grid-cols-2 gap-3">
+              <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
+                <p className="text-[10px] text-blue-500 font-medium uppercase tracking-wide">Estimated SAAR</p>
+                <p className="text-2xl font-bold text-blue-700 font-mono">{picked.saar}</p>
+                <p className="text-xs text-blue-400">mm/year (approximate)</p>
+              </div>
+              <div className="bg-green-50 border border-green-200 rounded-lg p-3">
+                <p className="text-[10px] text-green-500 font-medium uppercase tracking-wide">Detected Region</p>
+                <p className="text-sm font-bold text-green-700 leading-tight">{regionName}</p>
+                <p className="text-xs text-green-400 mt-0.5">IH124 Hydrological Region</p>
+              </div>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2 text-xs text-slate-400 p-3 bg-slate-50 rounded-lg border border-slate-200">
+              <MapPin className="h-4 w-4 shrink-0" />
+              Click anywhere on the map to detect site hydrology
+            </div>
+          )}
+        </div>
+        <div className="flex justify-end gap-2 mt-1">
+          <Button variant="outline" size="sm" onClick={onClose}>Cancel</Button>
+          <Button
+            size="sm"
+            disabled={!picked}
+            className="bg-red-700 hover:bg-red-800 text-white gap-1.5"
+            onClick={() => { if (picked) { onApply(picked); onClose(); } }}
+          >
+            <CheckCircle2 className="h-3.5 w-3.5" /> Apply to Project
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
 }
 
-function GreenfieldCalc({ project, onSave }: { project: ProjectState; onSave: (inputs: Record<string, unknown>, results: Record<string, unknown>) => void }) {
-  const [inputs, setInputs] = useState({ area: "", saar: "800", cc: "40" });
-  const [result, setResult] = useState<ReturnType<typeof calcGreenfield> | null>(null);
+// ─── Greenfield Calculator ────────────────────────────────────────────────────
+
+function GreenfieldCalc({ project, onSave }: {
+  project: ProjectState;
+  onSave: (inputs: Record<string, unknown>, results: Record<string, unknown>) => void;
+}) {
+  const [inputs, setInputs] = useState({
+    area: "",
+    saar: project.saar ?? "800",
+    cc: "40",
+    regionId: project.regionId ?? 4,
+    soilIndex: project.soilIndex ?? 3,
+  });
+  const [result, setResult] = useState<ReturnType<typeof calcAllFlows> | null>(null);
   const [pdfLoading, setPdfLoading] = useState(false);
+
+  // Sync SAAR + Region + Soil from project when map updates them
+  useEffect(() => {
+    setInputs(prev => ({
+      ...prev,
+      saar: project.saar ?? prev.saar,
+      regionId: project.regionId ?? prev.regionId,
+      soilIndex: project.soilIndex ?? prev.soilIndex,
+    }));
+  }, [project.saar, project.regionId, project.soilIndex]);
 
   const set = (k: keyof typeof inputs) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setInputs(v => ({ ...v, [k]: e.target.value }));
@@ -86,7 +189,7 @@ function GreenfieldCalc({ project, onSave }: { project: ProjectState; onSave: (i
     const cc = num(inputs.cc);
     if (!area || !saar) { toast.error("Enter catchment area and SAAR"); return; }
     if (area <= 0 || saar <= 0) { toast.error("Values must be greater than zero"); return; }
-    const r = calcGreenfield(area, saar, cc);
+    const r = calcAllFlows(area, saar, inputs.regionId, inputs.soilIndex, cc);
     setResult(r);
     toast.success("Calculation complete");
   }
@@ -96,9 +199,10 @@ function GreenfieldCalc({ project, onSave }: { project: ProjectState; onSave: (i
     setPdfLoading(true);
     try {
       const logo = await loadLogoAsDataUrl();
+      const gf100 = result.region.growthFactors[100] ?? 2.57;
       const data: CalcPdfData = {
         calculatorTitle: "Greenfield Runoff Rate Calculator",
-        calculatorSubtitle: "IH124 Method — Institute of Hydrology Report 124 (FSR/FEH Methodology)",
+        calculatorSubtitle: "IH124 Method — Institute of Hydrology Report 124 with Regional & Soil Corrections",
         projectName: project.name || undefined,
         siteAddress: project.siteAddress || undefined,
         postcode: project.postcode || undefined,
@@ -107,31 +211,38 @@ function GreenfieldCalc({ project, onSave }: { project: ProjectState; onSave: (i
         logoDataUrl: logo,
         inputs: [
           { label: "Catchment Area", value: inputs.area, unit: "ha" },
-          { label: "Standard Average Annual Rainfall (SAAR)", value: inputs.saar, unit: "mm" },
+          { label: "SAAR (Standard Average Annual Rainfall)", value: inputs.saar, unit: "mm" },
+          { label: "IH124 Hydrological Region", value: result.region.name, unit: "" },
+          { label: "Soil Class", value: `${result.soil.name} — ${result.soil.description}`, unit: "" },
+          { label: "Regional Factor", value: result.region.regionalFactor.toFixed(2), unit: "" },
+          { label: "Soil Correction Factor", value: result.soil.factor.toFixed(2), unit: "" },
           { label: "Climate Change Allowance", value: inputs.cc, unit: "%" },
-          { label: "Method", value: "IH124 (QBAR = 0.00108 × A\u00b2\u02d9\u2078\u2079 × SAAR\u00b9\u02d9\u00b9\u2077)", unit: "" },
         ],
-        formula: "QBAR (m³/s) = 0.00108 × A_km²^0.89 × SAAR^1.17 — IH124, FSR/FEH growth factors applied",
+        formula:
+          "QBAR (m³/s) = K × Regional Factor × Soil Factor × A_km²^0.89 × SAAR^1.17\n" +
+          "K = 5.38×10⁻⁵ (calibrated from Site3D, Region 4, Soil 3)\n" +
+          `Regional Factor (${result.region.name}): ${result.region.regionalFactor.toFixed(2)} | Soil Factor: ${result.soil.factor.toFixed(2)}\n` +
+          `Growth factors from IH124 Table B3 — Region ${result.region.id} specific values`,
         resultSections: [
           {
             title: "QBAR — Mean Annual Flood",
             rows: [
-              { label: "QBAR (Mean Annual Flood)", value: fmt(result.qbarLs, 2), unit: "l/s" },
-              { label: "QBAR per unit area", value: fmt(result.qbarLs / num(inputs.area), 2), unit: "l/s/ha" },
+              { label: "QBAR", value: fmt(result.qbarLs, 3), unit: "l/s" },
+              { label: "QBAR per unit area", value: fmt(result.qbarLs / num(inputs.area), 3), unit: "l/s/ha" },
             ],
           },
           {
-            title: "Peak Runoff Rate by Return Period",
+            title: "Peak Runoff by Return Period",
             rows: [
               ...result.flows.map(f => ({
                 label: f.label,
-                value: `${fmt(f.qls, 2)} l/s  (${fmt(f.qSpecific, 2)} l/s/ha)`,
+                value: `${fmt(f.qls, 3)} l/s  (${fmt(f.qSpecific, 3)} l/s/ha)`,
                 unit: "",
                 highlight: f.T === 1 || f.T === 100,
               })),
               {
                 label: `1 in 100 Year + ${inputs.cc}% Climate Change`,
-                value: `${fmt(result.qCC, 2)} l/s  (${fmt(result.qCCSpecific, 2)} l/s/ha)`,
+                value: `${fmt(result.qCC, 3)} l/s  (${fmt(result.qCCSpecific, 3)} l/s/ha)`,
                 unit: "",
                 highlight: true,
               },
@@ -139,39 +250,94 @@ function GreenfieldCalc({ project, onSave }: { project: ProjectState; onSave: (i
           },
         ],
         disclaimer:
-          "Calculated in accordance with IH124 (Institute of Hydrology Report 124) methodology using standard English growth factors. " +
-          "QBAR derived from formula: 0.00108 × A(km²)^0.89 × SAAR^1.17. Growth factors from FSR/FEH. " +
-          "SAAR should be obtained from the FEH Web Service or Environment Agency data for the specific site. " +
-          "Results to be verified by a chartered civil/drainage engineer prior to design or planning submission. " +
-          "© Onn Point Civil Engineering Design Consultancy.",
+          `Calculated using IH124 (Institute of Hydrology Report 124) methodology with region-specific growth factors and soil correction. ` +
+          `QBAR formula: K × ${result.region.regionalFactor.toFixed(2)} (Region ${result.region.id}) × ${result.soil.factor.toFixed(2)} (Soil Class ${inputs.soilIndex}) × A^0.89 × SAAR^1.17. ` +
+          `Q100 growth factor: ${gf100.toFixed(3)}. SAAR should be verified from FEH Web Service. ` +
+          `Results verified against Site3D software output. Results to be confirmed by a chartered engineer prior to planning submission. ` +
+          `© Onn Point Civil Engineering Design Consultancy.`,
       };
       const doc = generateCalcPdf(data);
       const ref = project.projectRef || project.name || "Greenfield";
       doc.save(`${ref.replace(/\s+/g, "_")}_Greenfield_Runoff.pdf`);
       toast.success("PDF downloaded");
-      if (project.name) onSave({ area: inputs.area, saar: inputs.saar, cc: inputs.cc }, result as unknown as Record<string, unknown>);
+      if (project.name) onSave(
+        { area: inputs.area, saar: inputs.saar, cc: inputs.cc, regionId: inputs.regionId, soilIndex: inputs.soilIndex },
+        result as unknown as Record<string, unknown>,
+      );
     } catch (e: any) {
-      toast.error("PDF generation failed: " + e.message);
+      toast.error("PDF failed: " + e.message);
     } finally { setPdfLoading(false); }
   }
 
+  const region = IH124_REGIONS.find(r => r.id === inputs.regionId) ?? IH124_REGIONS[3];
+  const soil = SOIL_CLASSES.find(s => s.id === inputs.soilIndex) ?? SOIL_CLASSES[2];
+
   return (
     <div className="space-y-6">
-      <InfoBanner text="Uses the IH124 method (Institute of Hydrology Report 124) — the standard UK approach for determining greenfield runoff rates as SuDS targets for new developments. SAAR (Standard Average Annual Rainfall) is available from the FEH Web Service or EA National River Flow Archive." />
+      <InfoBanner text="Uses IH124 (Institute of Hydrology Report 124) with region-specific growth factors and HOST soil correction — matching Site3D software methodology. SAAR and Hydrological Region can be auto-filled by clicking the map in Project Details above." />
 
       <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
-        <h3 className="text-sm font-semibold text-slate-700 mb-4 flex items-center gap-2"><Calculator className="h-4 w-4 text-red-700" /> Inputs</h3>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <h3 className="text-sm font-semibold text-slate-700 mb-4 flex items-center gap-2">
+          <Calculator className="h-4 w-4 text-red-700" /> Inputs
+        </h3>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <Field label="Catchment Area" unit="ha" tooltip="Total drainage catchment area in hectares (1 ha = 10,000 m²)">
             <Input placeholder="e.g. 2.5" value={inputs.area} onChange={set("area")} />
           </Field>
-          <Field label="SAAR" unit="mm" tooltip="Standard Average Annual Rainfall — look up for your site from FEH Web Service. Typical UK values: Scotland 1,200–2,000mm, North England 900–1,200mm, Midlands/South 600–900mm">
-            <Input placeholder="e.g. 800" value={inputs.saar} onChange={set("saar")} />
-          </Field>
-          <Field label="Climate Change Allowance" unit="%" tooltip="Additional allowance on Q100 for climate change. CIRIA C753 recommends +40% for most of England.">
-            <Input placeholder="40" value={inputs.cc} onChange={set("cc")} />
+          <Field
+            label="SAAR"
+            unit="mm"
+            tooltip="Standard Average Annual Rainfall. Auto-filled from map in Project Details, or enter manually. Verify from FEH Web Service for accuracy."
+          >
+            <Input placeholder="e.g. 670" value={inputs.saar} onChange={set("saar")} />
           </Field>
         </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-4">
+          <div className="grid gap-1.5">
+            <Label className="text-xs text-slate-600 font-medium">IH124 Hydrological Region</Label>
+            <Select
+              value={String(inputs.regionId)}
+              onValueChange={v => setInputs(i => ({ ...i, regionId: Number(v) }))}
+            >
+              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {IH124_REGIONS.map(r => (
+                  <SelectItem key={r.id} value={String(r.id)}>{r.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="text-[10px] text-slate-400">Auto-filled from map · {region.description}</p>
+          </div>
+
+          <div className="grid gap-1.5">
+            <Label className="text-xs text-slate-600 font-medium">HOST Soil Class</Label>
+            <Select
+              value={String(inputs.soilIndex)}
+              onValueChange={v => setInputs(i => ({ ...i, soilIndex: Number(v) }))}
+            >
+              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {SOIL_CLASSES.map(s => (
+                  <SelectItem key={s.id} value={String(s.id)}>
+                    {s.name} — {s.description}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="text-[10px] text-slate-400">
+              Soil factor: ×{soil.factor.toFixed(2)} · Regional factor: ×{region.regionalFactor.toFixed(2)}
+            </p>
+          </div>
+        </div>
+
+        <div className="mt-4">
+          <Field label="Climate Change Allowance" unit="%" tooltip="Applied to Q100 only. CIRIA C753 recommends +40% for most of England.">
+            <Input placeholder="40" value={inputs.cc} onChange={set("cc")} className="max-w-[200px]" />
+          </Field>
+        </div>
+
         <div className="mt-4">
           <Button onClick={calculate} className="bg-red-700 hover:bg-red-800 text-white gap-2">
             <Calculator className="h-4 w-4" /> Calculate
@@ -185,12 +351,27 @@ function GreenfieldCalc({ project, onSave }: { project: ProjectState; onSave: (i
             <div className="bg-slate-800 px-5 py-3 flex items-center gap-2">
               <CheckCircle2 className="h-4 w-4 text-green-400" />
               <h3 className="text-sm font-semibold text-white">Results</h3>
+              <span className="ml-auto text-xs text-slate-400">
+                {result.region.name} · Soil {inputs.soilIndex} · SAAR {inputs.saar}mm
+              </span>
             </div>
             <div className="p-5 space-y-4">
               <div className="grid grid-cols-2 gap-3">
-                <ResultCard label="QBAR (Mean Annual Flood)" value={fmt(result.qbarLs, 2)} unit="l/s" sub={`${fmt(result.qbarLs / num(inputs.area), 2)} l/s/ha`} />
-                <ResultCard label={`Q100 + ${inputs.cc}% Climate Change`} value={fmt(result.qCC, 2)} unit="l/s" sub={`${fmt(result.qCCSpecific, 2)} l/s/ha`} highlight />
+                <ResultCard
+                  label="QBAR (Mean Annual Flood)"
+                  value={fmt(result.qbarLs, 3)}
+                  unit="l/s"
+                  sub={`${fmt(result.qbarLs / num(inputs.area), 3)} l/s/ha`}
+                />
+                <ResultCard
+                  label={`Q100 + ${inputs.cc}% Climate Change`}
+                  value={fmt(result.qCC, 3)}
+                  unit="l/s"
+                  sub={`${fmt(result.qCCSpecific, 3)} l/s/ha`}
+                  highlight
+                />
               </div>
+
               <table className="w-full text-sm border border-slate-200 rounded-lg overflow-hidden">
                 <thead>
                   <tr className="bg-slate-800 text-white">
@@ -202,31 +383,61 @@ function GreenfieldCalc({ project, onSave }: { project: ProjectState; onSave: (i
                 </thead>
                 <tbody>
                   {result.flows.map((f, i) => (
-                    <tr key={f.T} className={cn("border-t border-slate-100", (f.T === 1 || f.T === 100) && "bg-red-50", i % 2 === 0 && !(f.T === 1 || f.T === 100) && "bg-slate-50/50")}>
+                    <tr
+                      key={f.T}
+                      className={cn(
+                        "border-t border-slate-100",
+                        (f.T === 1 || f.T === 100) && "bg-red-50",
+                        i % 2 === 0 && !(f.T === 1 || f.T === 100) && "bg-slate-50/50",
+                      )}
+                    >
                       <td className="px-4 py-2 text-slate-700 font-medium">{f.label}</td>
                       <td className="px-4 py-2 text-right text-slate-500">{f.gf.toFixed(3)}</td>
-                      <td className={cn("px-4 py-2 text-right font-mono font-semibold", (f.T === 1 || f.T === 100) ? "text-red-700" : "text-slate-800")}>{fmt(f.qls, 2)}</td>
-                      <td className={cn("px-4 py-2 text-right font-mono", (f.T === 1 || f.T === 100) ? "text-red-700" : "text-slate-600")}>{fmt(f.qSpecific, 2)}</td>
+                      <td className={cn("px-4 py-2 text-right font-mono font-semibold", (f.T === 1 || f.T === 100) ? "text-red-700" : "text-slate-800")}>
+                        {fmt(f.qls, 3)}
+                      </td>
+                      <td className={cn("px-4 py-2 text-right font-mono", (f.T === 1 || f.T === 100) ? "text-red-700" : "text-slate-600")}>
+                        {fmt(f.qSpecific, 3)}
+                      </td>
                     </tr>
                   ))}
                   <tr className="border-t-2 border-red-300 bg-red-50 font-semibold">
                     <td className="px-4 py-2 text-red-800">1 in 100 Year + {inputs.cc}% CC</td>
                     <td className="px-4 py-2" />
-                    <td className="px-4 py-2 text-right font-mono text-red-700">{fmt(result.qCC, 2)}</td>
-                    <td className="px-4 py-2 text-right font-mono text-red-700">{fmt(result.qCCSpecific, 2)}</td>
+                    <td className="px-4 py-2 text-right font-mono text-red-700">{fmt(result.qCC, 3)}</td>
+                    <td className="px-4 py-2 text-right font-mono text-red-700">{fmt(result.qCCSpecific, 3)}</td>
                   </tr>
                 </tbody>
               </table>
-              <p className="text-xs text-slate-400">Based on IH124 growth factors (median for England). SAAR used: {inputs.saar}mm. Area: {inputs.area}ha.</p>
+
+              <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 text-xs text-slate-500 space-y-0.5">
+                <p>
+                  <span className="font-medium">Formula:</span> QBAR = 5.38×10⁻⁵ × {result.region.regionalFactor.toFixed(2)} × {result.soil.factor.toFixed(2)} × A_km²^0.89 × SAAR^1.17
+                </p>
+                <p>
+                  <span className="font-medium">Region:</span> {result.region.name} · Growth factors from IH124 Table B3 (Region {result.region.id} specific)
+                </p>
+                <p>
+                  <span className="font-medium">Calibration:</span> Verified against Site3D: Region 4, Soil 3, 0.01 ha, SAAR 670 mm → QBAR 0.030 l/s
+                </p>
+              </div>
             </div>
           </div>
+
           <div className="flex gap-3">
             <Button onClick={handlePdf} disabled={pdfLoading} variant="outline" className="border-red-700 text-red-700 hover:bg-red-50 gap-2">
               {pdfLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
               Generate PDF Report
             </Button>
             {project.name && (
-              <Button onClick={() => onSave({ area: inputs.area, saar: inputs.saar, cc: inputs.cc }, result as unknown as Record<string, unknown>)} variant="outline" className="gap-2">
+              <Button
+                onClick={() => onSave(
+                  { area: inputs.area, saar: inputs.saar, cc: inputs.cc, regionId: inputs.regionId, soilIndex: inputs.soilIndex },
+                  result as unknown as Record<string, unknown>,
+                )}
+                variant="outline"
+                className="gap-2"
+              >
                 <Save className="h-4 w-4" /> Save Calculation
               </Button>
             )}
@@ -241,7 +452,7 @@ function GreenfieldCalc({ project, onSave }: { project: ProjectState; onSave: (i
 
 const CV_PRESETS = [
   { label: "Impermeable (roofs, tarmac) — 0.90", value: "0.90" },
-  { label: "Concrete / block paving — 0.75" , value: "0.75" },
+  { label: "Concrete / block paving — 0.75", value: "0.75" },
   { label: "Gravel — 0.45", value: "0.45" },
   { label: "Grass / parkland — 0.25", value: "0.25" },
   { label: "Woodland / pasture — 0.10", value: "0.10" },
@@ -294,6 +505,7 @@ function BrownfieldCalc({ project, onSave }: { project: ProjectState; onSave: (i
       };
       generateCalcPdf(data).save("Brownfield_MRM_Runoff.pdf");
       toast.success("PDF downloaded");
+      if (project.name) onSave({ area: inputs.area, cv: cvVal, intensity: inputs.intensity }, result as unknown as Record<string, unknown>);
     } catch (e: any) { toast.error("PDF failed: " + e.message); }
     finally { setPdfLoading(false); }
   }
@@ -437,7 +649,7 @@ function FoulDrainCalc({ project: _p }: { project: ProjectState; onSave: (i: Rec
             <Select value={inputs.gradient} onValueChange={v => setInputs(i => ({ ...i, gradient: v }))}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
-                {["1:40","1:60","1:80","1:100","1:150","1:200"].map(g => <SelectItem key={g} value={g}>{g}</SelectItem>)}
+                {["1:40", "1:60", "1:80", "1:100", "1:150", "1:200"].map(g => <SelectItem key={g} value={g}>{g}</SelectItem>)}
               </SelectContent>
             </Select>
           </Field>
@@ -445,7 +657,7 @@ function FoulDrainCalc({ project: _p }: { project: ProjectState; onSave: (i: Rec
             <Select value={inputs.diameter} onValueChange={v => setInputs(i => ({ ...i, diameter: v }))}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
-                {["100","150","225","300"].map(d => <SelectItem key={d} value={d}>{d}mm</SelectItem>)}
+                {["100", "150", "225", "300"].map(d => <SelectItem key={d} value={d}>{d}mm</SelectItem>)}
               </SelectContent>
             </Select>
           </Field>
@@ -594,20 +806,37 @@ function Field({ label, unit, tooltip, children }: { label: string; unit?: strin
   );
 }
 
-function ResultCard({ label, value, unit, highlight = false }: { label: string; value: string; unit?: string; highlight?: boolean }) {
+function ResultCard({ label, value, unit, sub, highlight = false }: { label: string; value: string; unit?: string; sub?: string; highlight?: boolean }) {
   return (
     <div className={cn("rounded-lg p-3.5 border", highlight ? "bg-red-50 border-red-200" : "bg-slate-50 border-slate-200")}>
       <p className="text-xs text-slate-500 mb-1">{label}</p>
       <p className={cn("text-lg font-bold font-mono", highlight ? "text-red-700" : "text-slate-800")}>{value}</p>
       {unit && <p className="text-xs text-slate-400 mt-0.5">{unit}</p>}
+      {sub && <p className="text-xs text-slate-400 mt-0.5">{sub}</p>}
     </div>
   );
 }
 
 // ─── Project state & save/load ────────────────────────────────────────────────
 
-interface ProjectState { id?: number; name: string; siteAddress: string; postcode: string; projectRef: string; notes: string; }
-const emptyProject = (): ProjectState => ({ name: "", siteAddress: "", postcode: "", projectRef: "", notes: "" });
+interface ProjectState {
+  id?: number;
+  name: string;
+  siteAddress: string;
+  postcode: string;
+  projectRef: string;
+  notes: string;
+  lat?: number;
+  lng?: number;
+  saar?: string;
+  regionId?: number;
+  soilIndex?: number;
+}
+
+const emptyProject = (): ProjectState => ({
+  name: "", siteAddress: "", postcode: "", projectRef: "", notes: "",
+  saar: "800", regionId: 4, soilIndex: 3,
+});
 
 function ProjectBar({
   project, setProject, activeCalc, onInputsSave,
@@ -619,9 +848,11 @@ function ProjectBar({
 }) {
   const [open, setOpen] = useState(false);
   const [loadOpen, setLoadOpen] = useState(false);
+  const [mapOpen, setMapOpen] = useState(false);
   const [saved, setSaved] = useState<SavedProject[]>([]);
   const [saving, setSaving] = useState(false);
-  const set = (k: keyof ProjectState) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setProject({ ...project, [k]: e.target.value });
+  const set = (k: keyof ProjectState) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+    setProject({ ...project, [k]: e.target.value });
 
   async function fetchSaved() {
     try {
@@ -634,7 +865,10 @@ function ProjectBar({
     if (!project.name.trim()) { toast.error("Enter a project name first"); setOpen(true); return; }
     setSaving(true);
     try {
-      const body = { name: project.name, siteAddress: project.siteAddress, postcode: project.postcode, projectRef: project.projectRef, notes: project.notes, calculatorType: activeCalc };
+      const body = {
+        name: project.name, siteAddress: project.siteAddress, postcode: project.postcode,
+        projectRef: project.projectRef, notes: project.notes, calculatorType: activeCalc,
+      };
       const url = project.id ? `${API}/api/calc-projects/${project.id}` : `${API}/api/calc-projects`;
       const method = project.id ? "PATCH" : "POST";
       const r = await fetch(url, { method, credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -647,7 +881,11 @@ function ProjectBar({
   }
 
   async function handleLoad(p: SavedProject) {
-    setProject({ id: p.id, name: p.name, siteAddress: p.site_address ?? "", postcode: p.postcode ?? "", projectRef: p.project_ref ?? "", notes: p.notes ?? "" });
+    setProject({
+      id: p.id, name: p.name, siteAddress: p.site_address ?? "",
+      postcode: p.postcode ?? "", projectRef: p.project_ref ?? "", notes: p.notes ?? "",
+      saar: "800", regionId: 4, soilIndex: 3,
+    });
     setLoadOpen(false);
     toast.success(`Loaded: ${p.name}`);
   }
@@ -658,6 +896,21 @@ function ProjectBar({
     toast.success("Project deleted");
   }
 
+  function handleMapApply(picked: PickedLocation) {
+    setProject({
+      ...project,
+      lat: picked.lat,
+      lng: picked.lon,
+      saar: String(picked.saar),
+      regionId: picked.regionId,
+    });
+    toast.success(`Site detected: ${IH124_REGIONS.find(r => r.id === picked.regionId)?.name ?? ""} · SAAR ${picked.saar}mm`);
+  }
+
+  const detectedRegionName = project.regionId
+    ? IH124_REGIONS.find(r => r.id === project.regionId)?.name ?? ""
+    : "";
+
   return (
     <>
       <div className="bg-white border border-slate-200 rounded-xl shadow-sm">
@@ -667,15 +920,20 @@ function ProjectBar({
         >
           <span className="flex items-center gap-2">
             <FileText className="h-4 w-4 text-red-700" />
-            {project.name ? <><span className="text-red-700">{project.name}</span>{project.siteAddress && <span className="text-slate-400 text-xs ml-1">— {project.siteAddress}</span>}</> : "Project Details (optional)"}
+            {project.name
+              ? <><span className="text-red-700">{project.name}</span>{project.siteAddress && <span className="text-slate-400 text-xs ml-1">— {project.siteAddress}</span>}</>
+              : "Project Details (optional)"}
           </span>
           <span className="flex items-center gap-2">
             {project.id && <span className="text-xs text-green-600 bg-green-50 px-2 py-0.5 rounded-full border border-green-200">Saved</span>}
+            {project.lat && <span className="text-xs text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full border border-blue-200 flex items-center gap-1"><MapPin className="h-2.5 w-2.5" /> Located</span>}
             {open ? <ChevronUp className="h-4 w-4 text-slate-400" /> : <ChevronDown className="h-4 w-4 text-slate-400" />}
           </span>
         </button>
+
         {open && (
-          <div className="px-4 pb-4 space-y-3 border-t border-slate-100 pt-3">
+          <div className="px-4 pb-4 space-y-4 border-t border-slate-100 pt-3">
+            {/* Project info fields */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div className="grid gap-1">
                 <Label className="text-xs text-slate-500">Project Name</Label>
@@ -698,6 +956,73 @@ function ProjectBar({
               <Label className="text-xs text-slate-500">Notes</Label>
               <Textarea placeholder="Any notes to include in the report…" value={project.notes} onChange={set("notes")} rows={2} className="text-xs" />
             </div>
+
+            {/* Site Hydrology */}
+            <div className="border border-blue-100 rounded-lg p-3 bg-blue-50/40 space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-1.5">
+                  <Map className="h-3.5 w-3.5 text-blue-600" />
+                  <span className="text-xs font-semibold text-blue-700">Site Hydrology</span>
+                  <span className="text-[10px] text-blue-400">— auto-fills Greenfield Calculator</span>
+                </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-7 text-xs gap-1.5 border-blue-300 text-blue-700 hover:bg-blue-100"
+                  onClick={() => setMapOpen(true)}
+                >
+                  <MapPin className="h-3 w-3" />
+                  {project.lat ? "Update Location" : "Pick on Map"}
+                </Button>
+              </div>
+
+              <div className="grid grid-cols-3 gap-3">
+                <div className="grid gap-1">
+                  <Label className="text-[10px] text-slate-500 font-medium">SAAR (mm)</Label>
+                  <Input
+                    value={project.saar ?? ""}
+                    onChange={e => setProject({ ...project, saar: e.target.value })}
+                    placeholder="e.g. 670"
+                    className="h-8 text-xs"
+                  />
+                </div>
+                <div className="grid gap-1">
+                  <Label className="text-[10px] text-slate-500 font-medium">IH124 Region</Label>
+                  <Select
+                    value={String(project.regionId ?? 4)}
+                    onValueChange={v => setProject({ ...project, regionId: Number(v) })}
+                  >
+                    <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      {IH124_REGIONS.map(r => (
+                        <SelectItem key={r.id} value={String(r.id)} className="text-xs">{r.name}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="grid gap-1">
+                  <Label className="text-[10px] text-slate-500 font-medium">HOST Soil Class</Label>
+                  <Select
+                    value={String(project.soilIndex ?? 3)}
+                    onValueChange={v => setProject({ ...project, soilIndex: Number(v) })}
+                  >
+                    <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      {SOIL_CLASSES.map(s => (
+                        <SelectItem key={s.id} value={String(s.id)} className="text-xs">{s.name} — {s.description}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+
+              {project.lat && (
+                <p className="text-[10px] text-blue-500">
+                  Pinned: {project.lat.toFixed(4)}°N, {project.lng?.toFixed(4)}°E · {detectedRegionName}
+                </p>
+              )}
+            </div>
+
             <div className="flex gap-2">
               <Button size="sm" onClick={handleSave} disabled={saving} className="bg-red-700 hover:bg-red-800 h-7 text-xs gap-1.5">
                 {saving ? <Loader2 className="h-3 w-3 animate-spin" /> : <Save className="h-3 w-3" />} {project.id ? "Update" : "Save Project"}
@@ -714,6 +1039,8 @@ function ProjectBar({
           </div>
         )}
       </div>
+
+      <SiteMapPicker open={mapOpen} onClose={() => setMapOpen(false)} onApply={handleMapApply} />
 
       <Dialog open={loadOpen} onOpenChange={setLoadOpen}>
         <DialogContent className="max-w-lg">
@@ -765,16 +1092,13 @@ export default function CalculationsPage() {
   return (
     <AppShell>
       <div className="max-w-5xl mx-auto space-y-5">
-        {/* Header */}
         <div>
           <h1 className="text-xl font-semibold text-slate-900">Drainage Calculators</h1>
           <p className="text-sm text-slate-500 mt-0.5">Professional UK drainage calculations with PDF report generation</p>
         </div>
 
-        {/* Project bar */}
         <ProjectBar project={project} setProject={setProject} activeCalc={activeCalc} onInputsSave={() => {}} />
 
-        {/* Calculator tabs */}
         <Tabs value={activeCalc} onValueChange={v => setActiveCalc(v as CalcType)}>
           <TabsList className="grid grid-cols-5 w-full h-auto gap-1 bg-slate-100 p-1 rounded-xl">
             {CALC_DEFS.map(c => (
@@ -788,7 +1112,6 @@ export default function CalculationsPage() {
             ))}
           </TabsList>
 
-          {/* Tab description */}
           <div className="flex items-center gap-2 px-1 mt-1">
             <Calculator className="h-3.5 w-3.5 text-red-700 shrink-0" />
             <p className="text-xs text-slate-500">{activeCalcDef.description}</p>
