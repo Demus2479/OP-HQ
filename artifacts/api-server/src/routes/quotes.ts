@@ -440,19 +440,23 @@ router.post("/quotes/:token/sign", async (req, res) => {
 
     // Update client invoicing details if provided and a client exists
     if (invoicingDetails && data.client?.id) {
-      const updates: Record<string, string> = {};
-      if (invoicingDetails.name) updates.name = invoicingDetails.name;
-      if (invoicingDetails.company) updates.company = invoicingDetails.company;
-      if (invoicingDetails.address) updates.address = invoicingDetails.address;
-      if (invoicingDetails.email) updates.email = invoicingDetails.email;
-      if (invoicingDetails.phone) updates.phone = invoicingDetails.phone;
-      if (Object.keys(updates).length > 0) {
-        await db.update(clientsTable).set({ ...updates, updatedAt: new Date() }).where(eq(clientsTable.id, data.client.id));
-      }
+      await db.update(clientsTable).set({
+        ...(invoicingDetails.name    ? { name:    invoicingDetails.name    } : {}),
+        ...(invoicingDetails.company ? { company: invoicingDetails.company } : {}),
+        ...(invoicingDetails.address ? { address: invoicingDetails.address } : {}),
+        ...(invoicingDetails.email   ? { email:   invoicingDetails.email   } : {}),
+        ...(invoicingDetails.phone   ? { phone:   invoicingDetails.phone   } : {}),
+        updatedAt: new Date(),
+      }).where(eq(clientsTable.id, data.client.id));
     }
 
     const allStages = await db.select().from(stagesTable).orderBy(stagesTable.order);
-    const approvedStage = allStages.find(s => s.boardType === "quotes" && s.name.toLowerCase().includes("approv"));
+    // Find the "Approved" stage — exclude "Pending Client Approval" which also contains "approv"
+    const approvedStage = allStages.find(s =>
+      s.boardType === "quotes" &&
+      s.name.toLowerCase().includes("approv") &&
+      !s.name.toLowerCase().includes("pending")
+    );
     const firstLiveStage = allStages.find(s => s.boardType === "live-projects");
 
     // Move to Approved Quotes stage first
