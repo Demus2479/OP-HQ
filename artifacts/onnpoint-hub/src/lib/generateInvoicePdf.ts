@@ -142,18 +142,20 @@ export function generateInvoicePdf(data: InvoicePdfData): jsPDF {
     doc.setFont("helvetica", "bold");
     doc.setFontSize(10);
     doc.setTextColor(...slate900);
-    doc.text("PROJECT", rightCol, ry); ry += 6;
+    doc.text("PROJECT DETAILS", rightCol, ry); ry += 6;
     doc.setFont("helvetica", "normal");
     doc.setFontSize(10);
     doc.text(data.projectTitle, rightCol, ry); ry += 5;
+    doc.setFontSize(9);
+    doc.setTextColor(...slate500);
+    doc.text(`Ref No: ${data.invoiceNumber}`, rightCol, ry); ry += 5;
     if (data.siteAddress) {
-      doc.setFontSize(9);
-      doc.setTextColor(...slate500);
+      doc.text("Site:", rightCol, ry); ry += 4.5;
       const slines = doc.splitTextToSize(data.siteAddress, 80);
-      doc.text(slines, rightCol, ry);
-      doc.setTextColor(...slate900);
-      doc.setFontSize(10);
+      doc.text(slines, rightCol, ry); ry += slines.length * 4.5;
     }
+    doc.setTextColor(...slate900);
+    doc.setFontSize(10);
     y = Math.max(y, ry + 5);
   }
 

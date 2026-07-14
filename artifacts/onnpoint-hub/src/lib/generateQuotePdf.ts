@@ -127,9 +127,17 @@ export function generateQuotePdf(data: QuotePdfData): jsPDF {
   doc.setFont("helvetica", "normal");
   doc.setFontSize(10);
   doc.text(data.projectTitle, rightCol, ry); ry += 5;
+  if (data.quoteRef) {
+    doc.setFontSize(9);
+    doc.setTextColor(...slate500);
+    doc.text(`Ref No: ${data.quoteRef}`, rightCol, ry); ry += 5;
+    doc.setTextColor(...slate900);
+    doc.setFontSize(10);
+  }
   if (data.siteAddress) {
     doc.setFontSize(9);
     doc.setTextColor(...slate500);
+    doc.text("Site:", rightCol, ry); ry += 4.5;
     const slines = doc.splitTextToSize(data.siteAddress, 80);
     doc.text(slines, rightCol, ry); ry += slines.length * 4.5;
     doc.setTextColor(...slate900);
