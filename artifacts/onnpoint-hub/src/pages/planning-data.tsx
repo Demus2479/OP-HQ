@@ -4,41 +4,45 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { MapPin, Search, ExternalLink, FileText, AlertCircle, Loader2, Map, List, Building2, Trees, Landmark, Shield, BookOpen } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { MapPin, Search, ExternalLink, Calendar, FileText, AlertCircle, Loader2, Map, List } from "lucide-react";
 import { cn } from "@/lib/utils";
 import "leaflet/dist/leaflet.css";
 
 const API = import.meta.env.VITE_API_URL ?? "";
+const PLANIT_API = "https://www.planit.org.uk/api/applics/json";
 
-interface ConstraintResult {
+interface PlanningResult {
   uid: string;
   reference: string;
   address: string;
   description: string;
-  dataset: string;
-  datasetLabel: string;
-  statusNorm: string;
+  status: string;
+  statusNorm: "approved" | "refused" | "pending" | "withdrawn" | "other";
   dateReceived: string | null;
+  decisionDate: string | null;
   url: string | null;
+  distance: number | null;
   lat: number | null;
   lng: number | null;
 }
 
-const DATASET_STYLES: Record<string, { bg: string; text: string; dot: string; icon: React.ReactNode }> = {
-  "listed-building-outline":  { bg: "bg-amber-50",  text: "text-amber-700",  dot: "bg-amber-500",  icon: <Building2 className="h-3 w-3" /> },
-  "conservation-area":        { bg: "bg-green-50",  text: "text-green-700",  dot: "bg-green-500",  icon: <Shield className="h-3 w-3" /> },
-  "tree-preservation-order":  { bg: "bg-emerald-50",text: "text-emerald-700",dot: "bg-emerald-500",icon: <Trees className="h-3 w-3" /> },
-  "scheduled-monument":       { bg: "bg-purple-50", text: "text-purple-700", dot: "bg-purple-500", icon: <Landmark className="h-3 w-3" /> },
-  "article-4-direction-area": { bg: "bg-orange-50", text: "text-orange-700", dot: "bg-orange-500", icon: <BookOpen className="h-3 w-3" /> },
+const STATUS_STYLES: Record<string, { bg: string; text: string; dot: string }> = {
+  approved:  { bg: "bg-green-50",  text: "text-green-700",  dot: "bg-green-500" },
+  refused:   { bg: "bg-red-50",    text: "text-red-700",    dot: "bg-red-500" },
+  pending:   { bg: "bg-amber-50",  text: "text-amber-700",  dot: "bg-amber-400" },
+  withdrawn: { bg: "bg-slate-100", text: "text-slate-600",  dot: "bg-slate-400" },
+  other:     { bg: "bg-slate-100", text: "text-slate-600",  dot: "bg-slate-400" },
 };
 
-const DOT_COLORS: Record<string, string> = {
-  "listed-building-outline":  "#d97706",
-  "conservation-area":        "#16a34a",
-  "tree-preservation-order":  "#059669",
-  "scheduled-monument":       "#7c3aed",
-  "article-4-direction-area": "#ea580c",
-};
+function normaliseStatus(raw: string): PlanningResult["statusNorm"] {
+  const s = (raw || "").toLowerCase();
+  if (s.includes("permit") || s.includes("approv") || s.includes("grant") || s.includes("allowed")) return "approved";
+  if (s.includes("refus") || s.includes("reject") || s.includes("dismiss")) return "refused";
+  if (s.includes("withdraw") || s.includes("abandon")) return "withdrawn";
+  if (s.includes("pending") || s.includes("current") || s.includes("received") || s.includes("valid") || s.includes("undecided")) return "pending";
+  return "other";
+}
 
 function fmtDate(d: string | null) {
   if (!d) return "—";
@@ -46,24 +50,32 @@ function fmtDate(d: string | null) {
   catch { return d; }
 }
 
-function DatasetBadge({ dataset, label }: { dataset: string; label: string }) {
-  const s = DATASET_STYLES[dataset] ?? { bg: "bg-slate-100", text: "text-slate-600", dot: "bg-slate-400", icon: null };
+function fmtDist(m: number | null) {
+  if (m === null) return null;
+  return m < 1000 ? `${Math.round(m)}m` : `${(m / 1000).toFixed(2)}km`;
+}
+
+function StatusBadge({ norm, label }: { norm: string; label: string }) {
+  const s = STATUS_STYLES[norm] ?? STATUS_STYLES.other;
   return (
     <span className={cn("inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium", s.bg, s.text)}>
-      {s.icon}
+      <span className={cn("w-1.5 h-1.5 rounded-full shrink-0", s.dot)} />
       {label}
     </span>
   );
 }
 
-function PlanningMap({ results, highlighted, onHighlight }: {
-  results: ConstraintResult[];
+function PlanningMap({ results, center, radiusKm, highlighted, onHighlight }: {
+  results: PlanningResult[];
+  center: { lat: number; lng: number } | null;
+  radiusKm: number;
   highlighted: string | null;
   onHighlight: (uid: string | null) => void;
 }) {
   const mapRef = useRef<any>(null);
   const mapDivRef = useRef<HTMLDivElement>(null);
   const markersRef = useRef<Map<string, any>>(new Map());
+  const circleRef = useRef<any>(null);
 
   useEffect(() => {
     async function initMap() {
@@ -88,46 +100,77 @@ function PlanningMap({ results, highlighted, onHighlight }: {
   }, []);
 
   useEffect(() => {
-    async function updateMarkers() {
+    async function updateMap() {
       const L = await import("leaflet");
       if (!mapRef.current) return;
+
+      // Clear markers
       markersRef.current.forEach(m => m.remove());
       markersRef.current.clear();
+      if (circleRef.current) { circleRef.current.remove(); circleRef.current = null; }
+
+      // Draw radius circle
+      if (center) {
+        circleRef.current = L.circle([center.lat, center.lng], {
+          radius: radiusKm * 1000,
+          color: "#b91c1c",
+          weight: 1.5,
+          fillColor: "#b91c1c",
+          fillOpacity: 0.07,
+        }).addTo(mapRef.current);
+
+        // Centre pin
+        const centerIcon = L.divIcon({
+          className: "",
+          html: `<div style="width:12px;height:12px;border-radius:50%;background:#b91c1c;border:2px solid white;box-shadow:0 1px 4px rgba(0,0,0,.4)"></div>`,
+          iconSize: [12, 12],
+          iconAnchor: [6, 6],
+        });
+        L.marker([center.lat, center.lng], { icon: centerIcon }).addTo(mapRef.current);
+      }
+
       const withCoords = results.filter(r => r.lat && r.lng);
-      if (!withCoords.length) return;
-      const bounds: [number, number][] = [];
+      const bounds: [number, number][] = center ? [[center.lat, center.lng]] : [];
 
       withCoords.forEach(r => {
-        const color = DOT_COLORS[r.dataset] ?? "#94a3b8";
+        const dotColor = r.statusNorm === "approved" ? "#16a34a"
+          : r.statusNorm === "refused" ? "#dc2626"
+          : r.statusNorm === "pending" ? "#d97706"
+          : "#94a3b8";
+
         const icon = L.divIcon({
           className: "",
-          html: `<div style="width:26px;height:26px;border-radius:50% 50% 50% 0;background:${color};transform:rotate(-45deg);border:2px solid white;box-shadow:0 1px 4px rgba(0,0,0,.3)"></div>`,
-          iconSize: [26, 26],
-          iconAnchor: [13, 26],
-          popupAnchor: [0, -28],
+          html: `<div style="width:28px;height:28px;border-radius:50% 50% 50% 0;background:${dotColor};transform:rotate(-45deg);border:2px solid white;box-shadow:0 1px 4px rgba(0,0,0,.3)"></div>`,
+          iconSize: [28, 28],
+          iconAnchor: [14, 28],
+          popupAnchor: [0, -30],
         });
+
         const marker = L.marker([r.lat!, r.lng!], { icon })
           .addTo(mapRef.current)
           .bindPopup(`
-            <div style="min-width:200px;font-family:inherit">
-              <p style="font-size:11px;font-weight:600;color:${color};margin:0 0 4px">${r.datasetLabel}</p>
-              <p style="font-size:12px;font-weight:600;color:#0f172a;margin:0 0 4px">${r.address}</p>
-              <p style="font-size:10px;color:#64748b;margin:0 0 6px">Ref: ${r.reference}</p>
-              ${r.dateReceived ? `<p style="font-size:10px;color:#64748b;margin:0 0 4px">Since: ${fmtDate(r.dateReceived)}</p>` : ""}
-              ${r.url ? `<a href="${r.url}" target="_blank" rel="noopener" style="font-size:10px;color:#2563eb">View on planning.data.gov.uk →</a>` : ""}
+            <div style="min-width:220px;font-family:inherit">
+              <p style="font-size:11px;font-weight:600;color:#0f172a;margin:0 0 4px">${r.reference || r.uid}</p>
+              <p style="font-size:11px;color:#475569;margin:0 0 4px">${r.address}</p>
+              <p style="font-size:10px;color:#64748b;margin:0 0 6px">${r.description.slice(0, 100)}${r.description.length > 100 ? "…" : ""}</p>
+              <span style="font-size:10px;font-weight:600;color:${dotColor}">${r.status}</span>
+              ${r.url ? `<br/><a href="${r.url}" target="_blank" rel="noopener" style="font-size:10px;color:#2563eb">View on council site →</a>` : ""}
             </div>
           `)
           .on("click", () => onHighlight(r.uid));
+
         markersRef.current.set(r.uid, marker);
         bounds.push([r.lat!, r.lng!]);
       });
 
       if (bounds.length > 0) {
         mapRef.current.fitBounds(bounds, { padding: [40, 40], maxZoom: 15 });
+      } else if (center) {
+        mapRef.current.setView([center.lat, center.lng], 14);
       }
     }
-    updateMarkers();
-  }, [results]);
+    updateMap();
+  }, [results, center, radiusKm]);
 
   useEffect(() => {
     if (!highlighted) return;
@@ -140,14 +183,16 @@ function PlanningMap({ results, highlighted, onHighlight }: {
 
 export default function PlanningDataPage() {
   const [postcode, setPostcode] = useState("");
-  const [radius, setRadius] = useState("1");
-  const [type, setType] = useState("all");
+  const [radius, setRadius] = useState("0.5");
+  const [status, setStatus] = useState("all");
+  const [days, setDays] = useState("90");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [results, setResults] = useState<ConstraintResult[] | null>(null);
+  const [corsBlocked, setCorsBlocked] = useState(false);
+  const [results, setResults] = useState<PlanningResult[] | null>(null);
   const [total, setTotal] = useState(0);
-  const [councilName, setCouncilName] = useState<string | null>(null);
-  const [planItUrl, setPlanItUrl] = useState<string | null>(null);
+  const [center, setCenter] = useState<{ lat: number; lng: number } | null>(null);
+  const [planItLink, setPlanItLink] = useState<string | null>(null);
   const [highlighted, setHighlighted] = useState<string | null>(null);
   const [view, setView] = useState<"list" | "map">("list");
 
@@ -156,25 +201,83 @@ export default function PlanningDataPage() {
     if (!pc) { setError("Please enter a postcode"); return; }
     setLoading(true);
     setError(null);
+    setCorsBlocked(false);
     setResults(null);
-    setPlanItUrl(null);
-    setCouncilName(null);
+    setPlanItLink(null);
+    setCenter(null);
 
-    const params = new URLSearchParams({ postcode: pc, radius, type });
     try {
-      const resp = await fetch(`${API}/api/planning/search?${params}`, { credentials: "include" });
-      const json = await resp.json();
-      if (!resp.ok) throw new Error(json.error || `Error ${resp.status}`);
-      setResults(json.results ?? []);
-      setTotal(json.total ?? json.count ?? 0);
-      setCouncilName(json.councilName ?? null);
-      setPlanItUrl(json.planItUrl ?? null);
+      // Step 1: geocode on server (postcodes.io, no CORS issues)
+      const geoResp = await fetch(`${API}/api/planning/geocode?postcode=${encodeURIComponent(pc)}`, { credentials: "include" });
+      const geoJson = await geoResp.json();
+      if (!geoResp.ok) throw new Error(geoJson.error || "Could not geocode postcode");
+
+      const { lat, lng } = geoJson as { lat: number; lng: number };
+      const krad = Math.min(Math.max(parseFloat(radius) || 0.5, 0.1), 5);
+      setCenter({ lat, lng });
+
+      // Step 2: call PlanIt directly from the browser (bypass server IP block)
+      let planItUrl = `${PLANIT_API}?q_geom=point:${lng}+${lat}&q_krad=${krad}&rows=100&compress=false`;
+      if (days !== "all") {
+        const from = new Date();
+        from.setDate(from.getDate() - parseInt(days, 10));
+        planItUrl += `&q_date_start=${from.toISOString().slice(0, 10)}`;
+      }
+
+      // Canonical browser link (for fallback button)
+      setPlanItLink(`https://www.planit.org.uk/applications/nearby?lat=${lat}&lng=${lng}&krad=${krad}`);
+
+      const planResp = await fetch(planItUrl, { headers: { Accept: "application/json" } });
+
+      if (!planResp.ok) {
+        const txt = await planResp.text().catch(() => "");
+        throw new Error(`PlanIt returned ${planResp.status}${txt ? `: ${txt.slice(0, 120)}` : ""}`);
+      }
+
+      const raw = await planResp.json();
+      if (raw?.error) throw new Error(`PlanIt error: ${raw.error}`);
+
+      const list: any[] = raw?.records ?? raw?.data ?? raw?.results ?? [];
+      const mapped = list
+        .map((app: any) => {
+          const statusRaw = app.status || app.decision || "";
+          const normStatus = normaliseStatus(statusRaw);
+          if (status !== "all" && normStatus !== status) return null;
+          const lat2 = app.lat != null ? parseFloat(app.lat) : null;
+          const lng2 = app.lng != null ? parseFloat(app.lng) : null;
+          const distM = app.distance != null
+            ? (typeof app.distance === "number" ? app.distance : parseFloat(app.distance) * 1000)
+            : null;
+          return {
+            uid: app.uid || app.id || String(Math.random()),
+            reference: app.ref || app.reference || app.app_ref || app.uid || "",
+            address: app.address || app.site_address || "",
+            description: app.description || app.proposal || "",
+            status: statusRaw || "Unknown",
+            statusNorm: normStatus,
+            dateReceived: app.start_date || app.date_received || app.received_date || null,
+            decisionDate: app.decision_date || app.decided_date || null,
+            url: app.url || null,
+            distance: distM,
+            lat: lat2 && !isNaN(lat2) ? lat2 : null,
+            lng: lng2 && !isNaN(lng2) ? lng2 : null,
+          } as PlanningResult;
+        })
+        .filter(Boolean) as PlanningResult[];
+
+      setResults(mapped);
+      setTotal(raw?.total ?? raw?.count ?? raw?.total_results ?? mapped.length);
     } catch (e: any) {
-      setError(e.message ?? "Failed to fetch planning data");
+      // Detect CORS / network errors (no response body, TypeError)
+      if (e instanceof TypeError && e.message.toLowerCase().includes("fetch")) {
+        setCorsBlocked(true);
+      } else {
+        setError(e.message ?? "Failed to fetch planning data");
+      }
     } finally {
       setLoading(false);
     }
-  }, [postcode, radius, type]);
+  }, [postcode, radius, status, days]);
 
   const handleKeyDown = (e: React.KeyboardEvent) => { if (e.key === "Enter") search(); };
   const hasMap = results && results.some(r => r.lat && r.lng);
@@ -184,15 +287,13 @@ export default function PlanningDataPage() {
       <div className="max-w-6xl mx-auto space-y-6">
         {/* Header */}
         <div>
-          <h1 className="text-xl font-semibold text-slate-900">Planning Constraints</h1>
-          <p className="text-sm text-slate-500 mt-0.5">
-            Search for listed buildings, conservation areas, TPOs and other designations near any UK postcode — data from planning.data.gov.uk
-          </p>
+          <h1 className="text-xl font-semibold text-slate-900">Planning Applications</h1>
+          <p className="text-sm text-slate-500 mt-0.5">Search UK planning applications by postcode — powered by PlanIt</p>
         </div>
 
         {/* Search panel */}
         <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-end">
             <div className="grid gap-1.5">
               <Label>UK Postcode</Label>
               <div className="relative">
@@ -210,28 +311,40 @@ export default function PlanningDataPage() {
             <div className="grid gap-1.5">
               <Label>Radius — {radius} km</Label>
               <input
-                type="range"
-                min="0.1" max="10" step="0.1"
+                type="range" min="0.1" max="5" step="0.1"
                 value={radius}
                 onChange={e => setRadius(e.target.value)}
                 className="w-full h-2 rounded-full accent-red-700 cursor-pointer"
               />
               <div className="flex justify-between text-[10px] text-slate-400">
-                <span>0.1km</span><span>10km</span>
+                <span>0.1km</span><span>5km</span>
               </div>
             </div>
 
             <div className="grid gap-1.5">
-              <Label>Constraint type</Label>
-              <Select value={type} onValueChange={setType}>
+              <Label>Status</Label>
+              <Select value={status} onValueChange={setStatus}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">All types</SelectItem>
-                  <SelectItem value="listed-building-outline">Listed Buildings</SelectItem>
-                  <SelectItem value="conservation-area">Conservation Areas</SelectItem>
-                  <SelectItem value="tree-preservation-order">Tree Preservation Orders</SelectItem>
-                  <SelectItem value="scheduled-monument">Scheduled Monuments</SelectItem>
-                  <SelectItem value="article-4-direction-area">Article 4 Directions</SelectItem>
+                  <SelectItem value="all">All statuses</SelectItem>
+                  <SelectItem value="approved">Approved</SelectItem>
+                  <SelectItem value="refused">Refused</SelectItem>
+                  <SelectItem value="pending">Pending</SelectItem>
+                  <SelectItem value="withdrawn">Withdrawn</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="grid gap-1.5">
+              <Label>Date range</Label>
+              <Select value={days} onValueChange={setDays}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All time</SelectItem>
+                  <SelectItem value="30">Last 30 days</SelectItem>
+                  <SelectItem value="90">Last 90 days</SelectItem>
+                  <SelectItem value="365">Last 12 months</SelectItem>
+                  <SelectItem value="1825">Last 5 years</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -242,48 +355,46 @@ export default function PlanningDataPage() {
               {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
               {loading ? "Searching…" : "Search"}
             </Button>
-            {results !== null && (
+            {results !== null && !corsBlocked && (
               <p className="text-sm text-slate-500">
-                {results.length === 0
-                  ? "No constraints found in this area"
-                  : `${results.length} constraint${results.length !== 1 ? "s" : ""} found`}
+                {results.length === 0 ? "No results found" : `Showing ${results.length}${total > results.length ? ` of ${total}` : ""} application${results.length !== 1 ? "s" : ""}`}
               </p>
             )}
           </div>
         </div>
 
-        {/* Error */}
+        {/* CORS blocked fallback */}
+        {corsBlocked && (
+          <div className="flex items-start gap-3 bg-amber-50 border border-amber-200 rounded-lg p-4 text-sm text-amber-800">
+            <AlertCircle className="h-4 w-4 mt-0.5 shrink-0 text-amber-600" />
+            <div>
+              <p className="font-medium">Browser blocked the data request</p>
+              <p className="text-amber-700 mt-0.5">PlanIt's API doesn't allow cross-site requests from this app. Use the button below to search directly on PlanIt's website.</p>
+              {planItLink && (
+                <a
+                  href={planItLink}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 bg-amber-700 text-white rounded-lg text-xs font-medium hover:bg-amber-800 transition-colors"
+                >
+                  Open PlanIt search <ExternalLink className="h-3 w-3" />
+                </a>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* General error */}
         {error && (
           <div className="flex items-start gap-3 bg-red-50 border border-red-200 rounded-lg p-4 text-sm text-red-700">
             <AlertCircle className="h-4 w-4 mt-0.5 shrink-0" />
             <div>
               <p className="font-medium">Search failed</p>
               <p className="text-red-600 mt-0.5">{error}</p>
-              {error.toLowerCase().includes("postcode") && (
-                <p className="text-red-500 mt-1 text-xs">Make sure the postcode is valid (e.g. B1 1BB or WV1 3HQ)</p>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* Planning applications links */}
-        {results !== null && (planItUrl || councilName) && (
-          <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <p className="text-sm font-medium text-blue-900">Looking for planning applications?</p>
-              <p className="text-xs text-blue-600 mt-0.5">
-                {councilName ? `Search ${councilName} Council's portal` : "Search for applications by this postcode"}
-              </p>
-            </div>
-            <div className="flex gap-2 flex-wrap">
-              {planItUrl && (
-                <a
-                  href={planItUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-blue-200 text-blue-700 hover:bg-blue-100 rounded-lg text-xs font-medium transition-colors"
-                >
-                  Search on PlanIt <ExternalLink className="h-3 w-3" />
+              {planItLink && (
+                <a href={planItLink} target="_blank" rel="noopener noreferrer"
+                  className="mt-2 inline-flex items-center gap-1.5 text-xs text-red-700 hover:underline">
+                  Try searching on PlanIt directly <ExternalLink className="h-3 w-3" />
                 </a>
               )}
             </div>
@@ -294,8 +405,14 @@ export default function PlanningDataPage() {
         {results !== null && results.length > 0 && (
           <div className="space-y-3">
             <div className="flex items-center justify-between">
-              <p className="text-sm font-medium text-slate-700">Constraints found</p>
-              {hasMap && (
+              <p className="text-sm font-medium text-slate-700">Results</p>
+              <div className="flex items-center gap-2">
+                {planItLink && (
+                  <a href={planItLink} target="_blank" rel="noopener noreferrer"
+                    className="flex items-center gap-1 text-xs text-slate-400 hover:text-slate-600">
+                    Open in PlanIt <ExternalLink className="h-3 w-3" />
+                  </a>
+                )}
                 <div className="flex rounded-md border border-slate-200 overflow-hidden text-xs">
                   <button
                     onClick={() => setView("list")}
@@ -310,81 +427,102 @@ export default function PlanningDataPage() {
                     <Map className="h-3.5 w-3.5" /> Map
                   </button>
                 </div>
-              )}
+              </div>
             </div>
 
-            {view === "map" && hasMap && (
+            {/* Map view */}
+            {view === "map" && (
               <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm" style={{ height: 520 }}>
-                <PlanningMap results={results} highlighted={highlighted} onHighlight={setHighlighted} />
+                <PlanningMap
+                  results={results}
+                  center={center}
+                  radiusKm={parseFloat(radius)}
+                  highlighted={highlighted}
+                  onHighlight={setHighlighted}
+                />
               </div>
             )}
 
+            {/* List view */}
             {view === "list" && (
               <div className="space-y-2">
-                {results.map(r => {
-                  const isHighlighted = highlighted === r.uid;
-                  return (
-                    <div
-                      key={r.uid}
-                      onClick={() => setHighlighted(r.uid)}
-                      className={cn(
-                        "bg-white rounded-xl border p-4 shadow-sm transition-all cursor-pointer",
-                        isHighlighted ? "border-red-300 ring-1 ring-red-200" : "border-slate-200 hover:border-slate-300"
-                      )}
-                    >
-                      <div className="flex flex-wrap items-start gap-3 justify-between mb-2">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <DatasetBadge dataset={r.dataset} label={r.datasetLabel} />
-                          <span className="font-mono text-xs text-slate-500 bg-slate-100 px-2 py-0.5 rounded">
-                            {r.reference}
+                {results.map(r => (
+                  <div
+                    key={r.uid}
+                    onClick={() => setHighlighted(r.uid)}
+                    className={cn(
+                      "bg-white rounded-xl border p-4 shadow-sm transition-all cursor-pointer",
+                      highlighted === r.uid ? "border-red-300 ring-1 ring-red-200" : "border-slate-200 hover:border-slate-300"
+                    )}
+                  >
+                    <div className="flex flex-wrap items-start gap-3 justify-between mb-2">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-mono text-xs font-semibold text-slate-700 bg-slate-100 px-2 py-0.5 rounded">
+                          {r.reference || r.uid}
+                        </span>
+                        <StatusBadge norm={r.statusNorm} label={r.status} />
+                        {r.distance !== null && (
+                          <span className="text-xs text-slate-400 flex items-center gap-1">
+                            <MapPin className="h-3 w-3" /> {fmtDist(r.distance)}
                           </span>
-                        </div>
-                        {r.url && (
-                          <a
-                            href={r.url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            onClick={e => e.stopPropagation()}
-                            className="flex items-center gap-1 text-xs text-blue-600 hover:text-blue-800 hover:underline shrink-0"
-                          >
-                            View record <ExternalLink className="h-3 w-3" />
-                          </a>
                         )}
                       </div>
+                      {r.url && (
+                        <a
+                          href={r.url} target="_blank" rel="noopener noreferrer"
+                          onClick={e => e.stopPropagation()}
+                          className="flex items-center gap-1 text-xs text-blue-600 hover:text-blue-800 hover:underline shrink-0"
+                        >
+                          Council page <ExternalLink className="h-3 w-3" />
+                        </a>
+                      )}
+                    </div>
 
-                      <p className="text-sm font-medium text-slate-800 mb-1">{r.address || "Unnamed designation"}</p>
+                    <p className="text-sm font-medium text-slate-800 mb-1">{r.address || "Address unavailable"}</p>
+                    <p className="text-sm text-slate-500 leading-relaxed line-clamp-2">{r.description || "No description"}</p>
 
+                    <div className="flex flex-wrap gap-4 mt-3 pt-2 border-t border-slate-100">
                       {r.dateReceived && (
-                        <div className="flex items-center gap-1.5 mt-2 text-xs text-slate-400">
+                        <div className="flex items-center gap-1.5 text-xs text-slate-400">
                           <FileText className="h-3 w-3" />
-                          <span>Designated since {fmtDate(r.dateReceived)}</span>
+                          <span>Received {fmtDate(r.dateReceived)}</span>
+                        </div>
+                      )}
+                      {r.decisionDate && (
+                        <div className="flex items-center gap-1.5 text-xs text-slate-400">
+                          <Calendar className="h-3 w-3" />
+                          <span>Decision {fmtDate(r.decisionDate)}</span>
                         </div>
                       )}
                     </div>
-                  );
-                })}
+                  </div>
+                ))}
               </div>
             )}
           </div>
         )}
 
-        {/* Empty state */}
-        {results !== null && results.length === 0 && !error && (
+        {/* Empty */}
+        {results !== null && results.length === 0 && !error && !corsBlocked && (
           <div className="text-center py-16 bg-white rounded-xl border border-slate-200">
             <MapPin className="h-10 w-10 text-slate-300 mx-auto mb-3" />
-            <p className="text-slate-500 font-medium">No planning constraints found in this area</p>
-            <p className="text-slate-400 text-sm mt-1">Try a wider radius or different constraint type</p>
+            <p className="text-slate-500 font-medium">No planning applications found</p>
+            <p className="text-slate-400 text-sm mt-1">Try a wider radius, different date range, or remove status filters</p>
+            {planItLink && (
+              <a href={planItLink} target="_blank" rel="noopener noreferrer"
+                className="mt-3 inline-flex items-center gap-1.5 text-sm text-blue-600 hover:underline">
+                Search on PlanIt <ExternalLink className="h-3.5 w-3.5" />
+              </a>
+            )}
           </div>
         )}
 
-        {/* Idle state */}
-        {results === null && !loading && !error && (
+        {/* Idle */}
+        {results === null && !loading && !error && !corsBlocked && (
           <div className="text-center py-16 bg-white rounded-xl border border-slate-200 border-dashed">
             <Search className="h-10 w-10 text-slate-300 mx-auto mb-3" />
             <p className="text-slate-500 font-medium">Enter a postcode to search</p>
-            <p className="text-slate-400 text-sm mt-1">
-              Find listed buildings, conservation areas, TPOs, scheduled monuments and Article 4 directions near any UK postcode
-            </p>
+            <p className="text-slate-400 text-sm mt-1">Search planning applications within a radius of any UK postcode</p>
           </div>
         )}
       </div>
