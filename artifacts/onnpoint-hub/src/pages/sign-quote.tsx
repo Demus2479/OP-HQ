@@ -120,9 +120,9 @@ export default function SignQuotePage() {
         const pdf = generateQuotePdf({
           quoteRef: data.quote.quoteRef,
           projectTitle: data.item.title,
-          clientName: data.quote.clientName,
-          clientEmail: data.quote.clientEmail,
-          clientAddress: data.client?.address,
+          clientName: invoiceName || data.quote.clientName,
+          clientEmail: invoiceEmail || data.quote.clientEmail,
+          clientAddress: invoiceAddress || data.client?.address,
           siteAddress: data.item.siteAddress ?? undefined,
           planningRef: data.item.planningRef ?? undefined,
           dueDate: data.item.dueDate ?? undefined,
@@ -140,6 +140,14 @@ export default function SignQuotePage() {
           defaultPaymentTerms: data.settings?.defaultPaymentTerms ?? undefined,
           legalEntityName: data.settings?.legalEntityName ?? undefined,
           logoDataUrl,
+          signedByName: signerName.trim(),
+          signedAt: new Date(),
+          signatureDataUrl: signatureData,
+          invoicingName: invoiceName.trim() || undefined,
+          invoicingCompany: invoiceCompany.trim() || undefined,
+          invoicingEmail: invoiceEmail.trim() || undefined,
+          invoicingPhone: invoicePhone.trim() || undefined,
+          invoicingAddress: invoiceAddress.trim() || undefined,
         });
         const filename = `${data.quote.quoteRef || "quote"}-signed.pdf`;
         pdf.save(filename);

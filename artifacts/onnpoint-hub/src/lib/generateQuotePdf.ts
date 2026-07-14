@@ -33,6 +33,14 @@ interface QuotePdfData {
   defaultPaymentTerms?: string;
   expiresAt?: Date;
   logoDataUrl?: string;
+  signedByName?: string;
+  signedAt?: Date;
+  signatureDataUrl?: string;
+  invoicingName?: string;
+  invoicingCompany?: string;
+  invoicingEmail?: string;
+  invoicingPhone?: string;
+  invoicingAddress?: string;
 }
 
 export async function fetchLogoDataUrl(logoObjectPath: string, apiBase = ""): Promise<string | undefined> {
@@ -236,6 +244,74 @@ export function generateQuotePdf(data: QuotePdfData): jsPDF {
     doc.setTextColor(...slate500);
     const nlines = doc.splitTextToSize(data.notes, contentW);
     doc.text(nlines, margin, y); y += nlines.length * 4.5 + 6;
+  }
+
+  if (data.signedByName) {
+    doc.setDrawColor(...slate200);
+    doc.setLineWidth(0.3);
+    doc.line(margin, y, W - margin, y); y += 8;
+
+    doc.setFillColor(240, 253, 244);
+    doc.roundedRect(margin, y, contentW, 6, 1, 1, "F");
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(8);
+    doc.setTextColor(22, 101, 52);
+    doc.text("✓  SIGNED & ACCEPTED", margin + 4, y + 4); y += 10;
+
+    const sigColW = contentW / 2 - 4;
+    const sigRightX = margin + contentW / 2 + 4;
+
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(8);
+    doc.setTextColor(...slate500);
+    doc.text("SIGNATURE", margin, y); y += 4;
+
+    if (data.signatureDataUrl) {
+      try {
+        doc.addImage(data.signatureDataUrl, "PNG", margin, y, sigColW, 20, undefined, "FAST");
+      } catch { /* ignore */ }
+    }
+
+    doc.setDrawColor(...slate200);
+    doc.setLineWidth(0.2);
+    doc.line(margin, y + 20, margin + sigColW, y + 20);
+
+    let iry = y;
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(8);
+    doc.setTextColor(...slate500);
+    doc.text("SIGNED BY", sigRightX, iry); iry += 4;
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9);
+    doc.setTextColor(...slate900);
+    doc.text(data.signedByName, sigRightX, iry); iry += 5;
+
+    const signedDate = data.signedAt ?? new Date();
+    doc.setFontSize(8);
+    doc.setTextColor(...slate500);
+    doc.text(signedDate.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }), sigRightX, iry); iry += 7;
+
+    if (data.invoicingName || data.invoicingCompany || data.invoicingEmail || data.invoicingAddress) {
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(8);
+      doc.setTextColor(...slate500);
+      doc.text("INVOICING DETAILS", sigRightX, iry); iry += 4;
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(8.5);
+      doc.setTextColor(...slate900);
+      if (data.invoicingName) { doc.text(data.invoicingName, sigRightX, iry); iry += 4; }
+      if (data.invoicingCompany) { doc.text(data.invoicingCompany, sigRightX, iry); iry += 4; }
+      if (data.invoicingEmail) { doc.setTextColor(...slate500); doc.text(data.invoicingEmail, sigRightX, iry); doc.setTextColor(...slate900); iry += 4; }
+      if (data.invoicingPhone) { doc.setTextColor(...slate500); doc.text(data.invoicingPhone, sigRightX, iry); doc.setTextColor(...slate900); iry += 4; }
+      if (data.invoicingAddress) {
+        doc.setTextColor(...slate500);
+        const alines = doc.splitTextToSize(data.invoicingAddress, sigColW);
+        doc.text(alines, sigRightX, iry); iry += alines.length * 4;
+        doc.setTextColor(...slate900);
+      }
+    }
+
+    y = Math.max(y + 24, iry) + 8;
   }
 
   const termsY = 240;
