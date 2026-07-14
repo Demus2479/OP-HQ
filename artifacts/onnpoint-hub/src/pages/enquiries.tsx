@@ -8,7 +8,7 @@ import { useState } from "react";
 export default function EnquiriesPage() {
   const { data: stages } = useListStages();
   const { data: items } = useListItems();
-  const [showCreate, setShowCreate] = useState(false);
+  const [createTrigger, setCreateTrigger] = useState(0);
 
   const enquiryStages = stages?.filter(s => s.boardType === "enquiries") ?? [];
   const enquiryStageIds = enquiryStages.map(s => s.id);
@@ -27,7 +27,7 @@ export default function EnquiriesPage() {
               {totalValue > 0 && ` · £${totalValue.toLocaleString("en-GB")} potential`}
             </p>
           </div>
-          <Button className="bg-red-700 hover:bg-red-800 h-9" data-testid="button-new-enquiry">
+          <Button className="bg-red-700 hover:bg-red-800 h-9" onClick={() => setCreateTrigger(n => n + 1)} data-testid="button-new-enquiry">
             <Plus className="mr-2 h-4 w-4" /> New Enquiry
           </Button>
         </div>
@@ -40,6 +40,7 @@ export default function EnquiriesPage() {
               defaultNewStageId={enquiryStageIds[0]}
               boardType="enquiries"
               emptyMessage="No enquiries yet — click 'New Enquiry' to add one"
+              createTrigger={createTrigger}
             />
           ) : (
             <div className="text-center py-16 text-slate-400 text-sm">Loading stages...</div>
