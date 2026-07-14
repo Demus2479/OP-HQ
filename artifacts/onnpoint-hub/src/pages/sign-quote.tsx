@@ -53,6 +53,7 @@ export default function SignQuotePage() {
   const [success, setSuccess] = useState(false);
   const [cleared, setCleared] = useState(false);
   const sigRef = useRef<SignatureCanvas>(null);
+  const [includedIndices, setIncludedIndices] = useState<Set<number>>(new Set());
 
   // Invoicing details — pre-filled from client data once loaded
   const [invoiceName, setInvoiceName] = useState("");
@@ -70,6 +71,7 @@ export default function SignQuotePage() {
       })
       .then((d: QuoteData) => {
         setData(d);
+        setIncludedIndices(new Set(d.services.map((_, i) => i)));
         setInvoiceName(d.client?.name ?? d.quote.clientName ?? "");
         setInvoiceCompany(d.client?.name ?? "");
         setInvoiceAddress(d.client?.address ?? "");
@@ -80,7 +82,18 @@ export default function SignQuotePage() {
       .finally(() => setLoading(false));
   }, [token]);
 
-  const total = data?.services.reduce((s, r) => s + r.lineTotal, 0) ?? Number(data?.item.valueGbp ?? 0);
+  const toggleService = (i: number) => {
+    setIncludedIndices(prev => {
+      const next = new Set(prev);
+      if (next.has(i)) next.delete(i); else next.add(i);
+      return next;
+    });
+  };
+
+  const selectedServices = data?.services.filter((_, i) => includedIndices.has(i)) ?? [];
+  const total = selectedServices.length > 0
+    ? selectedServices.reduce((s, r) => s + r.lineTotal, 0)
+    : Number(data?.item.valueGbp ?? 0);
   const vatRate = Number(data?.settings?.defaultVatRate ?? 20);
 
   async function handleSign() {
@@ -92,6 +105,10 @@ export default function SignQuotePage() {
       alert("Please enter your full name.");
       return;
     }
+    if (includedIndices.size === 0) {
+      alert("Please include at least one service.");
+      return;
+    }
     setSubmitting(true);
     try {
       const signatureData = sigRef.current.toDataURL("image/png");
@@ -101,6 +118,7 @@ export default function SignQuotePage() {
         body: JSON.stringify({
           signedByName: signerName.trim(),
           signatureData,
+          acceptedServiceIndices: [...includedIndices],
           invoicingDetails: {
             name: invoiceName.trim() || undefined,
             company: invoiceCompany.trim() || undefined,
@@ -128,7 +146,7 @@ export default function SignQuotePage() {
           dueDate: data.item.dueDate ?? undefined,
           description: data.item.description ?? undefined,
           notes: data.item.notes ?? undefined,
-          services: data.services,
+          services: selectedServices,
           valueGbp: data.item.valueGbp,
           vatRate: Number(data.settings?.defaultVatRate ?? 20),
           companyName: data.settings?.companyName,
@@ -262,10 +280,14 @@ export default function SignQuotePage() {
 
           {data.services.length > 0 && (
             <div className="p-6 border-b border-slate-100">
-              <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-3">Fee Schedule</h3>
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Fee Schedule</h3>
+                {!isSigned && <p className="text-xs text-slate-400">Uncheck any services you do not wish to include</p>}
+              </div>
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-slate-100">
+                    {!isSigned && <th className="w-8 pb-2" />}
                     <th className="text-left text-slate-600 font-medium pb-2">Service</th>
                     <th className="text-center text-slate-600 font-medium pb-2 w-12">Qty</th>
                     <th className="text-right text-slate-600 font-medium pb-2 w-24">Rate</th>
@@ -273,16 +295,39 @@ export default function SignQuotePage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {data.services.map((s, i) => (
-                    <tr key={i} className="border-b border-slate-50">
-                      <td className="py-2 text-slate-800">{s.name}</td>
-                      <td className="py-2 text-center text-slate-600">{s.qty}</td>
-                      <td className="py-2 text-right text-slate-600">£{s.unitPrice.toLocaleString("en-GB", { minimumFractionDigits: 2 })}</td>
-                      <td className="py-2 text-right text-slate-800">£{s.lineTotal.toLocaleString("en-GB", { minimumFractionDigits: 2 })}</td>
-                    </tr>
-                  ))}
+                  {data.services.map((s, i) => {
+                    const included = isSigned ? selectedServices.includes(s) : includedIndices.has(i);
+                    return (
+                      <tr
+                        key={i}
+                        className={`border-b border-slate-50 transition-colors ${!included ? "opacity-40" : ""}`}
+                        onClick={() => { if (!isSigned) toggleService(i); }}
+                        style={{ cursor: isSigned ? "default" : "pointer" }}
+                      >
+                        {!isSigned && (
+                          <td className="py-2 pr-2">
+                            <input
+                              type="checkbox"
+                              checked={includedIndices.has(i)}
+                              onChange={() => toggleService(i)}
+                              onClick={e => e.stopPropagation()}
+                              className="w-4 h-4 rounded border-slate-300 text-red-700 focus:ring-red-500 cursor-pointer"
+                            />
+                          </td>
+                        )}
+                        <td className={`py-2 ${!included ? "line-through text-slate-400" : "text-slate-800"}`}>{s.name}</td>
+                        <td className={`py-2 text-center ${!included ? "text-slate-300" : "text-slate-600"}`}>{s.qty}</td>
+                        <td className={`py-2 text-right ${!included ? "text-slate-300" : "text-slate-600"}`}>£{s.unitPrice.toLocaleString("en-GB", { minimumFractionDigits: 2 })}</td>
+                        <td className={`py-2 text-right ${!included ? "line-through text-slate-300" : "text-slate-800"}`}>£{s.lineTotal.toLocaleString("en-GB", { minimumFractionDigits: 2 })}</td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
+
+              {includedIndices.size === 0 && !isSigned && (
+                <p className="mt-3 text-center text-xs text-amber-600 font-medium">Please include at least one service to proceed.</p>
+              )}
 
               <div className="mt-4 space-y-1">
                 <div className="flex justify-between text-sm text-slate-600">
@@ -430,7 +475,7 @@ export default function SignQuotePage() {
 
               <button
                 onClick={handleSign}
-                disabled={submitting || !signerName.trim() || !invoiceName.trim() || !invoiceEmail.trim() || !invoiceAddress.trim()}
+                disabled={submitting || !signerName.trim() || !invoiceName.trim() || !invoiceEmail.trim() || !invoiceAddress.trim() || includedIndices.size === 0}
                 className="w-full bg-red-700 hover:bg-red-800 disabled:bg-slate-300 text-white font-semibold py-3 rounded-lg transition-colors text-sm"
               >
                 {submitting ? "Processing…" : "Sign & Accept Fee Proposal"}
