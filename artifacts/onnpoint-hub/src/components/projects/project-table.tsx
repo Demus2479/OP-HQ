@@ -1683,6 +1683,11 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                                 </div>
                                 <ExternalLink onClick={() => setSelectedItemId(item.id)}
                                   className="h-3.5 w-3.5 text-slate-400 flex-shrink-0 cursor-pointer hover:text-red-600 transition-colors" />
+                                {boardType === "quotes" && (item as any).latestQuoteStatus === "viewed" && (
+                                  <span title="Client has opened the quote link" className="flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-blue-50 text-blue-600 border border-blue-200 flex-shrink-0">
+                                    <MousePointerClick className="h-2.5 w-2.5" /> Viewed
+                                  </span>
+                                )}
                                 {boardType === "quotes" && (<>
                                   <button
                                     title="Download Fee Proposal"

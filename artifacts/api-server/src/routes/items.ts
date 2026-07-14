@@ -2,7 +2,8 @@ import { Router } from "express";
 import { db } from "@workspace/db";
 import {
   itemsTable, stagesTable, clientsTable, teamMembersTable, itemAssigneesTable,
-  itemServicesTable, servicesTable, subtasksTable, attachmentsTable, activityTable
+  itemServicesTable, servicesTable, subtasksTable, attachmentsTable, activityTable,
+  quoteTokensTable,
 } from "@workspace/db";
 import { eq, and, inArray, like, or, sql } from "drizzle-orm";
 import { sendToPerculator, isPercolationService } from "../lib/perculator.js";
@@ -23,7 +24,7 @@ async function generateRefNumber(boardType: string): Promise<string> {
 }
 
 async function buildItemRow(item: typeof itemsTable.$inferSelect) {
-  const [stage, client, assignees, services, subtaskCounts, itemServiceRows, sourceItem] = await Promise.all([
+  const [stage, client, assignees, services, subtaskCounts, itemServiceRows, sourceItem, latestQuoteToken] = await Promise.all([
     db.select().from(stagesTable).where(eq(stagesTable.id, item.stageId)).then(r => r[0]),
     item.clientId ? db.select().from(clientsTable).where(eq(clientsTable.id, item.clientId)).then(r => r[0]) : null,
     db.select({ userId: itemAssigneesTable.userId }).from(itemAssigneesTable).where(eq(itemAssigneesTable.itemId, item.id)),
@@ -36,6 +37,12 @@ async function buildItemRow(item: typeof itemsTable.$inferSelect) {
     item.sourceItemId
       ? db.select({ refNumber: itemsTable.refNumber }).from(itemsTable).where(eq(itemsTable.id, item.sourceItemId)).then(r => r[0])
       : null,
+    db.select({ status: quoteTokensTable.status, viewedAt: quoteTokensTable.viewedAt })
+      .from(quoteTokensTable)
+      .where(eq(quoteTokensTable.itemId, item.id))
+      .orderBy(sql`${quoteTokensTable.createdAt} desc`)
+      .limit(1)
+      .then(r => r[0] ?? null),
   ]);
 
   const assigneeUserIds = assignees.map(a => a.userId);
@@ -55,6 +62,8 @@ async function buildItemRow(item: typeof itemsTable.$inferSelect) {
     serviceNames: itemServiceRows.map(s => s.serviceName ?? ""),
     subtaskCount: subtaskCounts.length,
     subtaskCompletedCount: subtaskCounts.filter(s => s.completed).length,
+    latestQuoteStatus: latestQuoteToken?.status ?? null,
+    latestQuoteViewedAt: latestQuoteToken?.viewedAt ?? null,
   };
 }
 

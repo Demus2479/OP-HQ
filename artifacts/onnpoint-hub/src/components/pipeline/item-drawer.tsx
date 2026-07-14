@@ -18,6 +18,7 @@ interface QuoteTokenInfo {
   status: string;
   quoteRef?: string | null;
   clientName?: string | null;
+  viewedAt?: string | null;
   signedAt?: string | null;
   signedByName?: string | null;
   signedPdfPath?: string | null;
@@ -56,15 +57,17 @@ function PromoteToClientButton({ itemId, onSuccess }: { itemId: number; onSucces
 }
 
 function useQuoteToken(itemId: number | null) {
-  const [data, setData] = useState<QuoteTokenInfo | null>(null);
-  useEffect(() => {
-    if (!itemId) return;
-    fetch(`${API}/api/items/${itemId}/quote-token`)
-      .then(r => r.ok ? r.json() : null)
-      .then(setData)
-      .catch(() => {});
-  }, [itemId]);
-  return data;
+  const { data } = useQuery<QuoteTokenInfo | null>({
+    queryKey: ["quote-token", itemId],
+    queryFn: async () => {
+      if (!itemId) return null;
+      const r = await fetch(`${API}/api/items/${itemId}/quote-token`);
+      return r.ok ? r.json() : null;
+    },
+    enabled: !!itemId,
+    refetchInterval: 30000,
+  });
+  return data ?? null;
 }
 import { Sheet, SheetContent, SheetHeader } from "@/components/ui/sheet";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -714,6 +717,23 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
                     <label className="text-xs font-medium text-slate-500 uppercase tracking-wide">Notes</label>
                     <Textarea rows={2} defaultValue={item.notes ?? ""} onBlur={e => handleFieldChange("notes", e.target.value)} placeholder="Internal notes..." />
                   </div>
+
+                  {/* Quote Viewed */}
+                  {quoteToken && quoteToken.status === "viewed" && (
+                    <div className="rounded-lg border border-blue-200 bg-blue-50 p-4">
+                      <div className="flex items-center gap-2">
+                        <MailCheck className="h-4 w-4 text-blue-600 flex-shrink-0" />
+                        <div>
+                          <p className="text-sm font-medium text-blue-800">Fee Proposal Viewed</p>
+                          {quoteToken.viewedAt && (
+                            <p className="text-xs text-blue-600">
+                              Client opened the link · {format(new Date(quoteToken.viewedAt), "dd MMM yyyy 'at' HH:mm")}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  )}
 
                   {/* Signed Document */}
                   {quoteToken && quoteToken.status === "signed" && (
