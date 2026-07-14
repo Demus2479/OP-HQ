@@ -2,43 +2,77 @@ import { Router } from "express";
 
 const router = Router();
 
-const PLANIT_BASE = "https://www.planit.org.uk/api/applics/json";
+const PLANNING_DATA_BASE = "https://www.planning.data.gov.uk/entity.json";
 const POSTCODES_IO = "https://api.postcodes.io/postcodes";
 
-function normaliseStatus(raw: string): "approved" | "refused" | "pending" | "withdrawn" | "other" {
-  const s = (raw || "").toLowerCase();
-  if (s.includes("permit") || s.includes("approv") || s.includes("grant") || s.includes("allowed")) return "approved";
-  if (s.includes("refus") || s.includes("reject") || s.includes("dismiss")) return "refused";
-  if (s.includes("withdraw") || s.includes("abandon")) return "withdrawn";
-  if (s.includes("pending") || s.includes("current") || s.includes("received") || s.includes("valid") || s.includes("undecided")) return "pending";
-  return "other";
-}
+const DATASETS = [
+  { id: "listed-building-outline",   label: "Listed Building",         statusNorm: "listed"       },
+  { id: "conservation-area",         label: "Conservation Area",       statusNorm: "conservation" },
+  { id: "tree-preservation-order",   label: "Tree Preservation Order", statusNorm: "tpo"          },
+  { id: "scheduled-monument",        label: "Scheduled Monument",      statusNorm: "monument"     },
+  { id: "article-4-direction-area",  label: "Article 4 Direction",     statusNorm: "article4"     },
+] as const;
 
-async function geocodePostcode(postcode: string): Promise<{ lat: number; lng: number }> {
+type DatasetId = typeof DATASETS[number]["id"];
+
+async function geocodePostcode(postcode: string): Promise<{
+  lat: number; lng: number; district: string;
+}> {
   const encoded = encodeURIComponent(postcode.trim().replace(/\s+/g, ""));
   const resp = await fetch(`${POSTCODES_IO}/${encoded}`, {
     headers: { Accept: "application/json" },
   });
+
+  if (resp.status === 404) {
+    const json: any = await resp.json().catch(() => null);
+    if (json?.terminated?.latitude && json?.terminated?.longitude) {
+      return {
+        lat: json.terminated.latitude,
+        lng: json.terminated.longitude,
+        district: "",
+      };
+    }
+    throw new Error(`Postcode not found: ${postcode}`);
+  }
+
   if (!resp.ok) {
-    const text = await resp.text();
-    throw new Error(`Postcode lookup failed (${resp.status}): ${text}`);
+    throw new Error(`Postcode lookup failed (${resp.status})`);
   }
-  const json = await resp.json();
-  if (!json?.result?.latitude || !json?.result?.longitude) {
-    throw new Error(`Invalid or unknown postcode: ${postcode}`);
-  }
-  return { lat: json.result.latitude, lng: json.result.longitude };
+
+  const json: any = await resp.json();
+  const r = json?.result;
+  if (!r?.latitude || !r?.longitude) throw new Error(`Invalid or unknown postcode: ${postcode}`);
+  return {
+    lat: r.latitude,
+    lng: r.longitude,
+    district: r.admin_district || "",
+  };
+}
+
+function buildPolygon(lat: number, lng: number, radiusKm: number): string {
+  const dLat = radiusKm / 111;
+  const dLng = radiusKm / (111 * Math.cos((lat * Math.PI) / 180));
+  const swLat = lat - dLat, neLat = lat + dLat;
+  const swLng = lng - dLng, neLng = lng + dLng;
+  return `POLYGON((${swLng}%20${swLat},${neLng}%20${swLat},${neLng}%20${neLat},${swLng}%20${neLat},${swLng}%20${swLat}))`;
+}
+
+function parsePoint(pointStr: string): { lat: number; lng: number } | null {
+  if (!pointStr) return null;
+  const m = pointStr.match(/POINT\s*\(\s*([-\d.]+)\s+([-\d.]+)\s*\)/i);
+  if (!m) return null;
+  return { lng: parseFloat(m[1]), lat: parseFloat(m[2]) };
 }
 
 router.get("/planning/search", async (req, res) => {
-  const { postcode, radius = "0.5", status, days } = req.query as Record<string, string>;
+  const { postcode, radius = "1", type } = req.query as Record<string, string>;
 
   if (!postcode) {
     res.status(400).json({ error: "postcode is required" });
     return;
   }
 
-  let coords: { lat: number; lng: number };
+  let coords: { lat: number; lng: number; district: string };
   try {
     coords = await geocodePostcode(postcode);
   } catch (err: any) {
@@ -46,80 +80,56 @@ router.get("/planning/search", async (req, res) => {
     return;
   }
 
-  const krad = Math.min(Math.max(parseFloat(radius) || 0.5, 0.1), 5);
+  const krad = Math.min(Math.max(parseFloat(radius) || 1, 0.1), 10);
+  const polygon = buildPolygon(coords.lat, coords.lng, krad);
 
-  const params = new URLSearchParams({
-    q_geom: `point:${coords.lng} ${coords.lat}`,
-    q_krad: String(krad),
-    rows: "100",
-    compress: "false",
-  });
+  const datasetsToQuery = (type && type !== "all")
+    ? DATASETS.filter(d => d.id === type)
+    : [...DATASETS];
 
-  if (days && days !== "all") {
-    const from = new Date();
-    from.setDate(from.getDate() - parseInt(days, 10));
-    params.set("q_date_start", from.toISOString().slice(0, 10));
-  }
+  const allResults: any[] = [];
 
-  let raw: any;
-  try {
-    const resp = await fetch(`${PLANIT_BASE}?${params.toString()}`, {
-      headers: {
-        Accept: "application/json",
-        "User-Agent": "OnnPointHub/1.0",
-      },
-    });
-    if (!resp.ok) {
-      const text = await resp.text();
-      res.status(502).json({ error: `Planning API returned ${resp.status}`, detail: text });
-      return;
-    }
-    raw = await resp.json();
-    if (raw?.error) {
-      res.status(502).json({ error: `Planning API error: ${raw.error}` });
-      return;
-    }
-  } catch (err: any) {
-    res.status(502).json({ error: "Could not reach planning data service", detail: err.message });
-    return;
-  }
+  await Promise.all(
+    datasetsToQuery.map(async (dataset) => {
+      try {
+        const url = `${PLANNING_DATA_BASE}?geometry=${polygon}&geometry_relation=intersects&dataset=${dataset.id}&entries=current&limit=50`;
+        const resp = await fetch(url, { headers: { Accept: "application/json" } });
+        if (!resp.ok) return;
+        const data: any = await resp.json();
+        const entities: any[] = data?.entities ?? [];
 
-  const list: any[] = raw?.records ?? raw?.data ?? raw?.results ?? [];
+        for (const e of entities) {
+          const pt = parsePoint(e.point ?? "");
+          allResults.push({
+            uid: String(e.entity),
+            reference: e.reference || String(e.entity),
+            address: e.name || e.reference || "Unnamed",
+            description: dataset.label,
+            dataset: dataset.id,
+            datasetLabel: dataset.label,
+            statusNorm: dataset.statusNorm,
+            dateReceived: e["start-date"] || e["entry-date"] || null,
+            url: `https://www.planning.data.gov.uk/entity/${e.entity}`,
+            lat: pt?.lat ?? null,
+            lng: pt?.lng ?? null,
+          });
+        }
+      } catch (_) {
+        /* ignore individual dataset failures */
+      }
+    }),
+  );
 
-  const results = list
-    .map((app: any) => {
-      const statusRaw = app.status || app.decision || "";
-      const normStatus = normaliseStatus(statusRaw);
-      if (status && status !== "all" && normStatus !== status) return null;
-
-      const lat = app.lat != null ? parseFloat(app.lat) : null;
-      const lng = app.lng != null ? parseFloat(app.lng) : null;
-
-      const distanceM = (app.distance != null)
-        ? (typeof app.distance === "number" ? app.distance : parseFloat(app.distance) * 1000)
-        : null;
-
-      return {
-        uid: app.uid || app.id || String(Math.random()),
-        reference: app.ref || app.reference || app.app_ref || app.uid || "",
-        address: app.address || app.site_address || "",
-        description: app.description || app.proposal || "",
-        status: statusRaw || "Unknown",
-        statusNorm: normStatus,
-        dateReceived: app.start_date || app.date_received || app.received_date || null,
-        decisionDate: app.decision_date || app.decided_date || null,
-        url: app.url || null,
-        distance: distanceM,
-        lat: lat && !isNaN(lat) ? lat : null,
-        lng: lng && !isNaN(lng) ? lng : null,
-      };
-    })
-    .filter(Boolean);
+  const planItUrl = `https://www.planit.org.uk/applications/nearby?lat=${coords.lat}&lng=${coords.lng}&krad=${krad}`;
 
   res.json({
-    count: results.length,
-    total: raw?.total ?? raw?.count ?? raw?.total_results ?? results.length,
-    results,
+    count: allResults.length,
+    total: allResults.length,
+    results: allResults,
+    councilName: coords.district || null,
+    planItUrl,
+    lat: coords.lat,
+    lng: coords.lng,
   });
 });
 
