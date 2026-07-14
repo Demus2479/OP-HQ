@@ -13,7 +13,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Pencil, Trash2, Plus, GripVertical, Save, Upload, X, FileText, Copy, Check, Code2 } from "lucide-react";
+import { Pencil, Trash2, Plus, GripVertical, Save, Upload, X, FileText, Copy, Check, Code2, CheckCircle2, AlertCircle } from "lucide-react";
 import { toast } from "sonner";
 
 const API = import.meta.env.VITE_API_URL ?? "";
@@ -112,11 +112,13 @@ export default function SettingsPage() {
   });
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
   const [logoUploading, setLogoUploading] = useState(false);
+  const [logoError, setLogoError] = useState<string | null>(null);
   const logoInputRef = useRef<HTMLInputElement>(null);
 
   const [tobUrl, setTobUrl] = useState<string | null>(null);
   const [tobName, setTobName] = useState<string | null>(null);
   const [tobUploading, setTobUploading] = useState(false);
+  const [tobError, setTobError] = useState<string | null>(null);
   const tobInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -148,13 +150,18 @@ export default function SettingsPage() {
   async function handleLogoUpload(file: File) {
     if (!file) return;
     setLogoUploading(true);
+    setLogoError(null);
     try {
       const urlResp = await fetch(`${API}/api/storage/uploads/request-url`, {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: file.name, size: file.size, contentType: file.type }),
       });
-      if (!urlResp.ok) throw new Error("Failed to get upload URL");
+      if (!urlResp.ok) {
+        const detail = await urlResp.json().catch(() => ({}));
+        throw new Error(detail?.error || `Server error ${urlResp.status}`);
+      }
       const { uploadURL, objectPath } = await urlResp.json();
 
       const putResp = await fetch(uploadURL, {
@@ -162,27 +169,33 @@ export default function SettingsPage() {
         headers: { "Content-Type": file.type },
         body: file,
       });
-      if (!putResp.ok) throw new Error("Upload failed");
+      if (!putResp.ok) throw new Error(`Upload to storage failed (${putResp.status})`);
 
-      await fetch(`${API}/api/settings`, {
+      const saveResp = await fetch(`${API}/api/settings`, {
         method: "PATCH",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ logoUrl: objectPath }),
       });
+      if (!saveResp.ok) throw new Error("Failed to save logo URL");
 
       setLogoUrl(objectPath);
       queryClient.invalidateQueries({ queryKey: getGetSettingsQueryKey() });
-      toast.success("Logo uploaded");
-    } catch {
-      toast.error("Failed to upload logo");
+      toast.success("Logo uploaded successfully");
+    } catch (err: any) {
+      const msg = err?.message || "Failed to upload logo";
+      setLogoError(msg);
+      toast.error(msg);
     } finally {
       setLogoUploading(false);
     }
   }
 
   async function handleRemoveLogo() {
+    setLogoError(null);
     await fetch(`${API}/api/settings`, {
       method: "PATCH",
+      credentials: "include",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ logoUrl: null }),
     });
@@ -194,13 +207,18 @@ export default function SettingsPage() {
   async function handleTobUpload(file: File) {
     if (!file) return;
     setTobUploading(true);
+    setTobError(null);
     try {
       const urlResp = await fetch(`${API}/api/storage/uploads/request-url`, {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: file.name, size: file.size, contentType: "application/pdf" }),
       });
-      if (!urlResp.ok) throw new Error("Failed to get upload URL");
+      if (!urlResp.ok) {
+        const detail = await urlResp.json().catch(() => ({}));
+        throw new Error(detail?.error || `Server error ${urlResp.status}`);
+      }
       const { uploadURL, objectPath } = await urlResp.json();
 
       const putResp = await fetch(uploadURL, {
@@ -208,28 +226,34 @@ export default function SettingsPage() {
         headers: { "Content-Type": "application/pdf" },
         body: file,
       });
-      if (!putResp.ok) throw new Error("Upload failed");
+      if (!putResp.ok) throw new Error(`Upload to storage failed (${putResp.status})`);
 
-      await fetch(`${API}/api/settings`, {
+      const saveResp = await fetch(`${API}/api/settings`, {
         method: "PATCH",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ termsOfBusinessUrl: objectPath }),
       });
+      if (!saveResp.ok) throw new Error("Failed to save Terms of Business URL");
 
       setTobUrl(objectPath);
       setTobName(file.name);
       queryClient.invalidateQueries({ queryKey: getGetSettingsQueryKey() });
-      toast.success("Terms of Business uploaded");
-    } catch {
-      toast.error("Failed to upload Terms of Business");
+      toast.success("Terms of Business uploaded successfully");
+    } catch (err: any) {
+      const msg = err?.message || "Failed to upload Terms of Business";
+      setTobError(msg);
+      toast.error(msg);
     } finally {
       setTobUploading(false);
     }
   }
 
   async function handleRemoveTob() {
+    setTobError(null);
     await fetch(`${API}/api/settings`, {
       method: "PATCH",
+      credentials: "include",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ termsOfBusinessUrl: null }),
     });
@@ -414,15 +438,33 @@ export default function SettingsPage() {
               <div className="col-span-2 border-t border-slate-100 pt-4 mt-2">
                 <h3 className="text-sm font-semibold text-slate-700 mb-3">Company Logo</h3>
                 <div className="flex items-start gap-4">
-                  <div className="flex-shrink-0 w-40 h-20 border-2 border-dashed border-slate-200 rounded-lg flex items-center justify-center bg-slate-50 overflow-hidden">
-                    {logoUrl
-                      ? <img src={`${API}/api/storage${logoUrl}`} alt="Logo" className="max-h-full max-w-full object-contain p-1" />
-                      : <span className="text-xs text-slate-400 text-center px-2">No logo uploaded</span>
+                  <div className={`flex-shrink-0 w-40 h-20 border-2 border-dashed rounded-lg flex items-center justify-center overflow-hidden ${logoError ? "border-red-300 bg-red-50" : logoUrl ? "border-green-200 bg-slate-50" : "border-slate-200 bg-slate-50"}`}>
+                    {logoUploading
+                      ? <div className="flex flex-col items-center gap-1.5">
+                          <div className="w-5 h-5 border-2 border-slate-300 border-t-red-600 rounded-full animate-spin" />
+                          <span className="text-[10px] text-slate-400">Uploading…</span>
+                        </div>
+                      : logoUrl
+                        ? <img src={`${API}/api/storage${logoUrl}`} alt="Logo" className="max-h-full max-w-full object-contain p-1" />
+                        : logoError
+                          ? <div className="flex flex-col items-center gap-1 p-2 text-center">
+                              <AlertCircle className="h-5 w-5 text-red-400" />
+                              <span className="text-[10px] text-red-500 leading-tight">Upload failed</span>
+                            </div>
+                          : <span className="text-xs text-slate-400 text-center px-2">No logo uploaded</span>
                     }
                   </div>
                   <div className="space-y-2">
                     <p className="text-xs text-slate-500">Upload your company logo. It will appear on fee proposal PDFs, the client signing page, and emails.</p>
                     <p className="text-xs text-slate-400">PNG with transparent background recommended · Max 2MB</p>
+                    {logoUrl && !logoError && (
+                      <div className="flex items-center gap-1.5 text-xs text-green-600 font-medium">
+                        <CheckCircle2 className="h-3.5 w-3.5" /> Logo saved
+                      </div>
+                    )}
+                    {logoError && (
+                      <p className="text-xs text-red-600 flex items-center gap-1"><AlertCircle className="h-3 w-3 flex-shrink-0" /> {logoError}</p>
+                    )}
                     <div className="flex gap-2">
                       <Button
                         type="button"
@@ -454,18 +496,36 @@ export default function SettingsPage() {
               <div className="col-span-2 border-t border-slate-100 pt-4 mt-2">
                 <h3 className="text-sm font-semibold text-slate-700 mb-3">Terms of Business</h3>
                 <div className="flex items-start gap-4">
-                  <div className="flex-shrink-0 w-40 h-20 border-2 border-dashed border-slate-200 rounded-lg flex items-center justify-center bg-slate-50 overflow-hidden">
-                    {tobUrl
-                      ? <div className="flex flex-col items-center gap-1 p-2">
-                          <FileText className="h-7 w-7 text-red-600" />
-                          <span className="text-[10px] text-slate-500 text-center leading-tight truncate w-full px-1">{tobName}</span>
+                  <div className={`flex-shrink-0 w-40 h-20 border-2 border-dashed rounded-lg flex items-center justify-center overflow-hidden ${tobError ? "border-red-300 bg-red-50" : tobUrl ? "border-green-200 bg-slate-50" : "border-slate-200 bg-slate-50"}`}>
+                    {tobUploading
+                      ? <div className="flex flex-col items-center gap-1.5">
+                          <div className="w-5 h-5 border-2 border-slate-300 border-t-red-600 rounded-full animate-spin" />
+                          <span className="text-[10px] text-slate-400">Uploading…</span>
                         </div>
-                      : <span className="text-xs text-slate-400 text-center px-2">No PDF uploaded</span>
+                      : tobUrl
+                        ? <div className="flex flex-col items-center gap-1 p-2">
+                            <FileText className="h-7 w-7 text-red-600" />
+                            <span className="text-[10px] text-slate-500 text-center leading-tight truncate w-full px-1">{tobName}</span>
+                          </div>
+                        : tobError
+                          ? <div className="flex flex-col items-center gap-1 p-2 text-center">
+                              <AlertCircle className="h-5 w-5 text-red-400" />
+                              <span className="text-[10px] text-red-500 leading-tight">Upload failed</span>
+                            </div>
+                          : <span className="text-xs text-slate-400 text-center px-2">No PDF uploaded</span>
                     }
                   </div>
                   <div className="space-y-2">
                     <p className="text-xs text-slate-500">Upload your Terms of Business as a PDF. It will be automatically attached to every fee proposal email sent to clients.</p>
                     <p className="text-xs text-slate-400">PDF only · Max 5MB</p>
+                    {tobUrl && !tobError && (
+                      <div className="flex items-center gap-1.5 text-xs text-green-600 font-medium">
+                        <CheckCircle2 className="h-3.5 w-3.5" /> PDF saved
+                      </div>
+                    )}
+                    {tobError && (
+                      <p className="text-xs text-red-600 flex items-center gap-1"><AlertCircle className="h-3 w-3 flex-shrink-0" /> {tobError}</p>
+                    )}
                     <div className="flex gap-2 flex-wrap">
                       <Button
                         type="button"
