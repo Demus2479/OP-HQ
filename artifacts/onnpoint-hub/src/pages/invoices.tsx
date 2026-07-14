@@ -164,9 +164,9 @@ export default function InvoicesPage() {
                     <TableCell className="text-right font-semibold">£{Number(inv.total || 0).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</TableCell>
                     <TableCell className="text-right">
                       <div className="flex items-center justify-end gap-1">
-                        {inv.status === "draft" && (
+                        {inv.status !== "paid" && (
                           <Button variant="ghost" size="sm" className="h-8 text-blue-600 hover:text-blue-700 hover:bg-blue-50" onClick={() => setSendInvoiceId(inv.id)}>
-                            <Send className="h-3.5 w-3.5 mr-1" /> Send
+                            <Send className="h-3.5 w-3.5 mr-1" /> {inv.status === "sent" ? "Resend" : "Send"}
                           </Button>
                         )}
                         {inv.status === "sent" && (

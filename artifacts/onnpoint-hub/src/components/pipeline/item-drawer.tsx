@@ -453,25 +453,19 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
     setSendingInvoiceId(invoice.id);
     try {
       const pdf = await buildInvoicePdf(invoice);
-      const pdfBlob = pdf.output("blob");
+      const arr = pdf.output("arraybuffer");
+      const bytes = new Uint8Array(arr);
+      let binary = "";
+      for (let i = 0; i < bytes.byteLength; i++) binary += String.fromCharCode(bytes[i]);
+      const pdfBase64 = btoa(binary);
 
-      // Upload PDF to object storage
-      const urlResp = await fetch(`${API}/api/storage/uploads/request-url`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: `invoice-${invoice.invoiceNumber}.pdf`, size: pdfBlob.size, contentType: "application/pdf" }),
-      });
-      if (!urlResp.ok) throw new Error("Could not get upload URL");
-      const { uploadURL, objectPath } = await urlResp.json();
-      await fetch(uploadURL, { method: "PUT", headers: { "Content-Type": "application/pdf" }, body: pdfBlob });
-
-      // Tell backend to send the email
       const sendResp = await fetch(`${API}/api/invoices/${invoice.id}/send`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pdfPath: objectPath }),
+        body: JSON.stringify({ pdfBase64 }),
+        credentials: "include",
       });
-      if (!sendResp.ok) { const e = await sendResp.json(); throw new Error(e.error ?? "Send failed"); }
+      if (!sendResp.ok) { const e = await sendResp.json().catch(() => ({})); throw new Error(e.error ?? "Send failed"); }
 
       toast.success("Invoice sent to client");
       refetchInvoices();
