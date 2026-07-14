@@ -3,6 +3,7 @@ import autoTable from "jspdf-autotable";
 
 export interface InvoiceLineItem {
   description: string;
+  subDescription?: string;
   qty: number;
   unitPrice: number;
   lineTotal: number;
@@ -25,6 +26,7 @@ export interface InvoicePdfData {
   subtotal: number;
   vatAmount: number;
   total: number;
+  amountPaid?: number;
   companyName?: string;
   tagline?: string;
   legalEntityName?: string;
@@ -40,258 +42,281 @@ export interface InvoicePdfData {
 export function generateInvoicePdf(data: InvoicePdfData): jsPDF {
   const doc = new jsPDF({ unit: "mm", format: "a4" });
   const W = 210;
+  const PH = 297;
   const margin = 20;
   const contentW = W - margin * 2;
   let y = 0;
 
   const red = [185, 28, 28] as [number, number, number];
   const slate900 = [15, 23, 42] as [number, number, number];
-  const slate500 = [100, 116, 139] as [number, number, number];
+  const slate600 = [71, 85, 105] as [number, number, number];
+  const slate400 = [148, 163, 184] as [number, number, number];
   const slate200 = [226, 232, 240] as [number, number, number];
   const white = [255, 255, 255] as [number, number, number];
 
-  // White header with red accent strip at bottom
-  doc.setFillColor(...white);
-  doc.rect(0, 0, W, 42, "F");
-  doc.setFillColor(...red);
-  doc.rect(0, 39, W, 3, "F");
+  function checkY(needed = 20) {
+    if (y + needed > PH - 18) {
+      doc.addPage();
+      y = 18;
+    }
+  }
 
-  // Logo or company name
+  // === HEADER ===
+  doc.setFillColor(...white);
+  doc.rect(0, 0, W, 50, "F");
+  doc.setFillColor(...red);
+  doc.rect(0, 47, W, 3, "F");
+
   if (data.logoDataUrl) {
     try {
-      doc.addImage(data.logoDataUrl, "PNG", margin, 5, 0, 30, undefined, "FAST");
+      doc.addImage(data.logoDataUrl, "PNG", margin, 7, 0, 34, undefined, "FAST");
     } catch {
       doc.setTextColor(...slate900);
       doc.setFont("helvetica", "bold");
-      doc.setFontSize(20);
-      doc.text(data.companyName || "Onn Point Civil Engineering", margin, 18);
-      if (data.tagline) {
-        doc.setFont("helvetica", "normal");
-        doc.setFontSize(9);
-        doc.setTextColor(...slate500);
-        doc.text(data.tagline, margin, 25);
-      }
+      doc.setFontSize(16);
+      doc.text(data.companyName || "Onn Point Civil Engineering", margin, 22);
     }
   } else {
     doc.setTextColor(...slate900);
     doc.setFont("helvetica", "bold");
-    doc.setFontSize(20);
-    doc.text(data.companyName || "Onn Point Civil Engineering", margin, 18);
-    if (data.tagline) {
-      doc.setFont("helvetica", "normal");
-      doc.setFontSize(9);
-      doc.setTextColor(...slate500);
-      doc.text(data.tagline, margin, 25);
-    }
+    doc.setFontSize(16);
+    doc.text(data.companyName || "Onn Point Civil Engineering", margin, 22);
   }
 
-  // Title + metadata
-  doc.setTextColor(...slate900);
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(14);
-  doc.text("INVOICE", W - margin, 17, { align: "right" });
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(9);
-  doc.setTextColor(...slate500);
-  doc.text(data.invoiceNumber, W - margin, 24, { align: "right" });
-  const issueDateStr = data.issueDate
-    ? new Date(data.issueDate).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })
-    : new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
-  doc.text(`Date: ${issueDateStr}`, W - margin, 30, { align: "right" });
-  if (data.dueDate) {
-    const dueDateStr = new Date(data.dueDate).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
-    doc.text(`Due: ${dueDateStr}`, W - margin, 36, { align: "right" });
-  }
-
-  y = 54;
-
-  // Bill To
-  doc.setTextColor(...slate900);
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(10);
-  doc.text("BILL TO", margin, y);
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(10);
-  y += 6;
-  if (data.clientName) { doc.text(data.clientName, margin, y); y += 5; }
-  if (data.clientCompany) {
-    doc.setFontSize(9);
-    doc.setTextColor(...slate500);
-    doc.text(data.clientCompany, margin, y);
-    doc.setTextColor(...slate900);
-    doc.setFontSize(10);
-    y += 5;
-  }
-  if (data.clientEmail) {
-    doc.setFontSize(9);
-    doc.setTextColor(...slate500);
-    doc.text(data.clientEmail, margin, y);
-    doc.setTextColor(...slate900);
-    doc.setFontSize(10);
-    y += 5;
-  }
-  if (data.clientAddress) {
-    doc.setFontSize(9);
-    doc.setTextColor(...slate500);
-    const addrLines = doc.splitTextToSize(data.clientAddress, 80);
-    doc.text(addrLines, margin, y);
-    y += addrLines.length * 4.5;
-    doc.setTextColor(...slate900);
-    doc.setFontSize(10);
-  }
-
-  // Project info (right column)
-  if (data.projectTitle) {
-    const rightCol = margin + contentW / 2;
-    let ry = 54;
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(10);
-    doc.setTextColor(...slate900);
-    doc.text("PROJECT DETAILS", rightCol, ry); ry += 6;
+  // Company details — right aligned
+  let cy = 10;
+  if (data.companyPhone) {
     doc.setFont("helvetica", "normal");
-    doc.setFontSize(10);
-    doc.text(data.projectTitle, rightCol, ry); ry += 5;
-    doc.setFontSize(9);
-    doc.setTextColor(...slate500);
-    doc.text(`Ref No: ${data.invoiceNumber}`, rightCol, ry); ry += 5;
-    if (data.siteAddress) {
-      doc.text("Site:", rightCol, ry); ry += 4.5;
-      const slines = doc.splitTextToSize(data.siteAddress, 80);
-      doc.text(slines, rightCol, ry); ry += slines.length * 4.5;
-    }
-    doc.setTextColor(...slate900);
-    doc.setFontSize(10);
-    y = Math.max(y, ry + 5);
+    doc.setFontSize(8.5);
+    doc.setTextColor(...slate600);
+    doc.text(data.companyPhone, W - margin, cy, { align: "right" }); cy += 4.2;
+  }
+  if (data.companyAddress) {
+    const parts = data.companyAddress.split(/[,\n]/).map(p => p.trim()).filter(Boolean);
+    doc.setFontSize(8.5);
+    doc.setTextColor(...slate600);
+    parts.forEach(part => { doc.text(part, W - margin, cy, { align: "right" }); cy += 4.2; });
+  }
+  if (data.vatNumber) {
+    doc.setFontSize(8);
+    doc.setTextColor(...slate400);
+    doc.text(`Vat No: ${data.vatNumber}`, W - margin, cy, { align: "right" });
   }
 
-  y += 4;
+  y = 60;
+
+  // === BILLED TO + INVOICE DETAILS ===
+  const col2X = W - margin - 120;
+  const col3X = W - margin - 78;
+  const col4X = W - margin;
+
+  const amountPaid = data.amountPaid ?? 0;
+  const amountDue = data.total - amountPaid;
+
+  // Column labels
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(8);
+  doc.setTextColor(...slate400);
+  doc.text("Billed To", margin, y);
+  doc.text("Date of Issue", col2X, y);
+  doc.text("Invoice Number", col3X, y);
+  doc.text("Amount Due (GBP)", col4X, y, { align: "right" });
+  y += 5;
+
+  // Client block (left)
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(9.5);
+  doc.setTextColor(...slate900);
+  let clientY = y;
+  if (data.clientName) { doc.text(data.clientName, margin, clientY); clientY += 5; }
+  if (data.clientCompany) { doc.text(data.clientCompany, margin, clientY); clientY += 5; }
+  if (data.clientAddress) {
+    const addrLines = doc.splitTextToSize(data.clientAddress, contentW * 0.36);
+    doc.text(addrLines, margin, clientY); clientY += addrLines.length * 4.5;
+  }
+
+  // Date of Issue
+  const issueDateStr = data.issueDate
+    ? new Date(data.issueDate).toLocaleDateString("en-GB", { day: "2-digit", month: "2-digit", year: "numeric" })
+    : new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "2-digit", year: "numeric" });
+
+  doc.setFontSize(9.5);
+  doc.setTextColor(...slate900);
+  doc.text(issueDateStr, col2X, y);
+
+  // Invoice Number + Amount Due
+  doc.text(data.invoiceNumber, col3X, y);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(10);
+  doc.text(`£${amountDue.toLocaleString("en-GB", { minimumFractionDigits: 2 })}`, col4X, y, { align: "right" });
+
+  // Due Date + Reference labels (second row)
+  let refY = y + 10;
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(8);
+  doc.setTextColor(...slate400);
+  doc.text("Due Date", col2X, refY);
+  const refVal = data.siteAddress || data.projectTitle;
+  if (refVal) doc.text("Reference", col3X, refY);
+  refY += 5;
+
+  // Due Date value
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(9.5);
+  doc.setTextColor(...slate900);
+  if (data.dueDate) {
+    const dueDateStr = new Date(data.dueDate).toLocaleDateString("en-GB", { day: "2-digit", month: "2-digit", year: "numeric" });
+    doc.text(dueDateStr, col2X, refY);
+  }
+
+  // Reference value
+  if (refVal) {
+    const refLines = doc.splitTextToSize(refVal, 68);
+    doc.text(refLines, col3X, refY); refY += refLines.length * 4.5;
+  }
+
+  y = Math.max(clientY, refY) + 8;
 
   doc.setDrawColor(...slate200);
   doc.setLineWidth(0.3);
   doc.line(margin, y, W - margin, y);
-  y += 10;
+  y += 8;
 
-  // Line items table
+  // === LINE ITEMS TABLE ===
   if (data.lineItems.length > 0) {
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(10);
-    doc.setTextColor(...slate900);
-    doc.text("SERVICES", margin, y); y += 4;
+    const vatRate = data.vatRate ?? 20;
 
     autoTable(doc, {
       startY: y,
       margin: { left: margin, right: margin },
-      head: [["Description", "Qty", "Unit Price", "Total"]],
+      head: [["Description", "Rate", "Qty", "Line Total"]],
       body: data.lineItems.map(li => [
-        li.description,
-        String(li.qty),
-        `£${Number(li.unitPrice).toLocaleString("en-GB", { minimumFractionDigits: 2 })}`,
-        `£${Number(li.lineTotal).toLocaleString("en-GB", { minimumFractionDigits: 2 })}`,
+        li.subDescription
+          ? `${li.description}\n${li.subDescription}`
+          : li.description,
+        {
+          content: `£${Number(li.unitPrice).toLocaleString("en-GB", { minimumFractionDigits: 2 })}\n+Vat`,
+          styles: { halign: "right" as const },
+        },
+        { content: li.qty.toString(), styles: { halign: "center" as const } },
+        {
+          content: `£${Number(li.lineTotal).toLocaleString("en-GB", { minimumFractionDigits: 2 })}`,
+          styles: { halign: "right" as const },
+        },
       ]),
-      headStyles: { fillColor: red, textColor: white, fontStyle: "bold", fontSize: 9 },
+      headStyles: { fillColor: [248, 250, 252], textColor: slate600, fontStyle: "bold", fontSize: 8.5 },
       bodyStyles: { fontSize: 9, textColor: slate900 },
-      alternateRowStyles: { fillColor: [248, 250, 252] },
       columnStyles: {
-        0: { cellWidth: contentW * 0.52 },
-        1: { cellWidth: contentW * 0.1, halign: "center" },
-        2: { cellWidth: contentW * 0.19, halign: "right" },
-        3: { cellWidth: contentW * 0.19, halign: "right" },
+        0: { cellWidth: contentW * 0.48 },
+        1: { cellWidth: contentW * 0.2 },
+        2: { cellWidth: contentW * 0.12 },
+        3: { cellWidth: contentW * 0.2 },
       },
       theme: "plain",
       tableLineColor: slate200,
       tableLineWidth: 0.2,
     });
 
-    y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 4;
+    y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 6;
 
-    // Totals block
-    const vatRate = data.vatRate ?? 20;
+    // === TOTALS ===
+    checkY(40);
+    const totX = W - margin - 68;
 
-    // Subtotal
-    doc.setFillColor(248, 250, 252);
-    doc.rect(W - margin - 70, y, 70, 8, "F");
     doc.setFont("helvetica", "normal");
     doc.setFontSize(9);
-    doc.setTextColor(...slate900);
-    doc.text("Subtotal (ex. VAT)", W - margin - 68, y + 5.5);
-    doc.text(`£${Number(data.subtotal).toLocaleString("en-GB", { minimumFractionDigits: 2 })}`, W - margin - 2, y + 5.5, { align: "right" });
-    y += 8;
+    doc.setTextColor(...slate600);
 
-    // VAT
-    doc.setFillColor(...red);
-    doc.rect(W - margin - 70, y, 70, 9, "F");
-    doc.setTextColor(...white);
-    doc.setFontSize(10);
-    doc.text(`VAT (${vatRate}%)`, W - margin - 68, y + 6);
-    doc.text(`£${Number(data.vatAmount).toLocaleString("en-GB", { minimumFractionDigits: 2 })}`, W - margin - 2, y + 6, { align: "right" });
-    y += 9;
+    doc.text("Subtotal", totX, y);
+    doc.text(Number(data.subtotal).toLocaleString("en-GB", { minimumFractionDigits: 2 }), W - margin, y, { align: "right" }); y += 5;
 
-    // Total
-    doc.setFillColor(...slate900);
-    doc.rect(W - margin - 70, y, 70, 10, "F");
+    doc.text(`Vat (${vatRate}%)`, totX, y);
+    doc.text(Number(data.vatAmount).toLocaleString("en-GB", { minimumFractionDigits: 2 }), W - margin, y, { align: "right" }); y += 7;
+
+    doc.setDrawColor(...slate200);
+    doc.setLineWidth(0.2);
+    doc.line(totX, y, W - margin, y); y += 4;
+
+    doc.text("Total", totX, y);
+    doc.text(Number(data.total).toLocaleString("en-GB", { minimumFractionDigits: 2 }), W - margin, y, { align: "right" }); y += 5;
+
+    doc.text("Amount Paid", totX, y);
+    doc.text(amountPaid.toLocaleString("en-GB", { minimumFractionDigits: 2 }), W - margin, y, { align: "right" }); y += 5;
+
+    doc.setDrawColor(...slate200);
+    doc.line(totX, y, W - margin, y); y += 4;
+
     doc.setFont("helvetica", "bold");
-    doc.setFontSize(11);
-    doc.text("Total inc. VAT", W - margin - 68, y + 6.5);
-    doc.text(`£${Number(data.total).toLocaleString("en-GB", { minimumFractionDigits: 2 })}`, W - margin - 2, y + 6.5, { align: "right" });
+    doc.setFontSize(9.5);
     doc.setTextColor(...slate900);
-    y += 18;
+    doc.text("Amount Due (GBP)", totX, y);
+    doc.text(`£${amountDue.toLocaleString("en-GB", { minimumFractionDigits: 2 })}`, W - margin, y, { align: "right" });
+    y += 12;
   }
 
+  // === NOTES ===
   if (data.notes) {
+    checkY(16);
     doc.setFont("helvetica", "bold");
-    doc.setFontSize(9);
+    doc.setFontSize(8.5);
     doc.setTextColor(...slate900);
-    doc.text("NOTES", margin, y); y += 5;
+    doc.text("Notes", margin, y); y += 5;
     doc.setFont("helvetica", "normal");
-    doc.setTextColor(...slate500);
+    doc.setTextColor(...slate600);
     const nlines = doc.splitTextToSize(data.notes, contentW);
-    doc.text(nlines, margin, y); y += nlines.length * 4.5 + 6;
+    doc.text(nlines, margin, y); y += nlines.length * 4 + 6;
   }
 
-  // Bank details / payment info
-  if (data.bankDetails) {
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(9);
-    doc.setTextColor(...slate900);
-    doc.text("PAYMENT DETAILS", margin, y); y += 5;
-    doc.setFont("helvetica", "normal");
-    doc.setTextColor(...slate500);
-    const blines = doc.splitTextToSize(data.bankDetails, contentW);
-    doc.text(blines, margin, y); y += blines.length * 4.5 + 6;
-  }
-
-  const termsY = 240;
-  if (y < termsY) y = termsY;
-
+  // === TERMS / BANK DETAILS ===
+  checkY(20);
   doc.setDrawColor(...slate200);
   doc.setLineWidth(0.3);
   doc.line(margin, y, W - margin, y); y += 6;
 
-  if (data.paymentTerms) {
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(9);
-    doc.setTextColor(...slate900);
-    doc.text("PAYMENT TERMS", margin, y); y += 5;
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(8.5);
-    doc.setTextColor(...slate500);
-    const tlines = doc.splitTextToSize(data.paymentTerms, contentW);
-    doc.text(tlines, margin, y);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(8.5);
+  doc.setTextColor(...slate900);
+  doc.text("Terms", margin, y); y += 5;
+
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(8.5);
+  doc.setTextColor(...slate600);
+
+  if (data.legalEntityName) {
+    doc.text(data.legalEntityName, margin, y); y += 5;
   }
 
-  // Footer
+  if (data.paymentTerms) {
+    const tlines = doc.splitTextToSize(data.paymentTerms, contentW);
+    doc.text(tlines, margin, y); y += tlines.length * 4 + 4;
+  }
+
+  if (data.bankDetails) {
+    y += 2;
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(8.5);
+    doc.setTextColor(...slate900);
+    doc.text("BANK DETAILS:", margin, y); y += 5;
+    doc.setFont("helvetica", "normal");
+    doc.setTextColor(...slate600);
+    const blines = doc.splitTextToSize(data.bankDetails, contentW);
+    doc.text(blines, margin, y); y += blines.length * 4 + 4;
+  }
+
+  // === FOOTER ===
+  const totalPages = (doc as unknown as { internal: { getNumberOfPages: () => number } }).internal.getNumberOfPages();
+  doc.setPage(totalPages);
   doc.setFont("helvetica", "normal");
-  doc.setFontSize(8);
+  doc.setFontSize(7.5);
+  doc.setTextColor(...slate400);
   if (data.vatNumber) {
-    doc.setTextColor(...slate500);
-    doc.text(`VAT No: ${data.vatNumber}`, margin, 283);
+    doc.text(`VAT No: ${data.vatNumber}`, margin, 289);
   }
   const legalSuffix = data.legalEntityName ? ` · Trading name of ${data.legalEntityName}` : "";
-  const footer = [data.companyName, data.companyAddress, data.companyPhone, data.companyEmail, data.companyWebsite]
+  const footerParts = [data.companyName, data.companyAddress?.split(/[,\n]/)[0]?.trim(), data.companyPhone, data.companyEmail, data.companyWebsite]
     .filter(Boolean).join(" · ") + legalSuffix;
-  doc.setTextColor(...slate500);
-  const flines = doc.splitTextToSize(footer, contentW);
-  doc.text(flines, W / 2, 290, { align: "center" });
+  const flines = doc.splitTextToSize(footerParts.trim().replace(/\s*·\s*·\s*/g, " · "), contentW);
+  doc.text(flines, W / 2, 293, { align: "center" });
 
   return doc;
 }
