@@ -7,7 +7,7 @@ import { Plus } from "lucide-react";
 
 export default function QuotesPage() {
   const { data: stages } = useListStages();
-  const { data: items } = useListItems();
+  const { data: items } = useListItems(undefined, { query: { refetchInterval: 60000 } });
   const [createTrigger, setCreateTrigger] = useState(0);
 
   const quoteStages = stages?.filter(s => s.boardType === "quotes") ?? [];

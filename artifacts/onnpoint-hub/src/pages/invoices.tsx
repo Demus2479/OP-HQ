@@ -30,7 +30,7 @@ export default function InvoicesPage() {
   const [sendInvoiceId, setSendInvoiceId] = useState<number | null>(null);
   const queryClient = useQueryClient();
 
-  const { data: invoices, isLoading } = useListInvoices(statusFilter !== "all" ? { status: statusFilter } : undefined);
+  const { data: invoices, isLoading } = useListInvoices(statusFilter !== "all" ? { status: statusFilter } : undefined, { query: { refetchInterval: 60000 } });
   const { data: clients } = useListClients();
   const createInvoice = useCreateInvoice();
   const updateStatus = useUpdateInvoiceStatus();
