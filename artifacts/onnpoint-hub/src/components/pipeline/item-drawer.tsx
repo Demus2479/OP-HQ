@@ -82,7 +82,7 @@ import { Progress } from "@/components/ui/progress";
 import {
   CheckSquare, MessageSquare, Paperclip, Activity, Briefcase,
   Calendar, Plus, Trash2, Send, Clock, X, FileDown, CheckCircle2,
-  Receipt, FileText, DollarSign, Loader2, MailCheck, FlaskConical, ExternalLink,
+  Receipt, FileText, DollarSign, Loader2, MailCheck, FlaskConical, ExternalLink, Eye,
 } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
@@ -122,6 +122,7 @@ interface InvoiceRecord {
   clientId: number | null;
   pdfPath: string | null;
   sentAt: string | null;
+  viewedAt: string | null;
   paidAt: string | null;
 }
 
@@ -198,6 +199,7 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
   const [invoiceVatRate, setInvoiceVatRate] = useState(20);
   const [raisingInvoice, setRaisingInvoice] = useState(false);
   const [sendingInvoiceId, setSendingInvoiceId] = useState<number | null>(null);
+  const [markingViewedId, setMarkingViewedId] = useState<number | null>(null);
   const [markingPaidId, setMarkingPaidId] = useState<number | null>(null);
   const [deletingInvoiceId, setDeletingInvoiceId] = useState<number | null>(null);
 
@@ -473,6 +475,18 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
       toast.error(e instanceof Error ? e.message : "Failed to send invoice");
     }
     setSendingInvoiceId(null);
+  }
+
+  async function handleMarkViewed(invoiceId: number) {
+    if (markingViewedId) return;
+    setMarkingViewedId(invoiceId);
+    try {
+      const r = await fetch(`${API}/api/invoices/${invoiceId}/mark-viewed`, { method: "PATCH", credentials: "include" });
+      if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.error ?? "Failed"); }
+      toast.success("Invoice marked as viewed");
+      refetchInvoices();
+    } catch (e) { toast.error(e instanceof Error ? e.message : "Failed to mark as viewed"); }
+    finally { setMarkingViewedId(null); }
   }
 
   async function handleMarkPaid(invoiceId: number) {
@@ -963,6 +977,7 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
                         const statusColors: Record<string, string> = {
                           draft: "bg-slate-100 text-slate-600",
                           sent: "bg-blue-100 text-blue-700",
+                          viewed: "bg-purple-100 text-purple-700",
                           paid: "bg-green-100 text-green-700",
                           void: "bg-red-100 text-red-600",
                         };
@@ -1005,6 +1020,18 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
                                 </Button>
                               )}
                               {inv.status === "sent" && (
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  className="h-7 text-xs gap-1 text-purple-700 border-purple-200 hover:bg-purple-50"
+                                  disabled={markingViewedId === inv.id}
+                                  onClick={() => handleMarkViewed(inv.id)}
+                                >
+                                  {markingViewedId === inv.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <Eye className="h-3 w-3" />}
+                                  Mark Viewed
+                                </Button>
+                              )}
+                              {(inv.status === "sent" || inv.status === "viewed") && (
                                 <Button
                                   variant="outline"
                                   size="sm"

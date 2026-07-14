@@ -19,6 +19,7 @@ export const invoicesTable = pgTable("invoices", {
   vatAmount: numeric("vat_amount", { precision: 12, scale: 2 }),
   pdfPath: text("pdf_path"),
   sentAt: timestamp("sent_at"),
+  viewedAt: timestamp("viewed_at"),
   paidAt: timestamp("paid_at"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),

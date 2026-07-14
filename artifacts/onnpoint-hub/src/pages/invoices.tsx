@@ -13,13 +13,14 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Plus, Trash2, CheckCircle, Send, Filter } from "lucide-react";
+import { Plus, Trash2, CheckCircle, Send, Filter, Eye } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
 
 const statusColors: Record<string, string> = {
   draft: "bg-slate-100 text-slate-700",
   sent: "bg-blue-100 text-blue-700",
+  viewed: "bg-purple-100 text-purple-700",
   paid: "bg-green-100 text-green-700",
   overdue: "bg-red-100 text-red-700",
 };
@@ -122,6 +123,7 @@ export default function InvoicesPage() {
                   <SelectItem value="all">All statuses</SelectItem>
                   <SelectItem value="draft">Draft</SelectItem>
                   <SelectItem value="sent">Sent</SelectItem>
+                  <SelectItem value="viewed">Viewed</SelectItem>
                   <SelectItem value="paid">Paid</SelectItem>
                   <SelectItem value="overdue">Overdue</SelectItem>
                 </SelectContent>
@@ -166,10 +168,15 @@ export default function InvoicesPage() {
                       <div className="flex items-center justify-end gap-1">
                         {inv.status !== "paid" && (
                           <Button variant="ghost" size="sm" className="h-8 text-blue-600 hover:text-blue-700 hover:bg-blue-50" onClick={() => setSendInvoiceId(inv.id)}>
-                            <Send className="h-3.5 w-3.5 mr-1" /> {inv.status === "sent" ? "Resend" : "Send"}
+                            <Send className="h-3.5 w-3.5 mr-1" /> {inv.status === "sent" || inv.status === "viewed" ? "Resend" : "Send"}
                           </Button>
                         )}
                         {inv.status === "sent" && (
+                          <Button variant="ghost" size="sm" className="h-8 text-purple-600 hover:text-purple-700 hover:bg-purple-50" onClick={() => handleStatusChange(inv.id, "viewed")}>
+                            <Eye className="h-3.5 w-3.5 mr-1" /> Viewed
+                          </Button>
+                        )}
+                        {(inv.status === "sent" || inv.status === "viewed") && (
                           <Button variant="ghost" size="sm" className="h-8 text-green-600 hover:text-green-700 hover:bg-green-50" onClick={() => handleStatusChange(inv.id, "paid")}>
                             <CheckCircle className="h-3.5 w-3.5 mr-1" /> Paid
                           </Button>

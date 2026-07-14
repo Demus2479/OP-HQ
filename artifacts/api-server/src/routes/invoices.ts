@@ -188,6 +188,28 @@ router.delete("/invoices/:id", async (req, res) => {
 });
 
 // Mark invoice as paid
+router.patch("/invoices/:id/mark-viewed", async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const [inv] = await db
+      .update(invoicesTable)
+      .set({ status: "viewed", viewedAt: new Date(), updatedAt: new Date() })
+      .where(eq(invoicesTable.id, id))
+      .returning();
+    if (!inv) return res.status(404).json({ error: "Invoice not found" });
+    if (inv.itemId) {
+      await db.insert(activityTable).values({
+        type: "invoice_viewed",
+        description: `Invoice ${inv.invoiceNumber} marked as viewed`,
+        itemId: inv.itemId,
+      });
+    }
+    res.json(enrichInvoice(inv as typeof inv & Record<string, unknown>));
+  } catch {
+    res.status(500).json({ error: "Failed to mark invoice as viewed" });
+  }
+});
+
 router.patch("/invoices/:id/mark-paid", async (req, res) => {
   try {
     const id = Number(req.params.id);
