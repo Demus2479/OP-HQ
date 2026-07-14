@@ -288,6 +288,7 @@ router.get("/items/:id/quote/preview-data", async (req, res) => {
         description: data.item.description,
         notes: data.item.notes,
         valueGbp: data.item.valueGbp,
+        customFields: data.item.customFields,
       },
       client: data.client ? {
         name: data.client.name,

@@ -26,10 +26,12 @@ interface QuoteData {
     dueDate?: string;
     valueGbp?: number | null;
     notes?: string;
+    customFields?: Record<string, unknown>;
   };
-  client?: { name?: string; email?: string; address?: string; phone?: string };
+  client?: { name?: string; email?: string; address?: string; phone?: string; company?: string };
   settings?: {
     companyName?: string;
+    tagline?: string;
     address?: string;
     phone?: string;
     email?: string;
@@ -37,6 +39,8 @@ interface QuoteData {
     vatNumber?: string;
     logoUrl?: string;
     defaultPaymentTerms?: string;
+    defaultVatRate?: number;
+    legalEntityName?: string;
   };
   services: { name: string; qty: number; unitPrice: number; lineTotal: number }[];
 }
@@ -139,11 +143,13 @@ export default function SignQuotePage() {
           quoteRef: data.quote.quoteRef,
           projectTitle: data.item.title,
           clientName: invoiceName || data.quote.clientName,
+          clientCompany: invoiceCompany.trim() || (data.item.customFields?.contactCompany as string) || data.client?.company || undefined,
           clientEmail: invoiceEmail || data.quote.clientEmail,
           clientAddress: invoiceAddress || data.client?.address,
           siteAddress: data.item.siteAddress ?? undefined,
           planningRef: data.item.planningRef ?? undefined,
           dueDate: data.item.dueDate ?? undefined,
+          overview: (data.item.customFields?.overview as string) || undefined,
           description: data.item.description ?? undefined,
           notes: data.item.notes ?? undefined,
           services: selectedServices,
@@ -271,9 +277,16 @@ export default function SignQuotePage() {
             {data.item.planningRef && <p className="text-slate-500 text-sm">Planning Ref: {data.item.planningRef}</p>}
           </div>
 
+          {data.item.customFields?.overview && (
+            <div className="p-6 border-b border-slate-100">
+              <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">Overview</h3>
+              <p className="text-slate-700 text-sm whitespace-pre-wrap">{data.item.customFields.overview as string}</p>
+            </div>
+          )}
+
           {data.item.description && (
             <div className="p-6 border-b border-slate-100">
-              <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">Scope of Services</h3>
+              <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">Scope of Work</h3>
               <p className="text-slate-700 text-sm whitespace-pre-wrap">{data.item.description}</p>
             </div>
           )}
@@ -354,6 +367,47 @@ export default function SignQuotePage() {
               </div>
             </div>
           )}
+
+          <div className="p-6 border-b border-slate-100">
+            <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-4">FAQ's</h3>
+            <div className="space-y-4 text-sm">
+              <div>
+                <p className="font-semibold text-slate-800 mb-1">What do I need to provide to enable you to start design works?</p>
+                <ul className="text-slate-600 space-y-0.5 ml-3">
+                  <li>· Proposed site drawings in DWG format — <span className="font-medium">Required</span></li>
+                  <li>· Topographical Survey in DWG format — <span className="font-medium">Required</span> (if not available we can use Lidar data)</li>
+                </ul>
+              </div>
+              <div>
+                <p className="font-semibold text-slate-800 mb-1">Exclusions</p>
+                <ul className="text-slate-600 space-y-0.5 ml-3">
+                  <li>· Any fees payable to Statutory Authorities</li>
+                  <li>· Costs for obtaining public sewer records, recharged at cost</li>
+                  <li>· Survey work of any existing drains or sewers</li>
+                  <li>· Fees and charges of specialist consultants/suppliers</li>
+                  <li>· Ordnance Survey MasterMap license costs (if required)</li>
+                  <li>· Utility apparatus search and enquiry costs</li>
+                  <li>· Additional work instructed beyond scope</li>
+                </ul>
+              </div>
+              <div>
+                <p className="font-semibold text-slate-800 mb-1">When will I receive the design package?</p>
+                <p className="text-slate-600">On average our lead time is 4–5 weeks from appointment. We won't be able to schedule works until we have all required information.</p>
+              </div>
+              <div>
+                <p className="font-semibold text-slate-800 mb-1">Are there any additional charges?</p>
+                <p className="text-slate-600">Additional charges will only arise if changes to the layout require starting over, or if the relevant authority requests additional information not covered in this proposal.</p>
+              </div>
+              <div>
+                <p className="font-semibold text-slate-800 mb-1">Does the fee include any third-party fees?</p>
+                <p className="text-slate-600">Our fee proposals do not cover any third-party fees — these must be paid directly by the client.</p>
+              </div>
+              <div>
+                <p className="font-semibold text-slate-800 mb-1">Applications</p>
+                <p className="text-slate-600">Should any applications be required, we charge £95 +VAT p/h consultancy fee.</p>
+              </div>
+            </div>
+          </div>
 
           {data.settings?.defaultPaymentTerms && (
             <div className="p-6 border-b border-slate-100 bg-slate-50">

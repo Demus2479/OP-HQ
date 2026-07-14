@@ -234,6 +234,17 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
     }
   }
 
+  async function handleCustomFieldChange(key: string, value: string) {
+    if (!itemId || !item) return;
+    try {
+      const current = (item.customFields as Record<string, unknown>) ?? {};
+      await updateItem.mutateAsync({ data: { customFields: { ...current, [key]: value } }, params: { id: itemId } });
+      invalidateItem();
+    } catch {
+      toast.error("Failed to update field");
+    }
+  }
+
   async function handleAddSubtask() {
     if (!newSubtask.trim() || !itemId) return;
     try {
@@ -700,8 +711,21 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
                     </div>
                   </div>
 
+                  {(item as any).boardType === "quotes" && (
+                    <div className="grid gap-1.5">
+                      <label className="text-xs font-medium text-slate-500 uppercase tracking-wide">Quote Overview / Introduction</label>
+                      <Textarea
+                        key={`overview-${itemId}`}
+                        rows={4}
+                        defaultValue={((item.customFields as Record<string, unknown>)?.overview as string) ?? ""}
+                        onBlur={e => handleCustomFieldChange("overview", e.target.value)}
+                        placeholder="e.g. Thank you for inviting us to quote for providing civil engineering services for your development project..."
+                      />
+                    </div>
+                  )}
+
                   <div className="grid gap-1.5">
-                    <label className="text-xs font-medium text-slate-500 uppercase tracking-wide">Description</label>
+                    <label className="text-xs font-medium text-slate-500 uppercase tracking-wide">{(item as any).boardType === "quotes" ? "Scope of Work" : "Description"}</label>
                     <Textarea
                       rows={3}
                       defaultValue={item.description ?? ""}
