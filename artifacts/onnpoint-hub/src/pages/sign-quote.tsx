@@ -223,16 +223,16 @@ export default function SignQuotePage() {
 
   return (
     <div className="min-h-screen bg-slate-50">
-      <div className="bg-red-700 text-white py-5 px-6">
+      <div className="bg-white border-b-4 border-red-700 py-5 px-6 shadow-sm">
         <div className="max-w-3xl mx-auto flex items-center justify-between">
           <div>
             {data.settings?.logoUrl
-              ? <img src={`${API}/api/storage${data.settings.logoUrl}`} alt={data.settings?.companyName || "Logo"} className="max-h-12 max-w-[180px] object-contain" />
+              ? <img src={`${API}/api/storage${data.settings.logoUrl}`} alt={data.settings?.companyName || "Logo"} className="max-h-14 max-w-[200px] object-contain" />
               : (
                 <>
-                  <h1 className="font-bold text-xl">{data.settings?.companyName || "Onn Point Civil Engineering"}</h1>
+                  <h1 className="font-bold text-xl text-slate-900">{data.settings?.companyName || "Onn Point Civil Engineering"}</h1>
                   {(data.settings as unknown as Record<string,string>)?.tagline && (
-                    <p className="text-red-200 text-sm">{(data.settings as unknown as Record<string,string>).tagline}</p>
+                    <p className="text-slate-500 text-sm">{(data.settings as unknown as Record<string,string>).tagline}</p>
                   )}
                 </>
               )
@@ -240,8 +240,8 @@ export default function SignQuotePage() {
           </div>
           {data.quote.quoteRef && (
             <div className="text-right">
-              <p className="text-red-200 text-xs">Fee Proposal</p>
-              <p className="font-bold text-lg">{data.quote.quoteRef}</p>
+              <p className="text-slate-400 text-xs uppercase tracking-wide">Fee Proposal</p>
+              <p className="font-bold text-lg text-slate-900">{data.quote.quoteRef}</p>
             </div>
           )}
         </div>

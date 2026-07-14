@@ -50,44 +50,49 @@ export function generateInvoicePdf(data: InvoicePdfData): jsPDF {
   const slate200 = [226, 232, 240] as [number, number, number];
   const white = [255, 255, 255] as [number, number, number];
 
-  // Header band
-  doc.setFillColor(...red);
+  // White header with red accent strip at bottom
+  doc.setFillColor(...white);
   doc.rect(0, 0, W, 42, "F");
+  doc.setFillColor(...red);
+  doc.rect(0, 39, W, 3, "F");
 
   // Logo or company name
   if (data.logoDataUrl) {
     try {
-      doc.addImage(data.logoDataUrl, "PNG", margin, 7, 0, 28, undefined, "FAST");
+      doc.addImage(data.logoDataUrl, "PNG", margin, 5, 0, 30, undefined, "FAST");
     } catch {
-      doc.setTextColor(...white);
+      doc.setTextColor(...slate900);
       doc.setFont("helvetica", "bold");
       doc.setFontSize(20);
       doc.text(data.companyName || "Onn Point Civil Engineering", margin, 18);
       if (data.tagline) {
         doc.setFont("helvetica", "normal");
         doc.setFontSize(9);
+        doc.setTextColor(...slate500);
         doc.text(data.tagline, margin, 25);
       }
     }
   } else {
-    doc.setTextColor(...white);
+    doc.setTextColor(...slate900);
     doc.setFont("helvetica", "bold");
     doc.setFontSize(20);
     doc.text(data.companyName || "Onn Point Civil Engineering", margin, 18);
     if (data.tagline) {
       doc.setFont("helvetica", "normal");
       doc.setFontSize(9);
+      doc.setTextColor(...slate500);
       doc.text(data.tagline, margin, 25);
     }
   }
 
   // Title + metadata
+  doc.setTextColor(...slate900);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(14);
-  doc.setTextColor(...white);
   doc.text("INVOICE", W - margin, 17, { align: "right" });
   doc.setFont("helvetica", "normal");
   doc.setFontSize(9);
+  doc.setTextColor(...slate500);
   doc.text(data.invoiceNumber, W - margin, 24, { align: "right" });
   const issueDateStr = data.issueDate
     ? new Date(data.issueDate).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })
