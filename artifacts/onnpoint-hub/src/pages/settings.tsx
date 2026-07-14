@@ -156,15 +156,15 @@ export default function SettingsPage() {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: file.name, size: file.size, contentType: file.type }),
+        body: JSON.stringify({ filename: file.name, contentType: file.type }),
       });
       if (!urlResp.ok) {
         const detail = await urlResp.json().catch(() => ({}));
         throw new Error(detail?.error || `Server error ${urlResp.status}`);
       }
-      const { uploadURL, objectPath } = await urlResp.json();
+      const { uploadUrl, objectPath } = await urlResp.json();
 
-      const putResp = await fetch(uploadURL, {
+      const putResp = await fetch(uploadUrl, {
         method: "PUT",
         headers: { "Content-Type": file.type },
         body: file,
@@ -213,15 +213,15 @@ export default function SettingsPage() {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: file.name, size: file.size, contentType: "application/pdf" }),
+        body: JSON.stringify({ filename: file.name, contentType: "application/pdf" }),
       });
       if (!urlResp.ok) {
         const detail = await urlResp.json().catch(() => ({}));
         throw new Error(detail?.error || `Server error ${urlResp.status}`);
       }
-      const { uploadURL, objectPath } = await urlResp.json();
+      const { uploadUrl, objectPath } = await urlResp.json();
 
-      const putResp = await fetch(uploadURL, {
+      const putResp = await fetch(uploadUrl, {
         method: "PUT",
         headers: { "Content-Type": "application/pdf" },
         body: file,

@@ -25,16 +25,15 @@ router.post("/storage/uploads/request-url", async (req: Request, res: Response) 
   }
 
   try {
-    const { name, size, contentType } = parsed.data;
+    const { filename, contentType } = parsed.data;
 
     const uploadURL = await objectStorageService.getObjectEntityUploadURL();
     const objectPath = objectStorageService.normalizeObjectEntityPath(uploadURL);
 
     res.json(
       RequestUploadUrlResponse.parse({
-        uploadURL,
+        uploadUrl: uploadURL,
         objectPath,
-        metadata: { name, size, contentType },
       }),
     );
   } catch (error) {
