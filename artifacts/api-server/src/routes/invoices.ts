@@ -214,7 +214,7 @@ router.patch("/invoices/:id/mark-paid", async (req, res) => {
 router.post("/invoices/:id/send", async (req, res) => {
   try {
     const id = Number(req.params.id);
-    const { pdfPath } = req.body as { pdfPath?: string };
+    const { pdfPath, pdfBase64 } = req.body as { pdfPath?: string; pdfBase64?: string };
 
     const [invoice] = await db.select().from(invoicesTable).where(eq(invoicesTable.id, id));
     if (!invoice) return res.status(404).json({ error: "Invoice not found" });
@@ -240,7 +240,9 @@ router.post("/invoices/:id/send", async (req, res) => {
 
     const attachments: { filename: string; content: string }[] = [];
     const pdfObjectPath = pdfPath || (invoice as unknown as Record<string, string>).pdfPath;
-    if (pdfObjectPath) {
+    if (pdfBase64) {
+      attachments.push({ filename: `Invoice-${invoice.invoiceNumber}.pdf`, content: pdfBase64 });
+    } else if (pdfObjectPath) {
       const b64 = await fetchObjectAsBase64(pdfObjectPath);
       if (b64) attachments.push({ filename: `Invoice-${invoice.invoiceNumber}.pdf`, content: b64 });
     }

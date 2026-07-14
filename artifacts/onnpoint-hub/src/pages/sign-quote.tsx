@@ -80,7 +80,8 @@ export default function SignQuotePage() {
       .finally(() => setLoading(false));
   }, [token]);
 
-  const total = data?.services.reduce((s, r) => s + r.lineTotal, 0) ?? data?.item.valueGbp ?? 0;
+  const total = data?.services.reduce((s, r) => s + r.lineTotal, 0) ?? Number(data?.item.valueGbp ?? 0);
+  const vatRate = Number(data?.settings?.defaultVatRate ?? 20);
 
   async function handleSign() {
     if (!sigRef.current || sigRef.current.isEmpty()) {
@@ -129,6 +130,7 @@ export default function SignQuotePage() {
           notes: data.item.notes ?? undefined,
           services: data.services,
           valueGbp: data.item.valueGbp,
+          vatRate: Number(data.settings?.defaultVatRate ?? 20),
           companyName: data.settings?.companyName,
           companyAddress: data.settings?.address ?? undefined,
           companyPhone: data.settings?.phone ?? undefined,
@@ -136,6 +138,7 @@ export default function SignQuotePage() {
           companyWebsite: data.settings?.website ?? undefined,
           vatNumber: data.settings?.vatNumber ?? undefined,
           defaultPaymentTerms: data.settings?.defaultPaymentTerms ?? undefined,
+          legalEntityName: data.settings?.legalEntityName ?? undefined,
           logoDataUrl,
         });
         const filename = `${data.quote.quoteRef || "quote"}-signed.pdf`;
@@ -279,12 +282,12 @@ export default function SignQuotePage() {
                   <span>£{total.toLocaleString("en-GB", { minimumFractionDigits: 2 })}</span>
                 </div>
                 <div className="flex justify-between text-sm text-slate-600">
-                  <span>VAT (20%)</span>
-                  <span>£{(total * 0.2).toLocaleString("en-GB", { minimumFractionDigits: 2 })}</span>
+                  <span>VAT ({vatRate}%)</span>
+                  <span>£{(total * vatRate / 100).toLocaleString("en-GB", { minimumFractionDigits: 2 })}</span>
                 </div>
                 <div className="flex justify-between font-bold text-slate-900 text-base pt-2 border-t border-slate-200 mt-2">
                   <span>Total inc. VAT</span>
-                  <span>£{(total * 1.2).toLocaleString("en-GB", { minimumFractionDigits: 2 })}</span>
+                  <span>£{(total * (1 + vatRate / 100)).toLocaleString("en-GB", { minimumFractionDigits: 2 })}</span>
                 </div>
               </div>
             </div>

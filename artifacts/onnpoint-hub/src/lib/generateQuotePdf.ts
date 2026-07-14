@@ -21,6 +21,7 @@ interface QuotePdfData {
   notes?: string;
   services: QuoteService[];
   valueGbp?: number | null;
+  vatRate?: number;
   companyName?: string;
   tagline?: string;
   legalEntityName?: string;
@@ -158,6 +159,7 @@ export function generateQuotePdf(data: QuotePdfData): jsPDF {
   }
 
   const hasFeeTable = data.services.length > 0;
+  const vatRate = data.vatRate ?? 20;
   const totalFee = hasFeeTable
     ? data.services.reduce((s, r) => s + r.lineTotal, 0)
     : (data.valueGbp || 0);
@@ -203,8 +205,8 @@ export function generateQuotePdf(data: QuotePdfData): jsPDF {
     doc.rect(W - margin - 70, y, 70, 9, "F");
     doc.setTextColor(...white);
     doc.setFontSize(10.5);
-    doc.text("VAT (20%)", W - margin - 68, y + 6);
-    doc.text(`£${(totalFee * 0.2).toLocaleString("en-GB", { minimumFractionDigits: 2 })}`, W - margin - 2, y + 6, { align: "right" });
+    doc.text(`VAT (${vatRate}%)`, W - margin - 68, y + 6);
+    doc.text(`£${(totalFee * vatRate / 100).toLocaleString("en-GB", { minimumFractionDigits: 2 })}`, W - margin - 2, y + 6, { align: "right" });
     y += 9;
 
     doc.setFillColor(...slate900);
@@ -212,7 +214,7 @@ export function generateQuotePdf(data: QuotePdfData): jsPDF {
     doc.setFont("helvetica", "bold");
     doc.setFontSize(11);
     doc.text("Total inc. VAT", W - margin - 68, y + 6.5);
-    doc.text(`£${(totalFee * 1.2).toLocaleString("en-GB", { minimumFractionDigits: 2 })}`, W - margin - 2, y + 6.5, { align: "right" });
+    doc.text(`£${(totalFee * (1 + vatRate / 100)).toLocaleString("en-GB", { minimumFractionDigits: 2 })}`, W - margin - 2, y + 6.5, { align: "right" });
     doc.setTextColor(...slate900);
     y += 18;
   }

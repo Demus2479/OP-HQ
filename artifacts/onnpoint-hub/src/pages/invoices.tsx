@@ -4,6 +4,7 @@ import {
   useListInvoices, useCreateInvoice, useUpdateInvoiceStatus, useDeleteInvoice,
   useListClients, getListInvoicesQueryKey,
 } from "@workspace/api-client-react";
+import { SendInvoiceDialog } from "@/components/projects/send-invoice-dialog";
 import { useQueryClient } from "@tanstack/react-query";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
@@ -26,6 +27,7 @@ const statusColors: Record<string, string> = {
 export default function InvoicesPage() {
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [showCreate, setShowCreate] = useState(false);
+  const [sendInvoiceId, setSendInvoiceId] = useState<number | null>(null);
   const queryClient = useQueryClient();
 
   const { data: invoices, isLoading } = useListInvoices(statusFilter !== "all" ? { status: statusFilter } : undefined);
@@ -163,7 +165,7 @@ export default function InvoicesPage() {
                     <TableCell className="text-right">
                       <div className="flex items-center justify-end gap-1">
                         {inv.status === "draft" && (
-                          <Button variant="ghost" size="sm" className="h-8 text-blue-600 hover:text-blue-700 hover:bg-blue-50" onClick={() => handleStatusChange(inv.id, "sent")}>
+                          <Button variant="ghost" size="sm" className="h-8 text-blue-600 hover:text-blue-700 hover:bg-blue-50" onClick={() => setSendInvoiceId(inv.id)}>
                             <Send className="h-3.5 w-3.5 mr-1" /> Send
                           </Button>
                         )}
@@ -275,6 +277,19 @@ export default function InvoicesPage() {
           </div>
         </DialogContent>
       </Dialog>
+      {(() => {
+        const inv = sendInvoiceId ? invoices?.find(i => i.id === sendInvoiceId) : null;
+        const cli = inv?.clientId ? clients?.find(c => c.id === inv.clientId) : null;
+        return inv ? (
+          <SendInvoiceDialog
+            open={!!sendInvoiceId}
+            onClose={() => setSendInvoiceId(null)}
+            invoice={inv as Parameters<typeof SendInvoiceDialog>[0]["invoice"]}
+            client={cli ? { id: cli.id, name: cli.name ?? undefined, email: cli.email ?? undefined, address: cli.address ?? undefined, company: cli.company ?? undefined, phone: cli.phone ?? undefined } : null}
+            onSent={() => { queryClient.invalidateQueries({ queryKey: getListInvoicesQueryKey() }); }}
+          />
+        ) : null;
+      })()}
     </AppShell>
   );
 }

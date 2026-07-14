@@ -95,19 +95,46 @@ async function sendQuoteEmail(opts: {
   logoUrl?: string;
   appBase?: string;
   termsOfBusinessUrl?: string;
+  pdfBase64?: string;
+  totalExVat?: number;
+  vatRate?: number;
+  totalIncVat?: number;
 }) {
   const logoHtml = opts.logoUrl && opts.appBase
     ? `<img src="${opts.appBase}/api/storage${opts.logoUrl}" alt="${opts.companyName}" style="max-height:56px;max-width:200px;object-fit:contain;" />`
     : `<h1 style="margin:0;color:#ffffff;font-size:24px;font-weight:700;">${opts.companyName}</h1><p style="margin:8px 0 0;color:rgba(255,255,255,0.8);font-size:14px;">Civil Engineering Design Consultancy</p>`;
 
   const attachments: { filename: string; content: string }[] = [];
+  if (opts.pdfBase64) {
+    attachments.push({ filename: `Fee-Proposal-${opts.quoteRef}.pdf`, content: opts.pdfBase64 });
+  }
   if (opts.termsOfBusinessUrl) {
     const tob = await fetchObjectAsBase64(opts.termsOfBusinessUrl);
     if (tob) attachments.push({ filename: "Terms of Business.pdf", content: tob.base64 });
   }
 
-  const tobNote = attachments.length > 0
+  const hasTob = attachments.some(a => a.filename === "Terms of Business.pdf");
+  const tobNote = hasTob
     ? `<p style="margin:0 0 16px;color:#475569;font-size:14px;">Our <strong>Terms of Business</strong> are attached to this email. Please read them before signing.</p>`
+    : "";
+
+  const feeHtml = opts.totalExVat
+    ? `<div style="background:#f8fafc;border-radius:8px;padding:16px;margin:0 0 24px;border:1px solid #e2e8f0;">
+        <table width="100%" cellpadding="0" cellspacing="0">
+          <tr>
+            <td style="color:#475569;font-size:14px;padding-bottom:6px;">Subtotal (ex. VAT)</td>
+            <td style="text-align:right;color:#0f172a;font-size:14px;font-weight:600;padding-bottom:6px;">£${opts.totalExVat.toLocaleString("en-GB", { minimumFractionDigits: 2 })}</td>
+          </tr>
+          <tr>
+            <td style="color:#475569;font-size:14px;border-bottom:1px solid #e2e8f0;padding-bottom:10px;">VAT (${opts.vatRate ?? 20}%)</td>
+            <td style="text-align:right;color:#0f172a;font-size:14px;border-bottom:1px solid #e2e8f0;padding-bottom:10px;">£${(opts.totalExVat * (opts.vatRate ?? 20) / 100).toLocaleString("en-GB", { minimumFractionDigits: 2 })}</td>
+          </tr>
+          <tr>
+            <td style="color:#0f172a;font-size:16px;font-weight:700;padding-top:10px;">Total inc. VAT</td>
+            <td style="text-align:right;color:#b91c1c;font-size:16px;font-weight:700;padding-top:10px;">£${opts.totalIncVat!.toLocaleString("en-GB", { minimumFractionDigits: 2 })}</td>
+          </tr>
+        </table>
+      </div>`
     : "";
 
   return resendPost({
@@ -128,9 +155,12 @@ async function sendQuoteEmail(opts: {
         </td></tr>
         <tr><td style="padding:40px;">
           <p style="margin:0 0 16px;color:#475569;font-size:15px;">Dear ${opts.clientName},</p>
-          <p style="margin:0 0 16px;color:#475569;font-size:15px;">Please find attached your fee proposal <strong style="color:#0f172a;">${opts.quoteRef}</strong> for:</p>
+          <p style="margin:0 0 8px;color:#475569;font-size:15px;">Please find your fee proposal for the following project attached to this email:</p>
           <p style="margin:0 0 24px;color:#0f172a;font-size:17px;font-weight:600;">${opts.projectTitle}</p>
-          <p style="margin:0 0 8px;color:#475569;font-size:15px;">Please review the proposal and confirm your acceptance by clicking the button below. You will be asked to provide a digital signature to confirm the instruction.</p>
+          <p style="margin:0 0 4px;color:#94a3b8;font-size:12px;text-transform:uppercase;letter-spacing:0.05em;">Reference</p>
+          <p style="margin:0 0 24px;color:#0f172a;font-size:14px;font-weight:600;">${opts.quoteRef}</p>
+          ${feeHtml}
+          <p style="margin:0 0 8px;color:#475569;font-size:15px;">To accept this proposal, please click the button below. You will be asked to provide a digital signature to confirm your instruction.</p>
           ${tobNote}
           <p style="margin:0 0 32px;color:#94a3b8;font-size:13px;">This proposal expires on <strong>${opts.expiresAt.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}</strong>.</p>
           <div style="text-align:center;margin:0 0 32px;">
@@ -140,7 +170,7 @@ async function sendQuoteEmail(opts: {
           <p style="margin:0;color:#3b82f6;font-size:12px;word-break:break-all;">${opts.signingUrl}</p>
         </td></tr>
         <tr><td style="padding:24px 40px;border-top:1px solid #f1f5f9;background:#f8fafc;">
-          <p style="margin:0;color:#94a3b8;font-size:12px;text-align:center;">${opts.companyName} · If you have any questions please reply to this email.</p>
+          <p style="margin:0;color:#94a3b8;font-size:12px;text-align:center;">${opts.companyName} · If you have any questions, please reply to this email.</p>
         </td></tr>
       </table>
     </td></tr>
@@ -234,10 +264,61 @@ router.get("/items/:id/quotes", async (req, res) => {
   }
 });
 
+router.get("/items/:id/quote/preview-data", async (req, res) => {
+  try {
+    const itemId = Number(req.params.id);
+    const data = await buildQuoteData(itemId);
+    if (!data) return res.status(404).json({ error: "Item not found" });
+
+    const existingQuotes = await db.select().from(quoteTokensTable)
+      .where(eq(quoteTokensTable.itemId, itemId))
+      .orderBy(desc(quoteTokensTable.createdAt));
+    const quoteNumber = existingQuotes.length + 1;
+    const proposedQuoteRef = `QTE-${String(itemId).padStart(3, "0")}-${String(quoteNumber).padStart(2, "0")}`;
+
+    const settingsAny = data.settings as unknown as Record<string, unknown>;
+
+    res.json({
+      item: {
+        id: data.item.id,
+        title: data.item.title,
+        siteAddress: data.item.siteAddress,
+        planningRef: data.item.planningRef,
+        dueDate: data.item.dueDate,
+        description: data.item.description,
+        notes: data.item.notes,
+        valueGbp: data.item.valueGbp,
+      },
+      client: data.client ? {
+        name: data.client.name,
+        email: data.client.email,
+        address: data.client.address,
+      } : null,
+      services: data.services,
+      settings: data.settings ? {
+        companyName: data.settings.companyName,
+        tagline: settingsAny?.tagline,
+        logoUrl: data.settings.logoUrl,
+        address: data.settings.address,
+        phone: data.settings.phone,
+        email: data.settings.email,
+        website: data.settings.website,
+        vatNumber: data.settings.vatNumber,
+        defaultPaymentTerms: settingsAny?.defaultPaymentTerms,
+        defaultVatRate: Number(data.settings.defaultVatRate ?? 20),
+        legalEntityName: settingsAny?.legalEntityName,
+      } : null,
+      proposedQuoteRef,
+    });
+  } catch {
+    res.status(500).json({ error: "Failed to get quote preview data" });
+  }
+});
+
 router.post("/items/:id/quote/send", async (req, res) => {
   try {
     const itemId = Number(req.params.id);
-    const { clientEmail, clientName, fromEmail } = req.body as { clientEmail: string; clientName: string; fromEmail?: string };
+    const { clientEmail, clientName, fromEmail, pdfBase64 } = req.body as { clientEmail: string; clientName: string; fromEmail?: string; pdfBase64?: string };
 
     if (!clientEmail) return res.status(400).json({ error: "clientEmail is required" });
 
@@ -270,6 +351,10 @@ router.post("/items/:id/quote/send", async (req, res) => {
     const effectiveFromEmail = fromEmail || settings?.quoteFromEmail || settings?.email || "noreply@onn-point.co.uk";
     const companyName = settings?.companyName || "Onn Point";
 
+    const vatRate = Number(settings?.defaultVatRate ?? 20);
+    const totalExVat = data.services.reduce((s, r) => s + r.lineTotal, 0) || Number(data.item.valueGbp ?? 0);
+    const totalIncVat = totalExVat * (1 + vatRate / 100);
+
     await sendQuoteEmail({
       to: clientEmail,
       clientName: qt.clientName!,
@@ -282,6 +367,10 @@ router.post("/items/:id/quote/send", async (req, res) => {
       logoUrl: settings?.logoUrl ?? undefined,
       appBase,
       termsOfBusinessUrl: settings?.termsOfBusinessUrl ?? undefined,
+      pdfBase64: pdfBase64 ?? undefined,
+      totalExVat: totalExVat > 0 ? totalExVat : undefined,
+      vatRate,
+      totalIncVat: totalExVat > 0 ? totalIncVat : undefined,
     });
 
     await db.insert(activityTable).values({
