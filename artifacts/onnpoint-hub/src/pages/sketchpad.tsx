@@ -731,108 +731,102 @@ export default function SketchpadPage() {
     saveCurrentAnnotations();
     try {
       const pdfDoc = await PDFDocument.create();
-      // Load logo
       const logoUrl = `${window.location.origin}${BASE}logo-onn-point.png`;
       let logoImg: HTMLImageElement | null = null;
       try { logoImg = await loadImage(logoUrl); } catch { /* optional */ }
 
       const displayW = fc.width!;
       const displayH = fc.height!;
+      const MULTIPLIER = 2; // export at 2× display resolution
 
       for (let p = 1; p <= doc.pageCount; p++) {
-        // ── 1. Render background ────────────────────────────────────────────
-        let W = 1122, H = 794;
-        let bgDataUrl: string | null = null;
+        let pageDataUrl: string;
 
-        if (doc.fileType === "pdf" && pdfDocRef.current) {
-          const pdfPage = await pdfDocRef.current.getPage(p);
-          const nat = pdfPage.getViewport({ scale: 1 });
-          const scale = (displayW / nat.width) * 2; // 2× for quality
-          const vp = pdfPage.getViewport({ scale });
-          W = vp.width; H = vp.height;
-          const bg = document.createElement("canvas");
-          bg.width = W; bg.height = H;
-          await pdfPage.render({ canvasContext: bg.getContext("2d")!, viewport: vp }).promise;
-          bgDataUrl = bg.toDataURL();
-        } else if (doc.fileType === "image" && doc.objectKey) {
-          const img = await loadImage(`${API}/api/storage${doc.objectKey}`);
-          W = img.width; H = img.height;
-          const bg = document.createElement("canvas");
-          bg.width = W; bg.height = H;
-          bg.getContext("2d")!.drawImage(img, 0, 0);
-          bgDataUrl = bg.toDataURL();
+        if (p === currentPageRef.current) {
+          // ── Current page: capture the live canvas directly ──────────────
+          // This is the most reliable approach — we render exactly what the
+          // user sees, including all annotations, without any reconstruction.
+          const savedTransform = [...fc.viewportTransform!] as [number,number,number,number,number,number];
+          fc.setViewportTransform([1, 0, 0, 1, 0, 0]); // reset zoom/pan
+          pageDataUrl = fc.toDataURL({ format: "png", multiplier: MULTIPLIER });
+          fc.setViewportTransform(savedTransform); // restore
         } else {
-          const bg = document.createElement("canvas");
-          bg.width = W; bg.height = H;
-          const ctx = bg.getContext("2d")!;
-          ctx.fillStyle = "#ffffff";
-          ctx.fillRect(0, 0, W, H);
-          bgDataUrl = bg.toDataURL();
-        }
+          // ── Other pages (only for multi-page PDFs not currently viewed) ──
+          let W = displayW * MULTIPLIER;
+          let H = displayH * MULTIPLIER;
 
-        // ── 2. Render annotations at export resolution ─────────────────────
-        const tempEl = document.createElement("canvas");
-        tempEl.width = W; tempEl.height = H;
-        const tempFc = new fabric.StaticCanvas(tempEl, {
-          width: W, height: H, enableRetinaScaling: false,
-        });
+          // Render the PDF background at MULTIPLIER resolution
+          const offscreen = document.createElement("canvas");
+          offscreen.width = W;
+          offscreen.height = H;
+          const octx = offscreen.getContext("2d")!;
+          octx.fillStyle = "#ffffff";
+          octx.fillRect(0, 0, W, H);
 
-        // Set background
-        if (bgDataUrl) {
-          await new Promise<void>((resolve) => {
-            fabric.Image.fromURL(bgDataUrl!, (img: fabric.Image) => {
-              tempFc.setBackgroundImage(img, () => { tempFc.renderAll(); resolve(); }, {
-                scaleX: 1, scaleY: 1, originX: "left", originY: "top",
-              });
-            });
-          });
-        }
+          if (doc.fileType === "pdf" && pdfDocRef.current) {
+            const pdfPage = await pdfDocRef.current.getPage(p);
+            const nat = pdfPage.getViewport({ scale: 1 });
+            const scale = (displayW / nat.width) * MULTIPLIER;
+            const vp = pdfPage.getViewport({ scale });
+            W = vp.width; H = vp.height;
+            offscreen.width = W; offscreen.height = H;
+            await pdfPage.render({ canvasContext: offscreen.getContext("2d")!, viewport: vp }).promise;
+          }
 
-        // Load + scale annotations
-        const annotJson = pageAnnotations.current[p];
-        if (annotJson) {
-          const objs = JSON.parse(annotJson) as object[];
-          const sX = W / displayW;
-          const sY = H / displayH;
-          await new Promise<void>((resolve) => {
-            fabric.util.enlivenObjects(objs, (enlivened: fabric.Object[]) => {
-              enlivened.forEach((o) => {
-                o.set({
-                  left: (o.left ?? 0) * sX,
-                  top: (o.top ?? 0) * sY,
-                  scaleX: (o.scaleX ?? 1) * sX,
-                  scaleY: (o.scaleY ?? 1) * sY,
+          // Overlay annotations using a temporary StaticCanvas
+          const annotJson = pageAnnotations.current[p];
+          if (annotJson) {
+            const sX = W / displayW;
+            const sY = H / displayH;
+            await new Promise<void>((resolve) => {
+              fabric.util.enlivenObjects(JSON.parse(annotJson), (enlivened: fabric.Object[]) => {
+                const tmpEl = document.createElement("canvas");
+                tmpEl.width = W; tmpEl.height = H;
+                const tmpFc = new fabric.StaticCanvas(tmpEl, { width: W, height: H, enableRetinaScaling: false });
+                enlivened.forEach((o) => {
+                  o.set({
+                    left: (o.left ?? 0) * sX,
+                    top: (o.top ?? 0) * sY,
+                    scaleX: (o.scaleX ?? 1) * sX,
+                    scaleY: (o.scaleY ?? 1) * sY,
+                  });
+                  o.setCoords();
+                  tmpFc.add(o);
                 });
-                o.setCoords();
-                tempFc.add(o);
-              });
-              tempFc.renderAll();
-              resolve();
-            }, "fabric");
-          });
+                tmpFc.renderAll();
+                const annotImg = new Image();
+                annotImg.onload = () => {
+                  offscreen.getContext("2d")!.drawImage(annotImg, 0, 0);
+                  tmpFc.dispose();
+                  resolve();
+                };
+                annotImg.src = tmpFc.toDataURL({ format: "png", multiplier: 1 });
+              }, "fabric");
+            });
+          }
+
+          pageDataUrl = offscreen.toDataURL("image/png");
         }
 
-        // ── 3. Get merged data URL, draw logo on top ───────────────────────
-        const merged = document.createElement("canvas");
-        merged.width = W; merged.height = H;
-        const ctx = merged.getContext("2d")!;
-
-        const mergedImg = await loadImage(tempFc.toDataURL({ format: "png", multiplier: 1 }));
-        ctx.drawImage(mergedImg, 0, 0);
-        tempFc.dispose();
-
+        // ── Draw logo watermark + embed in pdf-lib ──────────────────────
+        const pageImg = await loadImage(pageDataUrl);
+        const W = pageImg.width;
+        const H = pageImg.height;
+        const final = document.createElement("canvas");
+        final.width = W; final.height = H;
+        const fctx = final.getContext("2d")!;
+        fctx.drawImage(pageImg, 0, 0);
         if (logoImg) {
           const lW = Math.min(180, W * 0.12);
           const lH = (logoImg.height / logoImg.width) * lW;
-          ctx.drawImage(logoImg, W - lW - 24, 24, lW, lH);
+          fctx.drawImage(logoImg, W - lW - 24, 24, lW, lH);
         }
 
-        // ── 4. Embed in pdf-lib ────────────────────────────────────────────
-        const base64 = merged.toDataURL("image/png").split(",")[1];
+        const base64 = final.toDataURL("image/png").split(",")[1];
         const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
-        const pngImg = await pdfDoc.embedPng(bytes);
+        const pngEmbed = await pdfDoc.embedPng(bytes);
         const pdfPg = pdfDoc.addPage([W, H]);
-        pdfPg.drawImage(pngImg, { x: 0, y: 0, width: W, height: H });
+        pdfPg.drawImage(pngEmbed, { x: 0, y: 0, width: W, height: H });
       }
 
       const pdfBytes = await pdfDoc.save();
