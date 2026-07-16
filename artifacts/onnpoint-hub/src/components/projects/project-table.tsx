@@ -114,9 +114,10 @@ type Item = {
 };
 
 // ── Custom cell renderer ─────────────────────────────────────────────────────
-function CustomCell({ itemId, col, value, onSaved }: {
+function CustomCell({ itemId, col, value, onSaved, readOnly }: {
   itemId: number; col: BoardColumn; value: unknown;
   onSaved: (v: unknown) => void;
+  readOnly?: boolean;
 }) {
   const { type, options } = col;
   const [editing, setEditing] = useState(false);
@@ -219,6 +220,8 @@ function CustomCell({ itemId, col, value, onSaved }: {
         </div>
       );
     }
+
+    if (readOnly) return <span className="text-slate-300 text-xs">—</span>;
 
     return value ? (
       <div className="flex items-center gap-1">
@@ -1838,7 +1841,7 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                           const col = customColumns.find(c => `c${c.id}` === key);
                           if (col) return (
                             <td key={key} className="px-3 py-2 border-l border-slate-100 min-w-[130px]">
-                              <CustomCell col={col} itemId={item.id} value={getCustomValue(item, col.id)} onSaved={v => handleCustomFieldSave(item, col.id, v)} />
+                              <CustomCell col={col} itemId={item.id} value={getCustomValue(item, col.id)} onSaved={v => handleCustomFieldSave(item, col.id, v)} readOnly={col.label === "Incoming Files" && boardType === "enquiries"} />
                             </td>
                           );
                           return null;
