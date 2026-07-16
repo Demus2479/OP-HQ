@@ -1242,90 +1242,175 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
 
             {/* Quote Preview Right Panel */}
             {showQuotePreview && (
-              <div className="w-[400px] flex-shrink-0 overflow-y-auto bg-white">
-                <div className="p-4 space-y-3">
-                  <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-                    <h3 className="text-sm font-semibold text-slate-700">Quote Preview</h3>
-                    <button
-                      onClick={() => { setQPreview(null); setQPreviewLoading(true); fetch(`${API}/api/items/${itemId}/quote/preview-data`, { credentials: "include" }).then(r => r.ok ? r.json() : null).then(d => { setQPreview(d); setQPreviewLoading(false); }).catch(() => setQPreviewLoading(false)); }}
-                      className="text-xs text-red-600 hover:underline"
-                    >Refresh</button>
-                  </div>
-                  {qPreviewLoading && <div className="flex items-center justify-center py-12 text-slate-400 text-sm">Loading preview…</div>}
-                  {!qPreviewLoading && !qPreview && <div className="text-center py-12 text-slate-400 text-sm">No preview available</div>}
-                  {qPreview && (() => {
-                    const cf = qPreview.item.customFields ?? {};
-                    const clientName = qPreview.client?.name || (cf.contactName as string) || undefined;
-                    const clientCompany = (cf.contactCompany as string) || undefined;
-                    const clientEmail = qPreview.client?.email || (cf.contactEmail as string) || undefined;
-                    const vatRate = Number(qPreview.settings?.defaultVatRate ?? 20);
-                    const totalFee = qPreview.services.length > 0
-                      ? qPreview.services.reduce((s, r) => s + r.lineTotal, 0)
-                      : (qPreview.item.valueGbp ? Number(qPreview.item.valueGbp) : 0);
-                    const vatAmount = (totalFee * vatRate) / 100;
-                    return (
-                      <div className="border border-slate-200 rounded-lg overflow-hidden text-sm">
-                        <div className="bg-slate-800 text-white px-4 py-3">
-                          <p className="font-mono text-xs text-slate-300 mb-1">{qPreview.proposedQuoteRef}</p>
-                          <p className="font-bold">{qPreview.item.siteAddress || qPreview.item.title}</p>
-                          {qPreview.settings?.companyName && <p className="text-xs text-slate-400 mt-0.5">{qPreview.settings.companyName}</p>}
+              <div className="w-[420px] flex-shrink-0 overflow-y-auto bg-slate-50 border-l border-slate-200">
+                {/* Panel toolbar */}
+                <div className="sticky top-0 z-10 flex items-center justify-between px-3 py-2 bg-white border-b border-slate-200 shadow-sm">
+                  <span className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Quote Preview</span>
+                  <button
+                    onClick={() => { setQPreview(null); setQPreviewLoading(true); fetch(`${API}/api/items/${itemId}/quote/preview-data`, { credentials: "include" }).then(r => r.ok ? r.json() : null).then(d => { setQPreview(d); setQPreviewLoading(false); }).catch(() => setQPreviewLoading(false)); }}
+                    className="text-xs text-red-600 hover:underline"
+                  >Refresh</button>
+                </div>
+
+                {qPreviewLoading && <div className="flex items-center justify-center py-16 text-slate-400 text-sm">Loading preview…</div>}
+                {!qPreviewLoading && !qPreview && <div className="text-center py-16 text-slate-400 text-sm">No preview available</div>}
+
+                {qPreview && (() => {
+                  const cf = qPreview.item.customFields ?? {};
+                  const vatRate = Number(qPreview.settings?.defaultVatRate ?? 20);
+                  const total = qPreview.services.length > 0
+                    ? qPreview.services.reduce((s: number, r: { lineTotal: number }) => s + r.lineTotal, 0)
+                    : Number(qPreview.item.valueGbp ?? 0);
+
+                  return (
+                    <div className="px-3 py-4 space-y-3">
+                      {/* Header — mirrors the quote page top bar */}
+                      <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+                        <div className="border-b-4 border-red-700 px-4 py-3 flex items-center justify-between">
+                          <div>
+                            {qPreview.settings?.logoUrl
+                              ? <img src={`${API}/api/storage${qPreview.settings.logoUrl}`} alt={qPreview.settings?.companyName || "Logo"} className="max-h-8 max-w-[120px] object-contain" />
+                              : <span className="font-bold text-sm text-slate-900">{qPreview.settings?.companyName || "Onn Point Civil Engineering"}</span>
+                            }
+                          </div>
+                          {qPreview.proposedQuoteRef && (
+                            <div className="text-right">
+                              <p className="text-slate-400 text-[10px] uppercase tracking-wide">Fee Proposal</p>
+                              <p className="font-bold text-sm text-slate-900">{qPreview.proposedQuoteRef}</p>
+                            </div>
+                          )}
                         </div>
-                        <div className="px-4 py-2.5 border-b border-slate-100 grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
-                          {clientName && <div><span className="text-slate-400">Client:</span> <span className="font-medium">{clientName}</span></div>}
-                          {clientCompany && <div><span className="text-slate-400">Company:</span> <span className="font-medium">{clientCompany}</span></div>}
-                          {clientEmail && <div className="col-span-2"><span className="text-slate-400">Email:</span> {clientEmail}</div>}
-                          {qPreview.item.siteAddress && <div className="col-span-2"><span className="text-slate-400">Site:</span> {qPreview.item.siteAddress}</div>}
-                          {qPreview.item.planningRef && <div><span className="text-slate-400">Planning ref:</span> {qPreview.item.planningRef}</div>}
+
+                        {/* Project title */}
+                        <div className="px-4 py-3 border-b border-slate-100">
+                          <h2 className="text-sm font-bold text-slate-900">{qPreview.item.title}</h2>
+                          {qPreview.item.siteAddress && <p className="text-slate-500 text-xs mt-0.5">📍 {qPreview.item.siteAddress}</p>}
+                          {qPreview.item.planningRef && <p className="text-slate-500 text-xs">Planning Ref: {qPreview.item.planningRef}</p>}
                         </div>
-                        {qPreview.item.description && (
-                          <div className="px-4 py-2.5 border-b border-slate-100 text-xs text-slate-600 whitespace-pre-wrap">{qPreview.item.description}</div>
+
+                        {/* Overview */}
+                        {cf.overview && (
+                          <div className="px-4 py-3 border-b border-slate-100">
+                            <h3 className="text-[10px] font-semibold text-slate-500 uppercase tracking-wide mb-1.5">Overview</h3>
+                            <p className="text-slate-700 text-xs whitespace-pre-wrap">{cf.overview as string}</p>
+                          </div>
                         )}
-                        {qPreview.services.length > 0 ? (
-                          <div className="px-4 py-2.5 border-b border-slate-100">
-                            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">Fee Schedule</p>
+
+                        {/* Scope of Work */}
+                        {qPreview.item.description && (
+                          <div className="px-4 py-3 border-b border-slate-100">
+                            <h3 className="text-[10px] font-semibold text-slate-500 uppercase tracking-wide mb-1.5">Scope of Work</h3>
+                            <p className="text-slate-700 text-xs whitespace-pre-wrap">{qPreview.item.description}</p>
+                          </div>
+                        )}
+
+                        {/* Fee Schedule */}
+                        {qPreview.services.length > 0 && (
+                          <div className="px-4 py-3 border-b border-slate-100">
+                            <h3 className="text-[10px] font-semibold text-slate-500 uppercase tracking-wide mb-2">Fee Schedule</h3>
                             <table className="w-full text-xs">
                               <thead>
-                                <tr className="text-left text-slate-400 border-b border-slate-100">
-                                  <th className="pb-1 font-medium">Service</th>
-                                  <th className="pb-1 font-medium text-center w-10">Qty</th>
-                                  <th className="pb-1 font-medium text-right w-16">Unit</th>
-                                  <th className="pb-1 font-medium text-right w-16">Total</th>
+                                <tr className="border-b border-slate-100">
+                                  <th className="text-left text-slate-600 font-medium pb-1.5">Service</th>
+                                  <th className="text-center text-slate-600 font-medium pb-1.5 w-8">Qty</th>
+                                  <th className="text-right text-slate-600 font-medium pb-1.5 w-16">Rate</th>
+                                  <th className="text-right text-slate-600 font-medium pb-1.5 w-16">Total</th>
                                 </tr>
                               </thead>
                               <tbody>
-                                {qPreview.services.map((s, i) => (
+                                {qPreview.services.map((s: { name: string; qty: number; unitPrice: number; lineTotal: number }, i: number) => (
                                   <tr key={i} className="border-b border-slate-50">
-                                    <td className="py-1.5 text-slate-700">{s.name}</td>
-                                    <td className="py-1.5 text-center text-slate-500">{s.qty}</td>
-                                    <td className="py-1.5 text-right text-slate-500">£{s.unitPrice.toLocaleString("en-GB", { minimumFractionDigits: 2 })}</td>
-                                    <td className="py-1.5 text-right font-medium">£{s.lineTotal.toLocaleString("en-GB", { minimumFractionDigits: 2 })}</td>
+                                    <td className="py-1.5 text-slate-800">{s.name}</td>
+                                    <td className="py-1.5 text-center text-slate-600">{s.qty}</td>
+                                    <td className="py-1.5 text-right text-slate-600">£{s.unitPrice.toLocaleString("en-GB", { minimumFractionDigits: 2 })}</td>
+                                    <td className="py-1.5 text-right text-slate-800">£{s.lineTotal.toLocaleString("en-GB", { minimumFractionDigits: 2 })}</td>
                                   </tr>
                                 ))}
                               </tbody>
                             </table>
-                          </div>
-                        ) : qPreview.item.valueGbp ? (
-                          <div className="px-4 py-2.5 border-b border-slate-100 text-xs">
-                            <span className="text-slate-400">Total Fee (ex. VAT):</span> <span className="font-semibold">£{Number(qPreview.item.valueGbp).toLocaleString("en-GB", { minimumFractionDigits: 2 })}</span>
-                          </div>
-                        ) : null}
-                        {qPreview.services.length > 0 && (
-                          <div className="px-4 py-2.5 bg-slate-50 text-xs space-y-1">
-                            <div className="flex justify-between text-slate-600"><span>Subtotal (ex. VAT)</span><span>£{totalFee.toLocaleString("en-GB", { minimumFractionDigits: 2 })}</span></div>
-                            <div className="flex justify-between text-slate-500"><span>VAT ({vatRate}%)</span><span>£{vatAmount.toLocaleString("en-GB", { minimumFractionDigits: 2 })}</span></div>
-                            <div className="flex justify-between font-bold text-slate-900 border-t border-slate-200 pt-1 mt-1"><span>Total inc. VAT</span><span>£{(totalFee + vatAmount).toLocaleString("en-GB", { minimumFractionDigits: 2 })}</span></div>
+                            <div className="mt-3 space-y-1">
+                              <div className="flex justify-between text-xs text-slate-600"><span>Subtotal (ex. VAT)</span><span>£{total.toLocaleString("en-GB", { minimumFractionDigits: 2 })}</span></div>
+                              <div className="flex justify-between text-xs text-slate-600"><span>VAT ({vatRate}%)</span><span>£{(total * vatRate / 100).toLocaleString("en-GB", { minimumFractionDigits: 2 })}</span></div>
+                              <div className="flex justify-between text-xs font-bold text-slate-900 pt-1.5 border-t border-slate-200 mt-1"><span>Total inc. VAT</span><span>£{(total * (1 + vatRate / 100)).toLocaleString("en-GB", { minimumFractionDigits: 2 })}</span></div>
+                            </div>
                           </div>
                         )}
+
+                        {/* Flat fee (no services) */}
+                        {!qPreview.services.length && qPreview.item.valueGbp && (
+                          <div className="px-4 py-3 border-b border-slate-100">
+                            <div className="flex justify-between text-sm font-bold text-slate-900">
+                              <span>Total Fee (ex. VAT)</span>
+                              <span>£{Number(qPreview.item.valueGbp).toLocaleString("en-GB", { minimumFractionDigits: 2 })}</span>
+                            </div>
+                          </div>
+                        )}
+
+                        {/* FAQs — same hardcoded content as sign-quote page */}
+                        <div className="px-4 py-3 border-b border-slate-100">
+                          <h3 className="text-[10px] font-semibold text-slate-500 uppercase tracking-wide mb-2">FAQ&apos;s</h3>
+                          <div className="space-y-3 text-xs">
+                            <div>
+                              <p className="font-semibold text-slate-800 mb-0.5">What do I need to provide to enable you to start design works?</p>
+                              <ul className="text-slate-600 space-y-0.5 ml-2">
+                                {(() => {
+                                  const reqs = (qPreview.services as { requirements?: string[] }[]).flatMap(s => s.requirements ?? []).filter(Boolean);
+                                  return reqs.length > 0
+                                    ? reqs.map((r: string, i: number) => <li key={i}>· {r}</li>)
+                                    : (<><li>· Proposed site drawings in DWG format — <span className="font-medium">Required</span></li><li>· Topographical Survey in DWG format — <span className="font-medium">Required</span> (if not available we can use Lidar data)</li></>);
+                                })()}
+                              </ul>
+                            </div>
+                            <div>
+                              <p className="font-semibold text-slate-800 mb-0.5">Exclusions</p>
+                              <ul className="text-slate-600 space-y-0.5 ml-2">
+                                <li>· Any fees payable to Statutory Authorities</li>
+                                <li>· Costs for obtaining public sewer records, recharged at cost</li>
+                                <li>· Survey work of any existing drains or sewers</li>
+                                <li>· Fees and charges of specialist consultants/suppliers</li>
+                                <li>· Ordnance Survey MasterMap license costs (if required)</li>
+                                <li>· Utility apparatus search and enquiry costs</li>
+                                <li>· Additional work instructed beyond scope</li>
+                              </ul>
+                            </div>
+                            <div>
+                              <p className="font-semibold text-slate-800 mb-0.5">When will I receive the design package?</p>
+                              <p className="text-slate-600">On average our lead time is 4–5 weeks from appointment. We won&apos;t be able to schedule works until we have all required information.</p>
+                            </div>
+                            <div>
+                              <p className="font-semibold text-slate-800 mb-0.5">Are there any additional charges?</p>
+                              <p className="text-slate-600">Additional charges will only arise if changes to the layout require starting over, or if the relevant authority requests additional information not covered in this proposal.</p>
+                            </div>
+                            <div>
+                              <p className="font-semibold text-slate-800 mb-0.5">Does the fee include any third-party fees?</p>
+                              <p className="text-slate-600">Our fee proposals do not cover any third-party fees — these must be paid directly by the client.</p>
+                            </div>
+                            <div>
+                              <p className="font-semibold text-slate-800 mb-0.5">Applications</p>
+                              <p className="text-slate-600">Should any applications be required, we charge £95 +VAT p/h consultancy fee.</p>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Payment Terms */}
                         {qPreview.settings?.defaultPaymentTerms && (
-                          <div className="px-4 py-2.5 border-t border-slate-100 text-xs text-slate-500"><span className="font-medium text-slate-600">Payment Terms:</span> {qPreview.settings.defaultPaymentTerms}</div>
+                          <div className="px-4 py-3 border-b border-slate-100 bg-slate-50">
+                            <h3 className="text-[10px] font-semibold text-slate-500 uppercase tracking-wide mb-1">Payment Terms</h3>
+                            <p className="text-slate-600 text-xs">{qPreview.settings.defaultPaymentTerms}</p>
+                          </div>
                         )}
+
+                        {/* Notes */}
                         {qPreview.item.notes && (
-                          <div className="px-4 py-2.5 border-t border-slate-100 text-xs text-slate-500"><span className="font-medium text-slate-600">Notes:</span> {qPreview.item.notes}</div>
+                          <div className="px-4 py-3">
+                            <h3 className="text-[10px] font-semibold text-slate-500 uppercase tracking-wide mb-1">Notes</h3>
+                            <p className="text-slate-600 text-xs whitespace-pre-wrap">{qPreview.item.notes}</p>
+                          </div>
                         )}
                       </div>
-                    );
-                  })()}
-                </div>
+                    </div>
+                  );
+                })()}
               </div>
             )}
             </div>
