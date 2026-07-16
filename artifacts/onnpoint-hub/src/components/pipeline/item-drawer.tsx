@@ -318,11 +318,17 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
   };
 
   const saveSectionCf = async (key: string, value: unknown) => {
-    if (!itemId || !item) return;
+    if (!itemId) return;
     setEditingSection(null);
     try {
-      const current = (item.customFields as Record<string, unknown>) ?? {};
-      await updateItem.mutateAsync({ data: { customFields: { ...current, [key]: value } as Record<string, unknown> }, params: { id: itemId } });
+      const current = ((item?.customFields ?? qPreview?.item?.customFields ?? {}) as Record<string, unknown>);
+      const res = await fetch(`${API}/api/items/${itemId}`, {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ customFields: { ...current, [key]: value } }),
+      });
+      if (!res.ok) throw new Error("Failed to save");
       invalidateItem();
       setTimeout(refreshQPreview, 400);
     } catch {
