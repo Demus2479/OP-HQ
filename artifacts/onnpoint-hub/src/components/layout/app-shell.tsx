@@ -150,49 +150,73 @@ export function AppShell({ children, noPadding = false }: { children: React.Reac
 
           {/* User footer */}
           <div className={`border-t border-red-100 ${collapsed ? "p-2 flex flex-col items-center gap-2" : "p-3"}`}>
-            {collapsed ? (
-              <>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Avatar className="h-7 w-7 border border-red-200 shrink-0 cursor-pointer">
-                      <AvatarImage src={user?.imageUrl} />
-                      <AvatarFallback className="bg-red-100 text-red-700 text-xs">{user?.firstName?.[0]}</AvatarFallback>
+            {user ? (
+              collapsed ? (
+                <>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Avatar className="h-7 w-7 border border-red-200 shrink-0 cursor-pointer">
+                        <AvatarImage src={user.imageUrl} />
+                        <AvatarFallback className="bg-red-100 text-red-700 text-xs">{user.firstName?.[0]}</AvatarFallback>
+                      </Avatar>
+                    </TooltipTrigger>
+                    <TooltipContent side="right">{user.fullName}</TooltipContent>
+                  </Tooltip>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <button
+                        onClick={() => signOut({ redirectUrl: "/" })}
+                        className="p-1.5 text-slate-400 hover:text-red-700 transition-colors rounded-md hover:bg-red-100"
+                      >
+                        <LogOut className="h-3.5 w-3.5" />
+                      </button>
+                    </TooltipTrigger>
+                    <TooltipContent side="right">Sign Out</TooltipContent>
+                  </Tooltip>
+                </>
+              ) : (
+                <>
+                  <div className="flex items-center gap-2.5 mb-2.5">
+                    <Avatar className="h-7 w-7 border border-red-200 shrink-0">
+                      <AvatarImage src={user.imageUrl} />
+                      <AvatarFallback className="bg-red-100 text-red-700 text-xs">{user.firstName?.[0]}</AvatarFallback>
                     </Avatar>
-                  </TooltipTrigger>
-                  <TooltipContent side="right">{user?.fullName}</TooltipContent>
-                </Tooltip>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-xs font-medium text-slate-900 truncate">{user.fullName}</p>
+                      <p className="text-[10px] text-slate-500 truncate">{user.primaryEmailAddress?.emailAddress}</p>
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => signOut({ redirectUrl: "/" })}
+                    className="flex items-center gap-2 text-xs text-slate-400 hover:text-red-700 transition-colors w-full px-1 py-0.5"
+                  >
+                    <LogOut className="h-3.5 w-3.5" />
+                    Sign Out
+                  </button>
+                </>
+              )
+            ) : (
+              /* Dev mode — not signed in */
+              collapsed ? (
                 <Tooltip>
                   <TooltipTrigger asChild>
-                    <button
-                      onClick={() => signOut({ redirectUrl: "/" })}
-                      className="p-1.5 text-slate-400 hover:text-red-700 transition-colors rounded-md hover:bg-red-100"
-                    >
-                      <LogOut className="h-3.5 w-3.5" />
-                    </button>
+                    <div className="w-7 h-7 rounded-full bg-amber-100 border border-amber-300 flex items-center justify-center cursor-default">
+                      <span className="text-[9px] font-bold text-amber-700">DEV</span>
+                    </div>
                   </TooltipTrigger>
-                  <TooltipContent side="right">Sign Out</TooltipContent>
+                  <TooltipContent side="right">Dev mode — not signed in</TooltipContent>
                 </Tooltip>
-              </>
-            ) : (
-              <>
-                <div className="flex items-center gap-2.5 mb-2.5">
-                  <Avatar className="h-7 w-7 border border-red-200 shrink-0">
-                    <AvatarImage src={user?.imageUrl} />
-                    <AvatarFallback className="bg-red-100 text-red-700 text-xs">{user?.firstName?.[0]}</AvatarFallback>
-                  </Avatar>
+              ) : (
+                <div className="flex items-center gap-2.5 px-1 py-0.5">
+                  <div className="w-7 h-7 rounded-full bg-amber-100 border border-amber-300 flex items-center justify-center shrink-0">
+                    <span className="text-[9px] font-bold text-amber-700">DEV</span>
+                  </div>
                   <div className="flex-1 min-w-0">
-                    <p className="text-xs font-medium text-slate-900 truncate">{user?.fullName}</p>
-                    <p className="text-[10px] text-slate-500 truncate">{user?.primaryEmailAddress?.emailAddress}</p>
+                    <p className="text-xs font-medium text-slate-900">Dev mode</p>
+                    <p className="text-[10px] text-slate-500">Not signed in</p>
                   </div>
                 </div>
-                <button
-                  onClick={() => signOut({ redirectUrl: "/" })}
-                  className="flex items-center gap-2 text-xs text-slate-400 hover:text-red-700 transition-colors w-full px-1 py-0.5"
-                >
-                  <LogOut className="h-3.5 w-3.5" />
-                  Sign Out
-                </button>
-              </>
+              )
             )}
           </div>
         </aside>
