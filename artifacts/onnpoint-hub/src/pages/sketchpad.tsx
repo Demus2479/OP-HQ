@@ -83,7 +83,7 @@ async function uploadToStorage(file: File): Promise<string> {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     credentials: "include",
-    body: JSON.stringify({ name: file.name, size: file.size, contentType: file.type }),
+    body: JSON.stringify({ filename: file.name, contentType: file.type }),
   });
   if (!res.ok) throw new Error("Failed to get upload URL");
   const { uploadUrl, objectPath } = await res.json();
@@ -743,24 +743,15 @@ export default function SketchpadPage() {
         let pageDataUrl: string;
 
         if (p === currentPageRef.current) {
-          // ── Current page: render live canvas then read raw pixels ────────
-          // Reset zoom/pan so the full canvas is drawn, force a synchronous
-          // render, then copy raw pixels from the lower canvas element.
-          // This bypasses all of Fabric's toDataURL/multiplier machinery
-          // which has been unreliable across retina + viewport combos.
-          const savedTransform = [...fc.viewportTransform!] as [number,number,number,number,number,number];
-          fc.setViewportTransform([1, 0, 0, 1, 0, 0]);
-          fc.renderAll(); // force synchronous re-render at identity scale
-
-          const lc = (fc as any).lowerCanvasEl as HTMLCanvasElement;
-          const out = document.createElement("canvas");
-          out.width = lc.width;   // physical pixels (includes devicePixelRatio)
-          out.height = lc.height;
-          out.getContext("2d")!.drawImage(lc, 0, 0);
-          pageDataUrl = out.toDataURL("image/png");
-
-          fc.setViewportTransform(savedTransform);
-          fc.renderAll(); // restore user's view
+          // ── Current page: read directly from the canvas element ──────────
+          // canvasRef.current IS the lower canvas Fabric renders onto.
+          // Read it as-is (current viewport/zoom) — guaranteed to contain
+          // whatever is visible on screen, including the doodle.
+          const cv = canvasRef.current;
+          if (!cv) throw new Error("Canvas element not found");
+          const objCount = fc.getObjects().length;
+          toast.info(`Exporting page ${p}: ${objCount} annotation(s) on canvas`);
+          pageDataUrl = cv.toDataURL("image/png");
         } else {
           // ── Other pages (only for multi-page PDFs not currently viewed) ──
           let W = displayW * MULTIPLIER;
