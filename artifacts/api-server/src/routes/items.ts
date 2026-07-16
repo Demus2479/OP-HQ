@@ -121,42 +121,7 @@ router.get("/items/:id", async (req, res) => {
   try {
     const [item] = await db.select().from(itemsTable).where(eq(itemsTable.id, Number(req.params.id)));
     if (!item) return res.status(404).json({ error: "Item not found" });
-
-    const [stage, client, assignees, itemServiceRows] = await Promise.all([
-      db.select().from(stagesTable).where(eq(stagesTable.id, item.stageId)).then(r => r[0]),
-      item.clientId ? db.select().from(clientsTable).where(eq(clientsTable.id, item.clientId)).then(r => r[0]) : null,
-      db.select({ userId: itemAssigneesTable.userId }).from(itemAssigneesTable).where(eq(itemAssigneesTable.itemId, item.id)),
-      db.select({
-        serviceId: itemServicesTable.serviceId,
-        serviceName: servicesTable.name,
-        qty: itemServicesTable.qty,
-        unitPrice: itemServicesTable.unitPrice,
-      }).from(itemServicesTable).leftJoin(servicesTable, eq(itemServicesTable.serviceId, servicesTable.id)).where(eq(itemServicesTable.itemId, item.id)),
-    ]);
-
-    const assigneeMembers = assignees.length > 0
-      ? await db.select().from(teamMembersTable).where(inArray(teamMembersTable.id, assignees.map(a => a.userId)))
-      : [];
-
-    const subtasks = await db.select().from(subtasksTable).where(eq(subtasksTable.itemId, item.id));
-
-    res.json({
-      ...item,
-      valueGbp: item.valueGbp ? Number(item.valueGbp) : null,
-      stageName: stage?.name ?? null,
-      stageColor: stage?.color ?? null,
-      clientName: client?.name ?? null,
-      assignees: assigneeMembers,
-      services: itemServiceRows.map(s => ({
-        serviceId: s.serviceId,
-        serviceName: s.serviceName ?? "",
-        qty: s.qty ? Number(s.qty) : null,
-        unitPrice: s.unitPrice ? Number(s.unitPrice) : null,
-        lineTotal: s.qty && s.unitPrice ? Number(s.qty) * Number(s.unitPrice) : null,
-      })),
-      subtaskCount: subtasks.length,
-      subtaskCompletedCount: subtasks.filter(s => s.completed).length,
-    });
+    res.json(await buildItemRow(item));
   } catch (err) {
     res.status(500).json({ error: "Failed to get item" });
   }
