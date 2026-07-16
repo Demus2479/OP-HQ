@@ -65,9 +65,9 @@ export function NotificationTicker() {
       <div className="flex-1 overflow-hidden relative -ml-6">
         <div
           className="flex items-center gap-0 whitespace-nowrap ticker-scroll"
-          style={{ animationDuration: `${Math.max(20, notifications.length * 9)}s` }}
+          style={{ animationDuration: `${Math.max(18, notifications.length * 8 + 12)}s` }}
         >
-          {[...notifications, ...notifications].map((notif, idx) => (
+          {notifications.map((notif, idx) => (
             <span
               key={idx}
               className="inline-flex items-center gap-2 cursor-pointer group px-5"
