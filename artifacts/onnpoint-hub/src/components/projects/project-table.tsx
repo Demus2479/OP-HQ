@@ -1238,9 +1238,10 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
     patchCustomFields.mutate({ itemId: item.id, customFields: merged }, { onError: () => toast.error("Failed to save") });
   }
 
-  function getCustomValue(item: Item, colId: number): unknown {
-    const key = String(colId);
-    return localFields[item.id]?.[key] ?? (item.customFields as Record<string, unknown>)?.[key] ?? null;
+  function getCustomValue(item: Item, col: { id: number; name: string }): unknown {
+    const key = String(col.id);
+    const fields = (item.customFields as Record<string, unknown>) ?? {};
+    return localFields[item.id]?.[key] ?? fields[key] ?? fields[col.name] ?? null;
   }
 
   const typeInfo = ALL_TYPES.find(t => t.type === newColType);
@@ -1841,7 +1842,7 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                           const col = customColumns.find(c => `c${c.id}` === key);
                           if (col) return (
                             <td key={key} className="px-3 py-2 border-l border-slate-100 min-w-[130px]">
-                              <CustomCell col={col} itemId={item.id} value={getCustomValue(item, col.id)} onSaved={v => handleCustomFieldSave(item, col.id, v)} readOnly={col.type === "file" && boardType === "enquiries"} />
+                              <CustomCell col={col} itemId={item.id} value={getCustomValue(item, col)} onSaved={v => handleCustomFieldSave(item, col.id, v)} readOnly={col.type === "file" && boardType === "enquiries"} />
                             </td>
                           );
                           return null;
