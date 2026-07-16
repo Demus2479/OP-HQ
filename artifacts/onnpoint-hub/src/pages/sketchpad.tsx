@@ -819,7 +819,7 @@ export default function SketchpadPage() {
         const fctx = final.getContext("2d")!;
         fctx.drawImage(pageImg, 0, 0);
         if (logoImg) {
-          const lW = Math.min(320, W * 0.22);
+          const lW = Math.min(480, W * 0.35);
           const lH = (logoImg.height / logoImg.width) * lW;
           fctx.drawImage(logoImg, W - lW - 32, 32, lW, lH);
         }
