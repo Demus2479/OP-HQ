@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
-import { itemsTable, stagesTable, activityTable, settingsTable } from "@workspace/db";
+import { itemsTable, stagesTable, activityTable, settingsTable, commentsTable } from "@workspace/db";
 import { eq, asc, like, sql } from "drizzle-orm";
 import { ObjectStorageService } from "../lib/objectStorage";
 
@@ -136,6 +136,15 @@ router.post("/public/enquiry", async (req, res) => {
         customFields,
       })
       .returning();
+
+    // Insert client message as a comment so it appears in the Comments tab
+    if (message?.trim()) {
+      await db.insert(commentsTable).values({
+        itemId: item.id,
+        body: message.trim(),
+        authorId: "website_form",
+      });
+    }
 
     // Log activity
     await db.insert(activityTable).values({

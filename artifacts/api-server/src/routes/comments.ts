@@ -7,7 +7,7 @@ const router = Router();
 
 router.get("/items/:id/comments", async (req, res) => {
   try {
-    const comments = await db.select({
+    const rows = await db.select({
       id: commentsTable.id,
       itemId: commentsTable.itemId,
       body: commentsTable.body,
@@ -20,6 +20,12 @@ router.get("/items/:id/comments", async (req, res) => {
     .leftJoin(teamMembersTable, eq(commentsTable.authorId, teamMembersTable.id))
     .where(eq(commentsTable.itemId, Number(req.params.id)))
     .orderBy(asc(commentsTable.createdAt));
+
+    const comments = rows.map(r => ({
+      ...r,
+      authorName: r.authorName ?? (r.authorId === "website_form" ? "Client (via website)" : "Unknown"),
+    }));
+
     res.json(comments);
   } catch (err) {
     res.status(500).json({ error: "Failed to list comments" });
