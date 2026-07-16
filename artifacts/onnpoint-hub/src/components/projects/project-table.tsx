@@ -827,6 +827,53 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
     } catch { toast.error("Failed to save"); }
   }
 
+  async function handleDownloadQuotePdf(itemId: number, fallbackTitle: string) {
+    try {
+      const res = await fetch(`${API}/api/items/${itemId}/quote/preview-data`, { credentials: "include" });
+      if (!res.ok) throw new Error("Failed to fetch quote data");
+      const data = await res.json() as {
+        item: { title: string; siteAddress?: string | null; planningRef?: string | null; dueDate?: string | null; description?: string | null; notes?: string | null; valueGbp?: number | null; customFields?: Record<string, unknown> | null };
+        client?: { name?: string; email?: string; address?: string; company?: string } | null;
+        services: Array<{ name: string; qty: number; unitPrice: number; lineTotal: number }>;
+        settings?: { companyName?: string; tagline?: string; logoUrl?: string; address?: string; phone?: string; email?: string; website?: string; vatNumber?: string; defaultPaymentTerms?: string; defaultVatRate?: number; legalEntityName?: string } | null;
+        proposedQuoteRef: string;
+      };
+      const logoDataUrl = data.settings?.logoUrl ? await fetchLogoDataUrl(data.settings.logoUrl, API) : undefined;
+      const cf = data.item.customFields ?? {};
+      const pdf = generateQuotePdf({
+        quoteRef: data.proposedQuoteRef,
+        projectTitle: data.item.siteAddress || data.item.title,
+        clientName: data.client?.name || (cf.contactName as string) || undefined,
+        clientCompany: (cf.contactCompany as string) || data.client?.company || undefined,
+        clientEmail: data.client?.email || (cf.contactEmail as string) || undefined,
+        clientAddress: data.client?.address || undefined,
+        siteAddress: data.item.siteAddress ?? undefined,
+        planningRef: data.item.planningRef ?? undefined,
+        dueDate: data.item.dueDate ?? undefined,
+        overview: (cf.overview as string) || undefined,
+        description: data.item.description ?? undefined,
+        notes: data.item.notes ?? undefined,
+        services: data.services,
+        valueGbp: data.item.valueGbp,
+        vatRate: Number(data.settings?.defaultVatRate ?? 20),
+        companyName: data.settings?.companyName,
+        tagline: data.settings?.tagline,
+        legalEntityName: data.settings?.legalEntityName,
+        companyAddress: data.settings?.address,
+        companyPhone: data.settings?.phone,
+        companyEmail: data.settings?.email,
+        companyWebsite: data.settings?.website,
+        vatNumber: data.settings?.vatNumber,
+        defaultPaymentTerms: data.settings?.defaultPaymentTerms,
+        logoDataUrl,
+      });
+      pdf.save(`${data.proposedQuoteRef || fallbackTitle.slice(0, 30).replace(/\s+/g, "-")}.pdf`);
+    } catch (err) {
+      toast.error("Failed to generate PDF");
+      console.error(err);
+    }
+  }
+
   async function handleBulkDelete() {
     if (!window.confirm(`Delete ${checkedIds.size} item${checkedIds.size > 1 ? "s" : ""}? This cannot be undone.`)) return;
     try {
@@ -1525,39 +1572,7 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                                 {boardType === "quotes" && (<>
                                   <button
                                     title="Download Fee Proposal"
-                                    onClick={async e => {
-                                      e.stopPropagation();
-                                      const clientObj = clients?.find(c => c.id === item.clientId);
-                                      const serviceRows = (item as unknown as { serviceNames?: string[] }).serviceNames ?? [];
-                                      const settingsAny = settings as unknown as Record<string, string>;
-                                      const logoDataUrl = settingsAny?.logoUrl
-                                        ? await fetchLogoDataUrl(settingsAny.logoUrl, API)
-                                        : undefined;
-                                      const pdf = generateQuotePdf({
-                                        projectTitle: item.siteAddress || item.title,
-                                        clientName: clientObj?.name,
-                                        clientEmail: clientObj?.email ?? undefined,
-                                        clientAddress: clientObj?.address ?? undefined,
-                                        siteAddress: item.siteAddress ?? undefined,
-                                        planningRef: (item as any).planningRef ?? undefined,
-                                        dueDate: item.dueDate ?? undefined,
-                                        description: (item as any).description ?? undefined,
-                                        notes: (item as any).notes ?? undefined,
-                                        services: serviceRows.map(n => ({ name: n, qty: 1, unitPrice: 0, lineTotal: 0 })),
-                                        valueGbp: item.valueGbp ? Number(item.valueGbp) : null,
-                                        companyName: settings?.companyName,
-                                        tagline: (settings as unknown as Record<string,string>)?.tagline ?? undefined,
-                                        legalEntityName: (settings as unknown as Record<string,string>)?.legalEntityName ?? undefined,
-                                        companyAddress: settings?.address ?? undefined,
-                                        companyPhone: settings?.phone ?? undefined,
-                                        companyEmail: settings?.email ?? undefined,
-                                        companyWebsite: settings?.website ?? undefined,
-                                        vatNumber: settings?.vatNumber ?? undefined,
-                                        defaultPaymentTerms: settings?.defaultPaymentTerms ?? undefined,
-                                        logoDataUrl,
-                                      });
-                                      pdf.save(`quote-${(item.siteAddress || item.title).slice(0, 30).replace(/\s+/g, "-")}.pdf`);
-                                    }}
+                                    onClick={e => { e.stopPropagation(); handleDownloadQuotePdf(item.id, item.siteAddress || item.title); }}
                                     className="flex-shrink-0 p-1 rounded hover:bg-slate-200 text-slate-400 hover:text-slate-700 transition-colors opacity-0 group-hover:opacity-100"
                                   >
                                     <FileDown className="h-3.5 w-3.5" />
@@ -1695,39 +1710,7 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                                 {boardType === "quotes" && (<>
                                   <button
                                     title="Download Fee Proposal"
-                                    onClick={async e => {
-                                      e.stopPropagation();
-                                      const clientObj = clients?.find(c => c.id === item.clientId);
-                                      const serviceRows = (item as unknown as { serviceNames?: string[] }).serviceNames ?? [];
-                                      const settingsAny = settings as unknown as Record<string, string>;
-                                      const logoDataUrl = settingsAny?.logoUrl
-                                        ? await fetchLogoDataUrl(settingsAny.logoUrl, API)
-                                        : undefined;
-                                      const pdf = generateQuotePdf({
-                                        projectTitle: item.title,
-                                        clientName: clientObj?.name,
-                                        clientEmail: clientObj?.email ?? undefined,
-                                        clientAddress: clientObj?.address ?? undefined,
-                                        siteAddress: item.siteAddress ?? undefined,
-                                        planningRef: (item as any).planningRef ?? undefined,
-                                        dueDate: item.dueDate ?? undefined,
-                                        description: (item as any).description ?? undefined,
-                                        notes: (item as any).notes ?? undefined,
-                                        services: serviceRows.map(n => ({ name: n, qty: 1, unitPrice: 0, lineTotal: 0 })),
-                                        valueGbp: item.valueGbp ? Number(item.valueGbp) : null,
-                                        companyName: settings?.companyName,
-                                        tagline: (settings as unknown as Record<string,string>)?.tagline ?? undefined,
-                                        legalEntityName: (settings as unknown as Record<string,string>)?.legalEntityName ?? undefined,
-                                        companyAddress: settings?.address ?? undefined,
-                                        companyPhone: settings?.phone ?? undefined,
-                                        companyEmail: settings?.email ?? undefined,
-                                        companyWebsite: settings?.website ?? undefined,
-                                        vatNumber: settings?.vatNumber ?? undefined,
-                                        defaultPaymentTerms: settings?.defaultPaymentTerms ?? undefined,
-                                        logoDataUrl,
-                                      });
-                                      pdf.save(`quote-${item.title.slice(0, 30).replace(/\s+/g, "-")}.pdf`);
-                                    }}
+                                    onClick={e => { e.stopPropagation(); handleDownloadQuotePdf(item.id, item.title); }}
                                     className="flex-shrink-0 p-1 rounded hover:bg-slate-200 text-slate-400 hover:text-slate-700 transition-colors"
                                   >
                                     <FileDown className="h-3.5 w-3.5" />
