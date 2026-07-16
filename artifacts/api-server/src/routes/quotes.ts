@@ -101,8 +101,8 @@ async function sendQuoteEmail(opts: {
   totalIncVat?: number;
 }) {
   const logoHtml = opts.logoUrl && opts.appBase
-    ? `<img src="${opts.appBase}/api/storage${opts.logoUrl}" alt="${opts.companyName}" style="max-height:56px;max-width:200px;object-fit:contain;" />`
-    : `<h1 style="margin:0;color:#ffffff;font-size:24px;font-weight:700;">${opts.companyName}</h1><p style="margin:8px 0 0;color:rgba(255,255,255,0.8);font-size:14px;">Civil Engineering Design Consultancy</p>`;
+    ? `<img src="${opts.appBase}/api/storage${opts.logoUrl}" alt="${opts.companyName}" style="max-height:52px;max-width:180px;object-fit:contain;display:block;" />`
+    : `<span style="font-size:20px;font-weight:700;color:#0f172a;letter-spacing:-0.01em;">${opts.companyName}</span>`;
 
   const attachments: { filename: string; content: string }[] = [];
   if (opts.pdfBase64) {
@@ -146,32 +146,59 @@ async function sendQuoteEmail(opts: {
 <!DOCTYPE html>
 <html>
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
-<body style="margin:0;padding:0;background:#f8fafc;font-family:'Helvetica Neue',Arial,sans-serif;">
-  <table width="100%" cellpadding="0" cellspacing="0" style="background:#f8fafc;padding:40px 0;">
+<body style="margin:0;padding:0;background:#f1f5f9;font-family:'Helvetica Neue',Arial,sans-serif;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="background:#f1f5f9;padding:36px 0;">
     <tr><td align="center">
-      <table width="600" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,0.08);">
-        <tr><td style="background:#b91c1c;padding:28px 40px;text-align:center;">
+      <table width="600" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:4px;overflow:hidden;box-shadow:0 1px 6px rgba(0,0,0,0.07);">
+
+        <!-- Red top stripe -->
+        <tr><td style="background:#b91c1c;font-size:0;line-height:4px;height:4px;">&nbsp;</td></tr>
+
+        <!-- White header with logo -->
+        <tr><td style="background:#ffffff;padding:24px 40px 20px;border-bottom:1px solid #e2e8f0;">
           ${logoHtml}
         </td></tr>
-        <tr><td style="padding:40px;">
-          <p style="margin:0 0 16px;color:#475569;font-size:15px;">Dear ${opts.clientName},</p>
-          <p style="margin:0 0 8px;color:#475569;font-size:15px;">Please find your fee proposal for the following project attached to this email:</p>
-          <p style="margin:0 0 24px;color:#0f172a;font-size:17px;font-weight:600;">${opts.projectTitle}</p>
-          <p style="margin:0 0 4px;color:#94a3b8;font-size:12px;text-transform:uppercase;letter-spacing:0.05em;">Reference</p>
-          <p style="margin:0 0 24px;color:#0f172a;font-size:14px;font-weight:600;">${opts.quoteRef}</p>
+
+        <!-- Body -->
+        <tr><td style="padding:36px 40px 28px;">
+          <p style="margin:0 0 20px;color:#334155;font-size:15px;line-height:1.6;">Dear ${opts.clientName},</p>
+          <p style="margin:0 0 6px;color:#334155;font-size:15px;line-height:1.6;">Please find your fee proposal for the following project attached to this email:</p>
+          <p style="margin:0 0 24px;color:#0f172a;font-size:16px;font-weight:600;line-height:1.4;">${opts.projectTitle}</p>
+
+          <!-- Reference pill -->
+          <table cellpadding="0" cellspacing="0" style="margin:0 0 28px;">
+            <tr>
+              <td style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:4px;padding:8px 16px;">
+                <span style="font-size:11px;color:#94a3b8;text-transform:uppercase;letter-spacing:0.06em;display:block;margin-bottom:2px;">Reference</span>
+                <span style="font-size:13px;color:#0f172a;font-weight:600;">${opts.quoteRef}</span>
+              </td>
+            </tr>
+          </table>
+
           ${feeHtml}
-          <p style="margin:0 0 8px;color:#475569;font-size:15px;">To accept this proposal, please click the button below. You will be asked to provide a digital signature to confirm your instruction.</p>
+
+          <p style="margin:0 0 10px;color:#334155;font-size:15px;line-height:1.6;">To accept this proposal, click the button below. You will be asked to provide a digital signature to confirm your instruction.</p>
           ${tobNote}
-          <p style="margin:0 0 32px;color:#94a3b8;font-size:13px;">This proposal expires on <strong>${opts.expiresAt.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}</strong>.</p>
-          <div style="text-align:center;margin:0 0 32px;">
-            <a href="${opts.signingUrl}" style="display:inline-block;background:#b91c1c;color:#ffffff;padding:14px 32px;border-radius:8px;text-decoration:none;font-size:16px;font-weight:600;">Review &amp; Sign Fee Proposal</a>
-          </div>
-          <p style="margin:0 0 8px;color:#94a3b8;font-size:12px;">Or copy this link into your browser:</p>
-          <p style="margin:0;color:#3b82f6;font-size:12px;word-break:break-all;">${opts.signingUrl}</p>
+          <p style="margin:0 0 28px;color:#94a3b8;font-size:13px;">This proposal expires on <strong style="color:#64748b;">${opts.expiresAt.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}</strong>.</p>
+
+          <!-- CTA button -->
+          <table cellpadding="0" cellspacing="0" style="margin:0 0 32px;">
+            <tr>
+              <td style="background:#b91c1c;border-radius:4px;">
+                <a href="${opts.signingUrl}" style="display:inline-block;color:#ffffff;padding:13px 28px;text-decoration:none;font-size:15px;font-weight:600;letter-spacing:0.01em;">Review &amp; Sign Fee Proposal</a>
+              </td>
+            </tr>
+          </table>
+
+          <p style="margin:0 0 4px;color:#94a3b8;font-size:12px;">Or copy this link into your browser:</p>
+          <p style="margin:0;color:#64748b;font-size:12px;word-break:break-all;">${opts.signingUrl}</p>
         </td></tr>
-        <tr><td style="padding:24px 40px;border-top:1px solid #f1f5f9;background:#f8fafc;">
-          <p style="margin:0;color:#94a3b8;font-size:12px;text-align:center;">${opts.companyName} · If you have any questions, please reply to this email.</p>
+
+        <!-- Footer -->
+        <tr><td style="padding:18px 40px;border-top:1px solid #e2e8f0;background:#f8fafc;">
+          <p style="margin:0;color:#94a3b8;font-size:12px;">${opts.companyName} &nbsp;·&nbsp; If you have any questions, please reply to this email.</p>
         </td></tr>
+
       </table>
     </td></tr>
   </table>
@@ -192,17 +219,50 @@ async function sendSignedNotification(opts: {
   return resendPost({
     from: `${opts.companyName} <${opts.fromEmail}>`,
     to: [opts.to],
-    subject: `✅ Fee Proposal ${opts.quoteRef} Signed – ${opts.projectTitle}`,
+    subject: `Fee Proposal ${opts.quoteRef} Signed – ${opts.projectTitle}`,
     html: `
 <!DOCTYPE html>
 <html>
-<body style="font-family:'Helvetica Neue',Arial,sans-serif;background:#f8fafc;padding:40px;margin:0;">
-  <div style="max-width:560px;margin:0 auto;background:#fff;border-radius:12px;padding:40px;box-shadow:0 2px 8px rgba(0,0,0,0.08);">
-    <h2 style="color:#15803d;margin:0 0 16px;">Fee Proposal Signed</h2>
-    <p style="color:#475569;">Great news! <strong>${opts.signedByName}</strong> from <strong>${opts.clientName}</strong> has signed fee proposal <strong>${opts.quoteRef}</strong> for:</p>
-    <p style="color:#0f172a;font-size:17px;font-weight:600;">${opts.projectTitle}</p>
-    <p style="color:#475569;">The item has been moved to <strong>Approved Quotes</strong> and a new project has been created on the Live Projects board.</p>
-  </div>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;padding:0;background:#f1f5f9;font-family:'Helvetica Neue',Arial,sans-serif;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="background:#f1f5f9;padding:36px 0;">
+    <tr><td align="center">
+      <table width="600" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:4px;overflow:hidden;box-shadow:0 1px 6px rgba(0,0,0,0.07);">
+
+        <!-- Red top stripe -->
+        <tr><td style="background:#b91c1c;font-size:0;line-height:4px;height:4px;">&nbsp;</td></tr>
+
+        <!-- Header -->
+        <tr><td style="background:#ffffff;padding:24px 40px 20px;border-bottom:1px solid #e2e8f0;">
+          <span style="font-size:20px;font-weight:700;color:#0f172a;letter-spacing:-0.01em;">${opts.companyName}</span>
+        </td></tr>
+
+        <!-- Body -->
+        <tr><td style="padding:36px 40px 28px;">
+          <p style="margin:0 0 6px;font-size:11px;color:#94a3b8;text-transform:uppercase;letter-spacing:0.06em;">Fee Proposal Signed</p>
+          <p style="margin:0 0 24px;color:#0f172a;font-size:16px;font-weight:600;line-height:1.4;">${opts.projectTitle}</p>
+          <p style="margin:0 0 16px;color:#334155;font-size:15px;line-height:1.6;"><strong>${opts.signedByName}</strong> has signed fee proposal <strong>${opts.quoteRef}</strong>.</p>
+          <p style="margin:0 0 24px;color:#334155;font-size:15px;line-height:1.6;">The item has been moved to <strong>Approved Quotes</strong> and a new project has been created on the Live Projects board.</p>
+
+          <!-- Reference pill -->
+          <table cellpadding="0" cellspacing="0">
+            <tr>
+              <td style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:4px;padding:8px 16px;">
+                <span style="font-size:11px;color:#94a3b8;text-transform:uppercase;letter-spacing:0.06em;display:block;margin-bottom:2px;">Reference</span>
+                <span style="font-size:13px;color:#0f172a;font-weight:600;">${opts.quoteRef}</span>
+              </td>
+            </tr>
+          </table>
+        </td></tr>
+
+        <!-- Footer -->
+        <tr><td style="padding:18px 40px;border-top:1px solid #e2e8f0;background:#f8fafc;">
+          <p style="margin:0;color:#94a3b8;font-size:12px;">${opts.companyName} &nbsp;·&nbsp; This is an automated notification.</p>
+        </td></tr>
+
+      </table>
+    </td></tr>
+  </table>
 </body>
 </html>`,
   });
