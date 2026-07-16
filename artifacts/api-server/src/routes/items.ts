@@ -511,4 +511,29 @@ router.post("/items/:id/promote-to-client", async (req, res) => {
   }
 });
 
+// Mark an enquiry as viewed (idempotent — only logs the first view)
+router.post("/items/:id/mark-viewed", async (req, res) => {
+  try {
+    const itemId = Number(req.params.id);
+
+    const existing = await db
+      .select()
+      .from(activityTable)
+      .where(and(eq(activityTable.itemId, itemId), eq(activityTable.type, "enquiry_viewed")))
+      .limit(1);
+
+    if (existing.length === 0) {
+      await db.insert(activityTable).values({
+        type: "enquiry_viewed",
+        description: "Enquiry opened and viewed by team",
+        itemId,
+      });
+    }
+
+    res.json({ ok: true, firstView: existing.length === 0 });
+  } catch {
+    res.status(500).json({ error: "Failed to mark as viewed" });
+  }
+});
+
 export default router;
