@@ -467,6 +467,11 @@ router.get("/quotes/:token", async (req, res) => {
 
     if (qt.status === "sent") {
       await db.update(quoteTokensTable).set({ status: "viewed", viewedAt: new Date() }).where(eq(quoteTokensTable.id, qt.id));
+      await db.insert(activityTable).values({
+        type: "quote_viewed",
+        description: `Fee proposal ${qt.quoteRef} opened by client`,
+        itemId: qt.itemId,
+      });
     }
 
     const data = await buildQuoteData(qt.itemId);

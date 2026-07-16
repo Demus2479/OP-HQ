@@ -179,15 +179,6 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
 
   const quoteToken = useQuoteToken(itemId);
 
-  // Log first view for enquiry items (idempotent — server only records once)
-  const itemBoardType = (item as any)?.boardType;
-  useEffect(() => {
-    if (!itemId || itemBoardType !== "enquiries") return;
-    fetch(`${API}/api/items/${itemId}/mark-viewed`, { method: "POST", credentials: "include" })
-      .then(() => queryClient.invalidateQueries({ queryKey: getListActivityQueryKey({ itemId: String(itemId) }) }))
-      .catch(() => {});
-  }, [itemId, itemBoardType]);
-
   // Invoice state — live via React Query
   const invoiceQueryKey = ["item-invoices", itemId];
   const { data: invoices = [], isLoading: invoicesLoading, refetch: refetchInvoices } = useQuery<InvoiceRecord[]>({
