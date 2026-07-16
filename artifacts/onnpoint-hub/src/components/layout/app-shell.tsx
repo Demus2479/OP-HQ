@@ -1,6 +1,6 @@
 import { Link, useLocation } from "wouter";
 import { useClerk, useUser } from "@clerk/react";
-import { LayoutDashboard, Users, Calendar, FileText, Settings, LogOut, Inbox, FileSignature, Briefcase, PanelLeftClose, PanelLeftOpen, MapPin, Calculator, Bell, PenLine } from "lucide-react";
+import { LayoutDashboard, Users, Calendar, FileText, Settings, LogOut, Inbox, FileSignature, Briefcase, PanelLeftClose, PanelLeftOpen, MapPin, Calculator, Bell, PenLine, Menu, X } from "lucide-react";
 import { APP_VERSION } from "@/version";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -38,6 +38,7 @@ export function AppShell({ children, noPadding = false }: { children: React.Reac
   const [collapsed, setCollapsed] = useState(() => {
     try { return localStorage.getItem("sidebar-collapsed") === "true"; } catch { return false; }
   });
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   useEffect(() => {
     if (user) {
@@ -79,9 +80,22 @@ export function AppShell({ children, noPadding = false }: { children: React.Reac
   return (
     <TooltipProvider delayDuration={300}>
       <div className="flex h-screen bg-slate-50">
-        {/* Sidebar */}
+        {/* Mobile nav backdrop */}
+        {mobileNavOpen && (
+          <div
+            className="fixed inset-0 bg-black/40 z-40 md:hidden"
+            onClick={() => setMobileNavOpen(false)}
+          />
+        )}
+
+        {/* Sidebar — hidden on mobile unless mobileNavOpen, inline on desktop */}
         <aside
-          className="bg-red-50 text-slate-700 flex flex-col border-r border-red-100 shrink-0 transition-[width] duration-200 overflow-hidden"
+          className={`
+            bg-red-50 text-slate-700 flex flex-col border-r border-red-100 shrink-0
+            transition-transform duration-200
+            fixed md:relative inset-y-0 left-0 z-50 md:z-auto
+            ${mobileNavOpen ? "translate-x-0" : "-translate-x-full"} md:translate-x-0
+          `}
           style={{ width: collapsed ? "56px" : "224px" }}
         >
           {/* Logo + toggle */}
@@ -122,6 +136,7 @@ export function AppShell({ children, noPadding = false }: { children: React.Reac
                 <Link
                   key={item.name}
                   href={item.href}
+                  onClick={() => setMobileNavOpen(false)}
                   className={`flex items-center gap-2.5 rounded-md text-sm font-medium transition-colors ${
                     collapsed ? "justify-center px-0 py-2" : "px-3 py-2"
                   } ${
@@ -224,8 +239,18 @@ export function AppShell({ children, noPadding = false }: { children: React.Reac
         {/* Main Content */}
         <main className="flex-1 flex flex-col min-w-0 overflow-hidden">
           {/* Topbar */}
-          <header className="h-12 bg-white border-b border-slate-200 flex items-center justify-between px-5 shrink-0">
-            <h2 className="text-sm font-semibold text-slate-700 tracking-tight">{pageTitle}</h2>
+          <header className="h-12 bg-white border-b border-slate-200 flex items-center justify-between px-3 md:px-5 shrink-0">
+            <div className="flex items-center gap-2">
+              {/* Mobile hamburger */}
+              <button
+                className="md:hidden p-1.5 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+                onClick={() => setMobileNavOpen(true)}
+                aria-label="Open navigation"
+              >
+                <Menu className="h-5 w-5" />
+              </button>
+              <h2 className="text-sm font-semibold text-slate-700 tracking-tight">{pageTitle}</h2>
+            </div>
 
             <div className="flex items-center gap-1">
               <Tooltip>

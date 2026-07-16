@@ -126,6 +126,7 @@ export default function SketchpadPage() {
   const [linkedItemId, setLinkedItemId] = useState<number | null>(null);
   const [docName, setDocName] = useState("");
   const [editingName, setEditingName] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(() => typeof window !== "undefined" && window.innerWidth >= 768);
 
   // ── Canvas refs ───────────────────────────────────────────────────────────
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -230,7 +231,71 @@ export default function SketchpadPage() {
       }
     });
 
+    // ── Touch: pinch-to-zoom + two-finger pan ─────────────────────────────
+    const upper = (fc as any).upperCanvasEl as HTMLElement | null;
+    if (upper) {
+      let lastDist = 0;
+      let lastMidX = 0;
+      let lastMidY = 0;
+
+      const onTouchStart = (ev: TouchEvent) => {
+        if (ev.touches.length === 2) {
+          const t0 = ev.touches[0];
+          const t1 = ev.touches[1];
+          lastDist = Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY);
+          lastMidX = (t0.clientX + t1.clientX) / 2;
+          lastMidY = (t0.clientY + t1.clientY) / 2;
+          ev.preventDefault();
+        }
+      };
+      const onTouchMove = (ev: TouchEvent) => {
+        if (ev.touches.length !== 2) return;
+        const t0 = ev.touches[0];
+        const t1 = ev.touches[1];
+        const dist = Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY);
+        const midX = (t0.clientX + t1.clientX) / 2;
+        const midY = (t0.clientY + t1.clientY) / 2;
+        const rect = upper.getBoundingClientRect();
+        const cx = midX - rect.left;
+        const cy = midY - rect.top;
+        let z = fc.getZoom() * (dist / lastDist);
+        z = Math.max(0.15, Math.min(5, z));
+        fc.zoomToPoint({ x: cx, y: cy }, z);
+        const vpt = fc.viewportTransform!;
+        vpt[4] += midX - lastMidX;
+        vpt[5] += midY - lastMidY;
+        fc.requestRenderAll();
+        lastDist = dist;
+        lastMidX = midX;
+        lastMidY = midY;
+        ev.preventDefault();
+      };
+
+      upper.addEventListener("touchstart", onTouchStart, { passive: false });
+      upper.addEventListener("touchmove", onTouchMove, { passive: false });
+      return () => {
+        upper.removeEventListener("touchstart", onTouchStart);
+        upper.removeEventListener("touchmove", onTouchMove);
+        fc.dispose();
+        fabricRef.current = null;
+      };
+    }
+
     return () => { fc.dispose(); fabricRef.current = null; };
+  }, []);
+
+  // ── Fit canvas zoom to container (used on mobile after opening a doc) ────
+  const fitToContainer = useCallback(() => {
+    const fc = fabricRef.current;
+    const container = containerRef.current;
+    if (!fc || !container) return;
+    const cw = container.clientWidth - 32;
+    const ch = container.clientHeight - 32;
+    const scaleW = cw / fc.getWidth();
+    const scaleH = ch / fc.getHeight();
+    const zoom = Math.min(1, scaleW, scaleH);
+    fc.setViewportTransform([zoom, 0, 0, zoom, 0, 0]);
+    fc.requestRenderAll();
   }, []);
 
   // ── History helpers ───────────────────────────────────────────────────────
@@ -531,7 +596,12 @@ export default function SketchpadPage() {
       setBackground(imgUrl, Math.round(img.width * scale), Math.round(img.height * scale));
       await loadAnnotations(1);
     }
-  }, [renderPDFPage, loadAnnotations, setBackground]);
+
+    // Auto-fit canvas to container (especially useful on mobile)
+    setTimeout(fitToContainer, 50);
+    // Close sidebar on mobile after selecting a doc
+    if (window.innerWidth < 768) setSidebarOpen(false);
+  }, [renderPDFPage, loadAnnotations, setBackground, fitToContainer]);
 
   // ── Page navigation ───────────────────────────────────────────────────────
   const changePage = useCallback(async (n: number) => {
@@ -810,10 +880,30 @@ export default function SketchpadPage() {
       <div className="flex h-full overflow-hidden">
 
         {/* ── Left sidebar: document list ─────────────────────────────── */}
-        <aside className="w-60 border-r border-slate-200 bg-slate-50 flex flex-col shrink-0">
-          <div className="px-4 py-3 border-b border-slate-200 bg-white shrink-0">
-            <h2 className="text-sm font-semibold text-slate-800">Sketchpad</h2>
-            <p className="text-[11px] text-slate-500 mt-0.5">Annotate PDFs &amp; images</p>
+        {/* Mobile overlay backdrop */}
+        {sidebarOpen && (
+          <div
+            className="fixed inset-0 bg-black/40 z-40 md:hidden"
+            onClick={() => setSidebarOpen(false)}
+          />
+        )}
+        <aside className={`
+          ${sidebarOpen ? "translate-x-0" : "-translate-x-full"}
+          md:translate-x-0 transition-transform duration-200
+          fixed md:relative inset-y-0 left-0 z-50 md:z-auto
+          w-72 md:w-60 border-r border-slate-200 bg-slate-50 flex flex-col shrink-0
+        `}>
+          <div className="px-4 py-3 border-b border-slate-200 bg-white shrink-0 flex items-center justify-between">
+            <div>
+              <h2 className="text-sm font-semibold text-slate-800">Sketchpad</h2>
+              <p className="text-[11px] text-slate-500 mt-0.5">Annotate PDFs &amp; images</p>
+            </div>
+            <button
+              className="md:hidden p-1.5 text-slate-400 hover:text-slate-600 rounded"
+              onClick={() => setSidebarOpen(false)}
+            >
+              <X className="h-4 w-4" />
+            </button>
           </div>
 
           <div className="p-2.5 flex gap-2 border-b border-slate-200 shrink-0">
@@ -858,12 +948,15 @@ export default function SketchpadPage() {
                         <span className={`text-xs font-medium truncate ${activeDoc?.id === doc.id ? "text-red-800" : "text-slate-700"}`}>
                           {doc.name}
                         </span>
-                        <button
+                        <div
+                          role="button"
+                          tabIndex={0}
                           onClick={(e) => { e.stopPropagation(); deleteDoc(doc); }}
-                          className="opacity-0 group-hover:opacity-100 p-0.5 text-slate-400 hover:text-red-600 shrink-0"
+                          onKeyDown={(e) => e.key === "Enter" && deleteDoc(doc)}
+                          className="opacity-0 group-hover:opacity-100 p-0.5 text-slate-400 hover:text-red-600 shrink-0 cursor-pointer"
                         >
                           <X className="h-3 w-3" />
-                        </button>
+                        </div>
                       </div>
                       <div className="flex items-center gap-2 mt-0.5">
                         <span className="text-[10px] font-semibold text-slate-400 uppercase">{doc.fileType}</span>
@@ -888,163 +981,175 @@ export default function SketchpadPage() {
           {activeDoc ? (
             <>
               {/* Toolbar */}
-              <div className="h-12 bg-white border-b border-slate-200 flex items-center px-3 gap-1 shrink-0">
+              <div className="bg-white border-b border-slate-200 flex items-center shrink-0 overflow-x-auto">
+                <div className="flex items-center px-2 gap-1 h-12 min-w-max w-full">
 
-                {/* Doc name */}
-                <div className="flex items-center min-w-0 mr-1">
-                  {editingName ? (
-                    <input
-                      autoFocus
-                      value={docName}
-                      onChange={(e) => setDocName(e.target.value)}
-                      onBlur={() => setEditingName(false)}
-                      onKeyDown={(e) => e.key === "Enter" && setEditingName(false)}
-                      className="text-xs font-medium border-b border-red-400 outline-none bg-transparent w-32"
-                    />
-                  ) : (
-                    <button
-                      onClick={() => setEditingName(true)}
-                      title="Click to rename"
-                      className="text-xs font-medium text-slate-700 hover:text-slate-900 truncate max-w-[120px]"
-                    >
-                      {docName}
-                    </button>
-                  )}
-                </div>
+                  {/* Mobile: sidebar toggle */}
+                  <button
+                    className="md:hidden p-2 text-slate-500 hover:bg-slate-100 rounded shrink-0"
+                    onClick={() => setSidebarOpen(true)}
+                    title="Documents"
+                  >
+                    <FileText className="h-4 w-4" />
+                  </button>
 
-                <div className="w-px h-5 bg-slate-200 mx-0.5 shrink-0" />
-
-                {/* Drawing tools */}
-                {TOOLS.map(({ id, Icon, label }) => (
-                  <Tooltip key={id}>
-                    <TooltipTrigger asChild>
+                  {/* Doc name */}
+                  <div className="flex items-center min-w-0 mr-1 shrink-0">
+                    {editingName ? (
+                      <input
+                        autoFocus
+                        value={docName}
+                        onChange={(e) => setDocName(e.target.value)}
+                        onBlur={() => setEditingName(false)}
+                        onKeyDown={(e) => e.key === "Enter" && setEditingName(false)}
+                        className="text-xs font-medium border-b border-red-400 outline-none bg-transparent w-32"
+                      />
+                    ) : (
                       <button
-                        onClick={() => setTool(id)}
-                        className={`p-1.5 rounded transition-colors shrink-0 ${
-                          tool === id
-                            ? "bg-red-100 text-red-700"
-                            : "text-slate-500 hover:bg-slate-100"
-                        }`}
+                        onClick={() => setEditingName(true)}
+                        title="Click to rename"
+                        className="text-xs font-medium text-slate-700 hover:text-slate-900 truncate max-w-[100px]"
                       >
-                        <Icon className="h-4 w-4" />
+                        {docName}
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="w-px h-5 bg-slate-200 mx-0.5 shrink-0" />
+
+                  {/* Drawing tools */}
+                  {TOOLS.map(({ id, Icon, label }) => (
+                    <Tooltip key={id}>
+                      <TooltipTrigger asChild>
+                        <button
+                          onClick={() => setTool(id)}
+                          className={`p-2 rounded transition-colors shrink-0 ${
+                            tool === id
+                              ? "bg-red-100 text-red-700"
+                              : "text-slate-500 hover:bg-slate-100"
+                          }`}
+                        >
+                          <Icon className="h-4 w-4" />
+                        </button>
+                      </TooltipTrigger>
+                      <TooltipContent side="bottom">{label}</TooltipContent>
+                    </Tooltip>
+                  ))}
+
+                  <div className="w-px h-5 bg-slate-200 mx-0.5 shrink-0" />
+
+                  {/* Colour presets + picker */}
+                  <div className="flex items-center gap-1 shrink-0">
+                    {PRESET_COLORS.map((c) => (
+                      <button
+                        key={c}
+                        onClick={() => setColor(c)}
+                        title={c}
+                        style={{ backgroundColor: c }}
+                        className={`w-5 h-5 rounded-full border transition-transform ${
+                          color === c ? "scale-125 border-slate-500" : "border-slate-300"
+                        }`}
+                      />
+                    ))}
+                    <input
+                      type="color"
+                      value={color}
+                      onChange={(e) => setColor(e.target.value)}
+                      className="w-7 h-6 cursor-pointer rounded border border-slate-200 p-0 ml-1"
+                      title="Custom colour"
+                    />
+                  </div>
+
+                  <div className="w-px h-5 bg-slate-200 mx-0.5 shrink-0" />
+
+                  {/* Brush size */}
+                  <div className="flex items-center gap-1 w-20 shrink-0">
+                    <span className="text-[10px] text-slate-400">Size</span>
+                    <input
+                      type="range" min={1} max={30} value={brushSize}
+                      onChange={(e) => setBrushSize(Number(e.target.value))}
+                      className="flex-1 h-1 accent-red-600"
+                    />
+                    <span className="text-[10px] text-slate-500 w-3">{brushSize}</span>
+                  </div>
+
+                  {/* Opacity */}
+                  <div className="flex items-center gap-1 w-24 shrink-0">
+                    <span className="text-[10px] text-slate-400">Opacity</span>
+                    <input
+                      type="range" min={10} max={100}
+                      value={Math.round(opacity * 100)}
+                      onChange={(e) => setOpacity(Number(e.target.value) / 100)}
+                      className="flex-1 h-1 accent-red-600"
+                    />
+                  </div>
+
+                  <div className="w-px h-5 bg-slate-200 mx-0.5 shrink-0" />
+
+                  {/* Undo / redo / clear */}
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <button onClick={undo} disabled={!canUndo} className="p-2 rounded text-slate-500 hover:bg-slate-100 disabled:opacity-30 shrink-0">
+                        <Undo2 className="h-4 w-4" />
                       </button>
                     </TooltipTrigger>
-                    <TooltipContent side="bottom">{label}</TooltipContent>
+                    <TooltipContent side="bottom">Undo (⌘Z)</TooltipContent>
                   </Tooltip>
-                ))}
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <button onClick={redo} disabled={!canRedo} className="p-2 rounded text-slate-500 hover:bg-slate-100 disabled:opacity-30 shrink-0">
+                        <Redo2 className="h-4 w-4" />
+                      </button>
+                    </TooltipTrigger>
+                    <TooltipContent side="bottom">Redo (⌘Y)</TooltipContent>
+                  </Tooltip>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <button onClick={clearPage} className="p-2 rounded text-slate-500 hover:bg-red-50 hover:text-red-600 shrink-0">
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </TooltipTrigger>
+                    <TooltipContent side="bottom">Clear page</TooltipContent>
+                  </Tooltip>
 
-                <div className="w-px h-5 bg-slate-200 mx-0.5 shrink-0" />
+                  <div className="w-px h-5 bg-slate-200 mx-0.5 shrink-0" />
 
-                {/* Colour presets + picker */}
-                <div className="flex items-center gap-0.5 shrink-0">
-                  {PRESET_COLORS.map((c) => (
-                    <button
-                      key={c}
-                      onClick={() => setColor(c)}
-                      title={c}
-                      style={{ backgroundColor: c }}
-                      className={`w-4 h-4 rounded-full border transition-transform ${
-                        color === c ? "scale-125 border-slate-500" : "border-slate-300"
-                      }`}
-                    />
-                  ))}
-                  <input
-                    type="color"
-                    value={color}
-                    onChange={(e) => setColor(e.target.value)}
-                    className="w-6 h-5 cursor-pointer rounded border border-slate-200 p-0 ml-1"
-                    title="Custom colour"
-                  />
-                </div>
+                  {/* Item link */}
+                  <select
+                    value={linkedItemId ?? ""}
+                    onChange={(e) => setLinkedItemId(e.target.value ? Number(e.target.value) : null)}
+                    className="text-[11px] border border-slate-200 rounded px-1.5 py-1 text-slate-600 max-w-28 shrink-0"
+                    title="Link to project item"
+                  >
+                    <option value="">No link</option>
+                    {items.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.refNumber ? `${item.refNumber} — ` : ""}{item.title}
+                      </option>
+                    ))}
+                  </select>
 
-                <div className="w-px h-5 bg-slate-200 mx-0.5 shrink-0" />
-
-                {/* Brush size */}
-                <div className="flex items-center gap-1 w-20 shrink-0">
-                  <span className="text-[10px] text-slate-400">Size</span>
-                  <input
-                    type="range" min={1} max={30} value={brushSize}
-                    onChange={(e) => setBrushSize(Number(e.target.value))}
-                    className="flex-1 h-1 accent-red-600"
-                  />
-                  <span className="text-[10px] text-slate-500 w-3">{brushSize}</span>
-                </div>
-
-                {/* Opacity */}
-                <div className="flex items-center gap-1 w-24 shrink-0">
-                  <span className="text-[10px] text-slate-400">Opacity</span>
-                  <input
-                    type="range" min={10} max={100}
-                    value={Math.round(opacity * 100)}
-                    onChange={(e) => setOpacity(Number(e.target.value) / 100)}
-                    className="flex-1 h-1 accent-red-600"
-                  />
-                </div>
-
-                <div className="w-px h-5 bg-slate-200 mx-0.5 shrink-0" />
-
-                {/* Undo / redo / clear */}
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <button onClick={undo} disabled={!canUndo} className="p-1.5 rounded text-slate-500 hover:bg-slate-100 disabled:opacity-30">
-                      <Undo2 className="h-4 w-4" />
-                    </button>
-                  </TooltipTrigger>
-                  <TooltipContent side="bottom">Undo (⌘Z)</TooltipContent>
-                </Tooltip>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <button onClick={redo} disabled={!canRedo} className="p-1.5 rounded text-slate-500 hover:bg-slate-100 disabled:opacity-30">
-                      <Redo2 className="h-4 w-4" />
-                    </button>
-                  </TooltipTrigger>
-                  <TooltipContent side="bottom">Redo (⌘Y)</TooltipContent>
-                </Tooltip>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <button onClick={clearPage} className="p-1.5 rounded text-slate-500 hover:bg-red-50 hover:text-red-600">
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  </TooltipTrigger>
-                  <TooltipContent side="bottom">Clear page</TooltipContent>
-                </Tooltip>
-
-                <div className="w-px h-5 bg-slate-200 mx-0.5 shrink-0" />
-
-                {/* Item link */}
-                <select
-                  value={linkedItemId ?? ""}
-                  onChange={(e) => setLinkedItemId(e.target.value ? Number(e.target.value) : null)}
-                  className="text-[11px] border border-slate-200 rounded px-1.5 py-1 text-slate-600 max-w-28 shrink-0"
-                  title="Link to project item"
-                >
-                  <option value="">No link</option>
-                  {items.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.refNumber ? `${item.refNumber} — ` : ""}{item.title}
-                    </option>
-                  ))}
-                </select>
-
-                <div className="ml-auto flex items-center gap-1 shrink-0">
-                  <Button size="sm" variant="outline" className="h-7 text-xs gap-1" onClick={saveDocument} disabled={saving}>
-                    {saving ? <Loader2 className="h-3 w-3 animate-spin" /> : <Save className="h-3 w-3" />}
-                    Save
-                  </Button>
-                  <Button size="sm" className="h-7 text-xs gap-1 bg-red-700 hover:bg-red-800 text-white" onClick={exportToPDF} disabled={exporting}>
-                    {exporting ? <Loader2 className="h-3 w-3 animate-spin" /> : <FileDown className="h-3 w-3" />}
-                    Export PDF
-                  </Button>
+                  <div className="ml-auto flex items-center gap-1 shrink-0 pl-2">
+                    <Button size="sm" variant="outline" className="h-8 text-xs gap-1" onClick={saveDocument} disabled={saving}>
+                      {saving ? <Loader2 className="h-3 w-3 animate-spin" /> : <Save className="h-3 w-3" />}
+                      Save
+                    </Button>
+                    <Button size="sm" className="h-8 text-xs gap-1 bg-red-700 hover:bg-red-800 text-white" onClick={exportToPDF} disabled={exporting}>
+                      {exporting ? <Loader2 className="h-3 w-3 animate-spin" /> : <FileDown className="h-3 w-3" />}
+                      <span className="hidden sm:inline">Export PDF</span>
+                      <span className="sm:hidden">PDF</span>
+                    </Button>
+                  </div>
                 </div>
               </div>
 
               {/* Canvas area */}
               <div
                 ref={containerRef}
-                className="flex-1 overflow-auto bg-slate-300 flex items-start justify-center p-6"
+                className="flex-1 overflow-auto bg-slate-300 flex items-start justify-center p-4"
               >
                 <div className="shadow-2xl rounded-sm">
-                  <canvas ref={canvasRef} />
+                  <canvas ref={canvasRef} style={{ touchAction: "none" }} />
                 </div>
               </div>
 
