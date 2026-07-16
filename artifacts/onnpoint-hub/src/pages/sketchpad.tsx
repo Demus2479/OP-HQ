@@ -978,206 +978,205 @@ export default function SketchpadPage() {
 
         {/* ── Main area ──────────────────────────────────────────────────── */}
         <div className="flex-1 flex flex-col overflow-hidden">
-          {activeDoc ? (
-            <>
-              {/* Toolbar */}
-              <div className="bg-white border-b border-slate-200 flex items-center shrink-0 overflow-x-auto">
-                <div className="flex items-center px-2 gap-1 h-12 min-w-max w-full">
 
-                  {/* Mobile: sidebar toggle */}
-                  <button
-                    className="md:hidden p-2 text-slate-500 hover:bg-slate-100 rounded shrink-0"
-                    onClick={() => setSidebarOpen(true)}
-                    title="Documents"
-                  >
-                    <FileText className="h-4 w-4" />
-                  </button>
+          {/* ── Toolbar (only shown when a doc is active) ──────────────── */}
+          {activeDoc && (
+            <div className="bg-white border-b border-slate-200 flex items-center shrink-0 overflow-x-auto">
+              <div className="flex items-center px-2 gap-1 h-12 min-w-max w-full">
 
-                  {/* Doc name */}
-                  <div className="flex items-center min-w-0 mr-1 shrink-0">
-                    {editingName ? (
-                      <input
-                        autoFocus
-                        value={docName}
-                        onChange={(e) => setDocName(e.target.value)}
-                        onBlur={() => setEditingName(false)}
-                        onKeyDown={(e) => e.key === "Enter" && setEditingName(false)}
-                        className="text-xs font-medium border-b border-red-400 outline-none bg-transparent w-32"
-                      />
-                    ) : (
+                {/* Mobile: sidebar toggle */}
+                <button
+                  className="md:hidden p-2 text-slate-500 hover:bg-slate-100 rounded shrink-0"
+                  onClick={() => setSidebarOpen(true)}
+                  title="Documents"
+                >
+                  <FileText className="h-4 w-4" />
+                </button>
+
+                {/* Doc name */}
+                <div className="flex items-center min-w-0 mr-1 shrink-0">
+                  {editingName ? (
+                    <input
+                      autoFocus
+                      value={docName}
+                      onChange={(e) => setDocName(e.target.value)}
+                      onBlur={() => setEditingName(false)}
+                      onKeyDown={(e) => e.key === "Enter" && setEditingName(false)}
+                      className="text-xs font-medium border-b border-red-400 outline-none bg-transparent w-32"
+                    />
+                  ) : (
+                    <button
+                      onClick={() => setEditingName(true)}
+                      title="Click to rename"
+                      className="text-xs font-medium text-slate-700 hover:text-slate-900 truncate max-w-[100px]"
+                    >
+                      {docName}
+                    </button>
+                  )}
+                </div>
+
+                <div className="w-px h-5 bg-slate-200 mx-0.5 shrink-0" />
+
+                {/* Drawing tools */}
+                {TOOLS.map(({ id, Icon, label }) => (
+                  <Tooltip key={id}>
+                    <TooltipTrigger asChild>
                       <button
-                        onClick={() => setEditingName(true)}
-                        title="Click to rename"
-                        className="text-xs font-medium text-slate-700 hover:text-slate-900 truncate max-w-[100px]"
-                      >
-                        {docName}
-                      </button>
-                    )}
-                  </div>
-
-                  <div className="w-px h-5 bg-slate-200 mx-0.5 shrink-0" />
-
-                  {/* Drawing tools */}
-                  {TOOLS.map(({ id, Icon, label }) => (
-                    <Tooltip key={id}>
-                      <TooltipTrigger asChild>
-                        <button
-                          onClick={() => setTool(id)}
-                          className={`p-2 rounded transition-colors shrink-0 ${
-                            tool === id
-                              ? "bg-red-100 text-red-700"
-                              : "text-slate-500 hover:bg-slate-100"
-                          }`}
-                        >
-                          <Icon className="h-4 w-4" />
-                        </button>
-                      </TooltipTrigger>
-                      <TooltipContent side="bottom">{label}</TooltipContent>
-                    </Tooltip>
-                  ))}
-
-                  <div className="w-px h-5 bg-slate-200 mx-0.5 shrink-0" />
-
-                  {/* Colour presets + picker */}
-                  <div className="flex items-center gap-1 shrink-0">
-                    {PRESET_COLORS.map((c) => (
-                      <button
-                        key={c}
-                        onClick={() => setColor(c)}
-                        title={c}
-                        style={{ backgroundColor: c }}
-                        className={`w-5 h-5 rounded-full border transition-transform ${
-                          color === c ? "scale-125 border-slate-500" : "border-slate-300"
+                        onClick={() => setTool(id)}
+                        className={`p-2 rounded transition-colors shrink-0 ${
+                          tool === id ? "bg-red-100 text-red-700" : "text-slate-500 hover:bg-slate-100"
                         }`}
-                      />
-                    ))}
-                    <input
-                      type="color"
-                      value={color}
-                      onChange={(e) => setColor(e.target.value)}
-                      className="w-7 h-6 cursor-pointer rounded border border-slate-200 p-0 ml-1"
-                      title="Custom colour"
-                    />
-                  </div>
-
-                  <div className="w-px h-5 bg-slate-200 mx-0.5 shrink-0" />
-
-                  {/* Brush size */}
-                  <div className="flex items-center gap-1 w-20 shrink-0">
-                    <span className="text-[10px] text-slate-400">Size</span>
-                    <input
-                      type="range" min={1} max={30} value={brushSize}
-                      onChange={(e) => setBrushSize(Number(e.target.value))}
-                      className="flex-1 h-1 accent-red-600"
-                    />
-                    <span className="text-[10px] text-slate-500 w-3">{brushSize}</span>
-                  </div>
-
-                  {/* Opacity */}
-                  <div className="flex items-center gap-1 w-24 shrink-0">
-                    <span className="text-[10px] text-slate-400">Opacity</span>
-                    <input
-                      type="range" min={10} max={100}
-                      value={Math.round(opacity * 100)}
-                      onChange={(e) => setOpacity(Number(e.target.value) / 100)}
-                      className="flex-1 h-1 accent-red-600"
-                    />
-                  </div>
-
-                  <div className="w-px h-5 bg-slate-200 mx-0.5 shrink-0" />
-
-                  {/* Undo / redo / clear */}
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <button onClick={undo} disabled={!canUndo} className="p-2 rounded text-slate-500 hover:bg-slate-100 disabled:opacity-30 shrink-0">
-                        <Undo2 className="h-4 w-4" />
+                      >
+                        <Icon className="h-4 w-4" />
                       </button>
                     </TooltipTrigger>
-                    <TooltipContent side="bottom">Undo (⌘Z)</TooltipContent>
+                    <TooltipContent side="bottom">{label}</TooltipContent>
                   </Tooltip>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <button onClick={redo} disabled={!canRedo} className="p-2 rounded text-slate-500 hover:bg-slate-100 disabled:opacity-30 shrink-0">
-                        <Redo2 className="h-4 w-4" />
-                      </button>
-                    </TooltipTrigger>
-                    <TooltipContent side="bottom">Redo (⌘Y)</TooltipContent>
-                  </Tooltip>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <button onClick={clearPage} className="p-2 rounded text-slate-500 hover:bg-red-50 hover:text-red-600 shrink-0">
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </TooltipTrigger>
-                    <TooltipContent side="bottom">Clear page</TooltipContent>
-                  </Tooltip>
+                ))}
 
-                  <div className="w-px h-5 bg-slate-200 mx-0.5 shrink-0" />
+                <div className="w-px h-5 bg-slate-200 mx-0.5 shrink-0" />
 
-                  {/* Item link */}
-                  <select
-                    value={linkedItemId ?? ""}
-                    onChange={(e) => setLinkedItemId(e.target.value ? Number(e.target.value) : null)}
-                    className="text-[11px] border border-slate-200 rounded px-1.5 py-1 text-slate-600 max-w-28 shrink-0"
-                    title="Link to project item"
-                  >
-                    <option value="">No link</option>
-                    {items.map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.refNumber ? `${item.refNumber} — ` : ""}{item.title}
-                      </option>
-                    ))}
-                  </select>
+                {/* Colour presets + picker */}
+                <div className="flex items-center gap-1 shrink-0">
+                  {PRESET_COLORS.map((c) => (
+                    <button
+                      key={c}
+                      onClick={() => setColor(c)}
+                      title={c}
+                      style={{ backgroundColor: c }}
+                      className={`w-5 h-5 rounded-full border transition-transform ${
+                        color === c ? "scale-125 border-slate-500" : "border-slate-300"
+                      }`}
+                    />
+                  ))}
+                  <input
+                    type="color"
+                    value={color}
+                    onChange={(e) => setColor(e.target.value)}
+                    className="w-7 h-6 cursor-pointer rounded border border-slate-200 p-0 ml-1"
+                    title="Custom colour"
+                  />
+                </div>
 
-                  <div className="ml-auto flex items-center gap-1 shrink-0 pl-2">
-                    <Button size="sm" variant="outline" className="h-8 text-xs gap-1" onClick={saveDocument} disabled={saving}>
-                      {saving ? <Loader2 className="h-3 w-3 animate-spin" /> : <Save className="h-3 w-3" />}
-                      Save
-                    </Button>
-                    <Button size="sm" className="h-8 text-xs gap-1 bg-red-700 hover:bg-red-800 text-white" onClick={exportToPDF} disabled={exporting}>
-                      {exporting ? <Loader2 className="h-3 w-3 animate-spin" /> : <FileDown className="h-3 w-3" />}
-                      <span className="hidden sm:inline">Export PDF</span>
-                      <span className="sm:hidden">PDF</span>
-                    </Button>
-                  </div>
+                <div className="w-px h-5 bg-slate-200 mx-0.5 shrink-0" />
+
+                {/* Brush size */}
+                <div className="flex items-center gap-1 w-20 shrink-0">
+                  <span className="text-[10px] text-slate-400">Size</span>
+                  <input
+                    type="range" min={1} max={30} value={brushSize}
+                    onChange={(e) => setBrushSize(Number(e.target.value))}
+                    className="flex-1 h-1 accent-red-600"
+                  />
+                  <span className="text-[10px] text-slate-500 w-3">{brushSize}</span>
+                </div>
+
+                {/* Opacity */}
+                <div className="flex items-center gap-1 w-24 shrink-0">
+                  <span className="text-[10px] text-slate-400">Opacity</span>
+                  <input
+                    type="range" min={10} max={100}
+                    value={Math.round(opacity * 100)}
+                    onChange={(e) => setOpacity(Number(e.target.value) / 100)}
+                    className="flex-1 h-1 accent-red-600"
+                  />
+                </div>
+
+                <div className="w-px h-5 bg-slate-200 mx-0.5 shrink-0" />
+
+                {/* Undo / redo / clear */}
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button onClick={undo} disabled={!canUndo} className="p-2 rounded text-slate-500 hover:bg-slate-100 disabled:opacity-30 shrink-0">
+                      <Undo2 className="h-4 w-4" />
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent side="bottom">Undo (⌘Z)</TooltipContent>
+                </Tooltip>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button onClick={redo} disabled={!canRedo} className="p-2 rounded text-slate-500 hover:bg-slate-100 disabled:opacity-30 shrink-0">
+                      <Redo2 className="h-4 w-4" />
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent side="bottom">Redo (⌘Y)</TooltipContent>
+                </Tooltip>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button onClick={clearPage} className="p-2 rounded text-slate-500 hover:bg-red-50 hover:text-red-600 shrink-0">
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent side="bottom">Clear page</TooltipContent>
+                </Tooltip>
+
+                <div className="w-px h-5 bg-slate-200 mx-0.5 shrink-0" />
+
+                {/* Item link */}
+                <select
+                  value={linkedItemId ?? ""}
+                  onChange={(e) => setLinkedItemId(e.target.value ? Number(e.target.value) : null)}
+                  className="text-[11px] border border-slate-200 rounded px-1.5 py-1 text-slate-600 max-w-28 shrink-0"
+                  title="Link to project item"
+                >
+                  <option value="">No link</option>
+                  {items.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.refNumber ? `${item.refNumber} — ` : ""}{item.title}
+                    </option>
+                  ))}
+                </select>
+
+                <div className="ml-auto flex items-center gap-1 shrink-0 pl-2">
+                  <Button size="sm" variant="outline" className="h-8 text-xs gap-1" onClick={saveDocument} disabled={saving}>
+                    {saving ? <Loader2 className="h-3 w-3 animate-spin" /> : <Save className="h-3 w-3" />}
+                    Save
+                  </Button>
+                  <Button size="sm" className="h-8 text-xs gap-1 bg-red-700 hover:bg-red-800 text-white" onClick={exportToPDF} disabled={exporting}>
+                    {exporting ? <Loader2 className="h-3 w-3 animate-spin" /> : <FileDown className="h-3 w-3" />}
+                    <span className="hidden sm:inline">Export PDF</span>
+                    <span className="sm:hidden">PDF</span>
+                  </Button>
                 </div>
               </div>
+            </div>
+          )}
 
-              {/* Canvas area */}
-              <div
-                ref={containerRef}
-                className="flex-1 overflow-auto bg-slate-300 flex items-start justify-center p-4"
+          {/* ── Canvas — always in DOM so Fabric initialises on mount ───── */}
+          <div
+            ref={containerRef}
+            className={`bg-slate-300 flex items-start justify-center p-4 ${activeDoc ? "flex-1 overflow-auto" : "hidden"}`}
+          >
+            <div className="shadow-2xl rounded-sm">
+              <canvas ref={canvasRef} style={{ touchAction: "none" }} />
+            </div>
+          </div>
+
+          {/* ── Page navigation (multi-page PDFs) ──────────────────────── */}
+          {activeDoc && activeDoc.fileType === "pdf" && activeDoc.pageCount > 1 && (
+            <div className="h-10 border-t border-slate-200 bg-white flex items-center justify-center gap-4 shrink-0">
+              <button
+                onClick={() => changePage(currentPage - 1)}
+                disabled={currentPage <= 1}
+                className="p-1 rounded text-slate-500 hover:bg-slate-100 disabled:opacity-30"
               >
-                <div className="shadow-2xl rounded-sm">
-                  <canvas ref={canvasRef} style={{ touchAction: "none" }} />
-                </div>
-              </div>
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+              <span className="text-xs text-slate-600 font-medium">
+                Page {currentPage} of {activeDoc.pageCount}
+              </span>
+              <button
+                onClick={() => changePage(currentPage + 1)}
+                disabled={currentPage >= activeDoc.pageCount}
+                className="p-1 rounded text-slate-500 hover:bg-slate-100 disabled:opacity-30"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            </div>
+          )}
 
-              {/* Page navigation (multi-page PDFs) */}
-              {activeDoc.fileType === "pdf" && activeDoc.pageCount > 1 && (
-                <div className="h-10 border-t border-slate-200 bg-white flex items-center justify-center gap-4 shrink-0">
-                  <button
-                    onClick={() => changePage(currentPage - 1)}
-                    disabled={currentPage <= 1}
-                    className="p-1 rounded text-slate-500 hover:bg-slate-100 disabled:opacity-30"
-                  >
-                    <ChevronLeft className="h-4 w-4" />
-                  </button>
-                  <span className="text-xs text-slate-600 font-medium">
-                    Page {currentPage} of {activeDoc.pageCount}
-                  </span>
-                  <button
-                    onClick={() => changePage(currentPage + 1)}
-                    disabled={currentPage >= activeDoc.pageCount}
-                    className="p-1 rounded text-slate-500 hover:bg-slate-100 disabled:opacity-30"
-                  >
-                    <ChevronRight className="h-4 w-4" />
-                  </button>
-                </div>
-              )}
-            </>
-          ) : (
-            /* Empty state */
+          {/* ── Empty state (no doc selected) ──────────────────────────── */}
+          {!activeDoc && (
             <div className="flex-1 flex items-center justify-center bg-slate-50">
               <div className="text-center max-w-sm px-6">
                 <PenLine className="h-16 w-16 mx-auto text-slate-200 mb-5" />
