@@ -310,18 +310,18 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
   };
 
   const saveSectionText = async (field: string, value: string) => {
-    await handleFieldChange(field, value || null);
     setEditingSection(null);
+    await handleFieldChange(field, value || null);
     setTimeout(refreshQPreview, 400);
   };
 
   const saveSectionCf = async (key: string, value: unknown) => {
     if (!itemId || !item) return;
+    setEditingSection(null);
     try {
       const current = (item.customFields as Record<string, unknown>) ?? {};
       await updateItem.mutateAsync({ data: { customFields: { ...current, [key]: value } as Record<string, unknown> }, params: { id: itemId } });
       invalidateItem();
-      setEditingSection(null);
       setTimeout(refreshQPreview, 400);
     } catch {
       toast.error("Failed to update");
