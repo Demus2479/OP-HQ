@@ -257,7 +257,7 @@ router.post("/invoices/:id/send", async (req, res) => {
     const appBase = `${proto}://${host}`;
 
     const logoHtml = logoUrl
-      ? `<img src="${appBase}/api/storage${logoUrl}" alt="${companyName}" style="max-height:56px;max-width:200px;object-fit:contain;" />`
+      ? `<img src="${appBase}/api/storage${logoUrl}" alt="${companyName}" width="160" style="width:160px;height:auto;max-width:160px;display:block;" />`
       : `<h1 style="margin:0;color:#ffffff;font-size:24px;font-weight:700;">${companyName}</h1><p style="margin:4px 0 0;color:rgba(255,255,255,0.8);font-size:14px;">${tagline}</p>`;
 
     const attachments: { filename: string; content: string }[] = [];

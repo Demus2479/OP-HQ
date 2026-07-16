@@ -102,7 +102,7 @@ async function sendQuoteEmail(opts: {
   totalIncVat?: number;
 }) {
   const logoHtml = opts.logoUrl && opts.appBase
-    ? `<img src="${opts.appBase}/api/storage${opts.logoUrl}" alt="${opts.companyName}" style="max-height:52px;max-width:180px;object-fit:contain;display:block;" />`
+    ? `<img src="${opts.appBase}/api/storage${opts.logoUrl}" alt="${opts.companyName}" width="160" style="width:160px;height:auto;max-width:160px;display:block;" />`
     : `<span style="font-size:20px;font-weight:700;color:#0f172a;letter-spacing:-0.01em;">${opts.companyName}</span>`;
 
   const attachments: { filename: string; content: string }[] = [];
