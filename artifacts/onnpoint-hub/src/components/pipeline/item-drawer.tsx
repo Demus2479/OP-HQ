@@ -194,6 +194,8 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
   const [sectionDraft, setSectionDraft] = useState("");
   const [faqDraft, setFaqDraft] = useState<{q: string; a: string}[]>([]);
   const [extraSecsDraft, setExtraSecsDraft] = useState<{title: string; content: string}[]>([]);
+  const [previewWidth, setPreviewWidth] = useState(420);
+  const previewDragRef = useRef<{ startX: number; startW: number } | null>(null);
   useEffect(() => {
     if (!showQuotePreview || !itemId) return;
     setQPreviewLoading(true);
@@ -1266,7 +1268,28 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
 
             {/* Quote Preview Right Panel */}
             {showQuotePreview && (
-              <div className="w-[420px] flex-shrink-0 overflow-y-auto bg-slate-50 border-l border-slate-200">
+              <div className="flex-shrink-0 overflow-y-auto bg-slate-50 border-l border-slate-200 relative" style={{ width: previewWidth }}>
+                {/* Resize handle */}
+                <div
+                  className="absolute left-0 top-0 h-full w-1.5 cursor-col-resize hover:bg-red-300 active:bg-red-400 transition-colors z-20 group"
+                  title="Drag to resize"
+                  onMouseDown={e => {
+                    e.preventDefault();
+                    previewDragRef.current = { startX: e.clientX, startW: previewWidth };
+                    const onMove = (ev: MouseEvent) => {
+                      if (!previewDragRef.current) return;
+                      const delta = previewDragRef.current.startX - ev.clientX;
+                      setPreviewWidth(Math.max(320, Math.min(900, previewDragRef.current.startW + delta)));
+                    };
+                    const onUp = () => {
+                      previewDragRef.current = null;
+                      document.removeEventListener("mousemove", onMove);
+                      document.removeEventListener("mouseup", onUp);
+                    };
+                    document.addEventListener("mousemove", onMove);
+                    document.addEventListener("mouseup", onUp);
+                  }}
+                />
                 {/* Panel toolbar */}
                 <div className="sticky top-0 z-10 flex items-center justify-between px-3 py-2 bg-white border-b border-slate-200 shadow-sm">
                   <span className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Quote Preview</span>
