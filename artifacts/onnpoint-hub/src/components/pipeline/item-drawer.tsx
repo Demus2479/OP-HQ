@@ -370,7 +370,7 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
   async function handlePostComment() {
     if (!newComment.trim() || !itemId || !user) return;
     try {
-      await createComment.mutateAsync({ data: { body: newComment, itemId, authorId: user.id } });
+      await createComment.mutateAsync({ id: itemId, data: { body: newComment, authorId: user.id } });
       queryClient.invalidateQueries({ queryKey: getListCommentsQueryKey(itemId) });
       setNewComment("");
     } catch {
