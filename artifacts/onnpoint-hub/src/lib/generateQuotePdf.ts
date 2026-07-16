@@ -212,6 +212,15 @@ export function generateQuotePdf(data: QuotePdfData): jsPDF {
     doc.text(dlines, margin, y); y += dlines.length * 4.5 + 7;
   }
 
+  // === INTRODUCTION ===
+  checkY(20);
+  const introText = "Thank you for inviting us to quote for providing civil engineering services for your development project. This email sets out the scope of the work that Onn Point Civil Engineering would undertake on your behalf, and when invoices will be issued.";
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(9);
+  doc.setTextColor(...slate600);
+  const introLines = doc.splitTextToSize(introText, contentW);
+  doc.text(introLines, margin, y); y += introLines.length * 4.5 + 8;
+
   // === PRICING ===
   const hasFeeTable = data.services.length > 0;
   const vatRate = data.vatRate ?? 20;
