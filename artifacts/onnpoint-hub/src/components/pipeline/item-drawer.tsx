@@ -82,7 +82,7 @@ import { Progress } from "@/components/ui/progress";
 import {
   CheckSquare, MessageSquare, Paperclip, Activity, Briefcase,
   Calendar, Plus, Trash2, Send, Clock, X, FileDown, CheckCircle2,
-  Receipt, FileText, DollarSign, Loader2, MailCheck, FlaskConical, ExternalLink, Eye,
+  Receipt, FileText, DollarSign, Loader2, MailCheck, FlaskConical, ExternalLink, Eye, Pencil,
 } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
@@ -185,11 +185,15 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
     item: { title: string; siteAddress?: string | null; planningRef?: string | null; description?: string | null; notes?: string | null; valueGbp?: number | null; customFields?: Record<string, unknown> | null };
     client?: { name?: string; email?: string; address?: string } | null;
     services: Array<{ name: string; qty: number; unitPrice: number; lineTotal: number }>;
-    settings?: { companyName?: string; defaultVatRate?: number; vatNumber?: string; defaultPaymentTerms?: string } | null;
+    settings?: { companyName?: string; defaultVatRate?: number; vatNumber?: string; defaultPaymentTerms?: string; logoUrl?: string } | null;
     proposedQuoteRef: string;
   } | null>(null);
   const [qPreviewLoading, setQPreviewLoading] = useState(false);
   const [showQuotePreview, setShowQuotePreview] = useState(false);
+  const [editingSection, setEditingSection] = useState<string | null>(null);
+  const [sectionDraft, setSectionDraft] = useState("");
+  const [faqDraft, setFaqDraft] = useState<{q: string; a: string}[]>([]);
+  const [extraSecsDraft, setExtraSecsDraft] = useState<{title: string; content: string}[]>([]);
   useEffect(() => {
     if (!showQuotePreview || !itemId) return;
     setQPreviewLoading(true);
@@ -294,6 +298,35 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
       toast.error("Failed to update field");
     }
   }
+
+  const refreshQPreview = () => {
+    if (!itemId) return;
+    setQPreviewLoading(true);
+    setQPreview(null);
+    fetch(`${API}/api/items/${itemId}/quote/preview-data`, { credentials: "include" })
+      .then(r => r.ok ? r.json() : null)
+      .then(d => { setQPreview(d); setQPreviewLoading(false); })
+      .catch(() => setQPreviewLoading(false));
+  };
+
+  const saveSectionText = async (field: string, value: string) => {
+    await handleFieldChange(field, value || null);
+    setEditingSection(null);
+    setTimeout(refreshQPreview, 400);
+  };
+
+  const saveSectionCf = async (key: string, value: unknown) => {
+    if (!itemId || !item) return;
+    try {
+      const current = (item.customFields as Record<string, unknown>) ?? {};
+      await updateItem.mutateAsync({ data: { customFields: { ...current, [key]: value } as Record<string, unknown> }, params: { id: itemId } });
+      invalidateItem();
+      setEditingSection(null);
+      setTimeout(refreshQPreview, 400);
+    } catch {
+      toast.error("Failed to update");
+    }
+  };
 
   async function handleAddSubtask() {
     if (!newSubtask.trim() || !itemId) return;
@@ -620,7 +653,7 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
                     {item.priority.charAt(0).toUpperCase() + item.priority.slice(1)}
                   </span>
                 )}
-                {item.valueGbp != null && (
+                {item.valueGbp != null && (item as any).boardType !== "quotes" && (
                   <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-red-50 text-red-700 border border-red-100">
                     £{Number(item.valueGbp).toLocaleString("en-GB")}
                   </span>
@@ -793,6 +826,7 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
                         })()}
                       </div>
                     )}
+                    {(item as any).boardType !== "quotes" && (
                     <div className="grid gap-1.5">
                       <label className="text-xs font-medium text-slate-500 uppercase tracking-wide">Value (£)</label>
                       <Input
@@ -802,6 +836,7 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
                         onBlur={e => handleFieldChange("valueGbp", e.target.value || null)}
                       />
                     </div>
+                    )}
                     <div className="grid gap-1.5">
                       <label className="text-xs font-medium text-slate-500 uppercase tracking-wide">Due Date</label>
                       <Input type="date" className="h-9" defaultValue={item.dueDate ?? ""} onBlur={e => handleFieldChange("dueDate", e.target.value || null)} />
@@ -1246,26 +1281,49 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
                 {/* Panel toolbar */}
                 <div className="sticky top-0 z-10 flex items-center justify-between px-3 py-2 bg-white border-b border-slate-200 shadow-sm">
                   <span className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Quote Preview</span>
-                  <button
-                    onClick={() => { setQPreview(null); setQPreviewLoading(true); fetch(`${API}/api/items/${itemId}/quote/preview-data`, { credentials: "include" }).then(r => r.ok ? r.json() : null).then(d => { setQPreview(d); setQPreviewLoading(false); }).catch(() => setQPreviewLoading(false)); }}
-                    className="text-xs text-red-600 hover:underline"
-                  >Refresh</button>
+                  <button onClick={refreshQPreview} className="text-xs text-red-600 hover:underline">Refresh</button>
                 </div>
 
                 {qPreviewLoading && <div className="flex items-center justify-center py-16 text-slate-400 text-sm">Loading preview…</div>}
                 {!qPreviewLoading && !qPreview && <div className="text-center py-16 text-slate-400 text-sm">No preview available</div>}
 
                 {qPreview && (() => {
-                  const cf = qPreview.item.customFields ?? {};
+                  const cf = (qPreview.item.customFields ?? {}) as Record<string, unknown>;
+                  const itemCf = ((item?.customFields ?? {}) as Record<string, unknown>);
                   const vatRate = Number(qPreview.settings?.defaultVatRate ?? 20);
                   const total = qPreview.services.length > 0
                     ? qPreview.services.reduce((s: number, r: { lineTotal: number }) => s + r.lineTotal, 0)
-                    : Number(qPreview.item.valueGbp ?? 0);
+                    : 0;
+
+                  const DEFAULT_FAQS: {q: string; a: string}[] = [
+                    { q: "What do I need to provide to enable you to start design works?",
+                      a: "· Proposed site drawings in DWG format — Required\n· Topographical Survey in DWG format — Required (if not available we can use Lidar data)" },
+                    { q: "Exclusions",
+                      a: "· Any fees payable to Statutory Authorities\n· Costs for obtaining public sewer records, recharged at cost\n· Survey work of any existing drains or sewers\n· Fees and charges of specialist consultants/suppliers\n· Ordnance Survey MasterMap license costs (if required)\n· Utility apparatus search and enquiry costs\n· Additional work instructed beyond scope" },
+                    { q: "When will I receive the design package?",
+                      a: "On average our lead time is 4–5 weeks from appointment. We won't be able to schedule works until we have all required information." },
+                    { q: "Are there any additional charges?",
+                      a: "Additional charges will only arise if changes to the layout require starting over, or if the relevant authority requests additional information not covered in this proposal." },
+                    { q: "Does the fee include any third-party fees?",
+                      a: "Our fee proposals do not cover any third-party fees — these must be paid directly by the client." },
+                    { q: "Applications",
+                      a: "Should any applications be required, we charge £95 +VAT p/h consultancy fee." },
+                  ];
+
+                  const customFaqs = itemCf.customFaqs as {q: string; a: string}[] | undefined;
+                  const extraSections = (itemCf.extraSections as {title: string; content: string}[] | undefined) ?? [];
+                  const paymentTermsOverride = itemCf.paymentTermsOverride as string | undefined;
+                  const effectivePaymentTerms = paymentTermsOverride ?? qPreview.settings?.defaultPaymentTerms ?? "";
+                  const effectiveFaqs = customFaqs ?? DEFAULT_FAQS;
+
+                  const startEdit = (section: string, draft: string) => { setEditingSection(section); setSectionDraft(draft); };
+                  const cancelEdit = () => setEditingSection(null);
 
                   return (
                     <div className="px-3 py-4 space-y-3">
-                      {/* Header — mirrors the quote page top bar */}
                       <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+
+                        {/* Header */}
                         <div className="border-b-4 border-red-700 px-4 py-3 flex items-center justify-between">
                           <div>
                             {qPreview.settings?.logoUrl
@@ -1288,23 +1346,53 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
                           {qPreview.item.planningRef && <p className="text-slate-500 text-xs">Planning Ref: {qPreview.item.planningRef}</p>}
                         </div>
 
-                        {/* Overview */}
-                        {cf.overview && (
-                          <div className="px-4 py-3 border-b border-slate-100">
-                            <h3 className="text-[10px] font-semibold text-slate-500 uppercase tracking-wide mb-1.5">Overview</h3>
+                        {/* Overview — editable */}
+                        <div className="px-4 py-3 border-b border-slate-100 group">
+                          <div className="flex items-center justify-between mb-1.5">
+                            <h3 className="text-[10px] font-semibold text-slate-500 uppercase tracking-wide">Overview</h3>
+                            {editingSection !== "overview" && (
+                              <button onClick={() => startEdit("overview", (cf.overview as string) || "")} className="opacity-0 group-hover:opacity-100 text-slate-300 hover:text-slate-600 transition-opacity"><Pencil className="h-3 w-3" /></button>
+                            )}
+                          </div>
+                          {editingSection === "overview" ? (
+                            <>
+                              <textarea autoFocus value={sectionDraft} onChange={e => setSectionDraft(e.target.value)} rows={5} className="w-full text-xs border border-slate-200 rounded p-2 resize-none focus:outline-none focus:ring-1 focus:ring-red-500" placeholder="Add an overview…" />
+                              <div className="flex gap-2 mt-1.5 justify-end">
+                                <button onClick={cancelEdit} className="text-xs px-2 py-1 rounded text-slate-500 hover:bg-slate-100">Cancel</button>
+                                <button onClick={() => saveSectionCf("overview", sectionDraft)} className="text-xs px-2 py-1 rounded bg-red-700 text-white hover:bg-red-800">Save</button>
+                              </div>
+                            </>
+                          ) : cf.overview ? (
                             <p className="text-slate-700 text-xs whitespace-pre-wrap">{cf.overview as string}</p>
-                          </div>
-                        )}
+                          ) : (
+                            <button onClick={() => startEdit("overview", "")} className="text-xs text-slate-300 italic hover:text-slate-500">+ Add overview…</button>
+                          )}
+                        </div>
 
-                        {/* Scope of Work */}
-                        {qPreview.item.description && (
-                          <div className="px-4 py-3 border-b border-slate-100">
-                            <h3 className="text-[10px] font-semibold text-slate-500 uppercase tracking-wide mb-1.5">Scope of Work</h3>
+                        {/* Scope of Work — editable */}
+                        <div className="px-4 py-3 border-b border-slate-100 group">
+                          <div className="flex items-center justify-between mb-1.5">
+                            <h3 className="text-[10px] font-semibold text-slate-500 uppercase tracking-wide">Scope of Work</h3>
+                            {editingSection !== "scopeOfWork" && (
+                              <button onClick={() => startEdit("scopeOfWork", qPreview.item.description || "")} className="opacity-0 group-hover:opacity-100 text-slate-300 hover:text-slate-600 transition-opacity"><Pencil className="h-3 w-3" /></button>
+                            )}
+                          </div>
+                          {editingSection === "scopeOfWork" ? (
+                            <>
+                              <textarea autoFocus value={sectionDraft} onChange={e => setSectionDraft(e.target.value)} rows={5} className="w-full text-xs border border-slate-200 rounded p-2 resize-none focus:outline-none focus:ring-1 focus:ring-red-500" placeholder="Describe the scope of work…" />
+                              <div className="flex gap-2 mt-1.5 justify-end">
+                                <button onClick={cancelEdit} className="text-xs px-2 py-1 rounded text-slate-500 hover:bg-slate-100">Cancel</button>
+                                <button onClick={() => saveSectionText("description", sectionDraft)} className="text-xs px-2 py-1 rounded bg-red-700 text-white hover:bg-red-800">Save</button>
+                              </div>
+                            </>
+                          ) : qPreview.item.description ? (
                             <p className="text-slate-700 text-xs whitespace-pre-wrap">{qPreview.item.description}</p>
-                          </div>
-                        )}
+                          ) : (
+                            <button onClick={() => startEdit("scopeOfWork", "")} className="text-xs text-slate-300 italic hover:text-slate-500">+ Add scope of work…</button>
+                          )}
+                        </div>
 
-                        {/* Fee Schedule */}
+                        {/* Fee Schedule — read only (managed via services in Overview tab) */}
                         {qPreview.services.length > 0 && (
                           <div className="px-4 py-3 border-b border-slate-100">
                             <h3 className="text-[10px] font-semibold text-slate-500 uppercase tracking-wide mb-2">Fee Schedule</h3>
@@ -1318,7 +1406,7 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
                                 </tr>
                               </thead>
                               <tbody>
-                                {qPreview.services.map((s: { name: string; qty: number; unitPrice: number; lineTotal: number }, i: number) => (
+                                {qPreview.services.map((s, i) => (
                                   <tr key={i} className="border-b border-slate-50">
                                     <td className="py-1.5 text-slate-800">{s.name}</td>
                                     <td className="py-1.5 text-center text-slate-600">{s.qty}</td>
@@ -1336,78 +1424,170 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
                           </div>
                         )}
 
-                        {/* Flat fee (no services) */}
-                        {!qPreview.services.length && qPreview.item.valueGbp && (
-                          <div className="px-4 py-3 border-b border-slate-100">
-                            <div className="flex justify-between text-sm font-bold text-slate-900">
-                              <span>Total Fee (ex. VAT)</span>
-                              <span>£{Number(qPreview.item.valueGbp).toLocaleString("en-GB", { minimumFractionDigits: 2 })}</span>
-                            </div>
-                          </div>
-                        )}
-
-                        {/* FAQs — same hardcoded content as sign-quote page */}
+                        {/* FAQ's — editable list */}
                         <div className="px-4 py-3 border-b border-slate-100">
-                          <h3 className="text-[10px] font-semibold text-slate-500 uppercase tracking-wide mb-2">FAQ&apos;s</h3>
-                          <div className="space-y-3 text-xs">
-                            <div>
-                              <p className="font-semibold text-slate-800 mb-0.5">What do I need to provide to enable you to start design works?</p>
-                              <ul className="text-slate-600 space-y-0.5 ml-2">
-                                {(() => {
-                                  const reqs = (qPreview.services as { requirements?: string[] }[]).flatMap(s => s.requirements ?? []).filter(Boolean);
-                                  return reqs.length > 0
-                                    ? reqs.map((r: string, i: number) => <li key={i}>· {r}</li>)
-                                    : (<><li>· Proposed site drawings in DWG format — <span className="font-medium">Required</span></li><li>· Topographical Survey in DWG format — <span className="font-medium">Required</span> (if not available we can use Lidar data)</li></>);
-                                })()}
-                              </ul>
-                            </div>
-                            <div>
-                              <p className="font-semibold text-slate-800 mb-0.5">Exclusions</p>
-                              <ul className="text-slate-600 space-y-0.5 ml-2">
-                                <li>· Any fees payable to Statutory Authorities</li>
-                                <li>· Costs for obtaining public sewer records, recharged at cost</li>
-                                <li>· Survey work of any existing drains or sewers</li>
-                                <li>· Fees and charges of specialist consultants/suppliers</li>
-                                <li>· Ordnance Survey MasterMap license costs (if required)</li>
-                                <li>· Utility apparatus search and enquiry costs</li>
-                                <li>· Additional work instructed beyond scope</li>
-                              </ul>
-                            </div>
-                            <div>
-                              <p className="font-semibold text-slate-800 mb-0.5">When will I receive the design package?</p>
-                              <p className="text-slate-600">On average our lead time is 4–5 weeks from appointment. We won&apos;t be able to schedule works until we have all required information.</p>
-                            </div>
-                            <div>
-                              <p className="font-semibold text-slate-800 mb-0.5">Are there any additional charges?</p>
-                              <p className="text-slate-600">Additional charges will only arise if changes to the layout require starting over, or if the relevant authority requests additional information not covered in this proposal.</p>
-                            </div>
-                            <div>
-                              <p className="font-semibold text-slate-800 mb-0.5">Does the fee include any third-party fees?</p>
-                              <p className="text-slate-600">Our fee proposals do not cover any third-party fees — these must be paid directly by the client.</p>
-                            </div>
-                            <div>
-                              <p className="font-semibold text-slate-800 mb-0.5">Applications</p>
-                              <p className="text-slate-600">Should any applications be required, we charge £95 +VAT p/h consultancy fee.</p>
-                            </div>
+                          <div className="flex items-center justify-between mb-2">
+                            <h3 className="text-[10px] font-semibold text-slate-500 uppercase tracking-wide">FAQ's</h3>
+                            {editingSection !== "faqs" ? (
+                              <button onClick={() => { setEditingSection("faqs"); setFaqDraft([...effectiveFaqs]); }} className="text-[10px] text-slate-400 hover:text-slate-600 flex items-center gap-1">
+                                <Pencil className="h-3 w-3" /> Edit
+                              </button>
+                            ) : (
+                              <button onClick={() => setFaqDraft([...DEFAULT_FAQS])} className="text-[10px] text-slate-400 hover:text-slate-600">Reset to defaults</button>
+                            )}
                           </div>
+                          {editingSection === "faqs" ? (
+                            <div className="space-y-3">
+                              {faqDraft.map((faq, i) => (
+                                <div key={i} className="border border-slate-200 rounded p-2 space-y-1.5">
+                                  <div className="flex items-start gap-1.5">
+                                    <span className="text-[10px] text-slate-400 mt-1.5 shrink-0 font-medium">Q</span>
+                                    <textarea value={faq.q} onChange={e => setFaqDraft(d => d.map((f, j) => j === i ? { ...f, q: e.target.value } : f))} rows={2} className="flex-1 text-xs border border-slate-200 rounded p-1.5 resize-none focus:outline-none focus:ring-1 focus:ring-red-500" />
+                                  </div>
+                                  <div className="flex items-start gap-1.5">
+                                    <span className="text-[10px] text-slate-400 mt-1.5 shrink-0 font-medium">A</span>
+                                    <textarea value={faq.a} onChange={e => setFaqDraft(d => d.map((f, j) => j === i ? { ...f, a: e.target.value } : f))} rows={3} className="flex-1 text-xs border border-slate-200 rounded p-1.5 resize-none focus:outline-none focus:ring-1 focus:ring-red-500" />
+                                  </div>
+                                  <button onClick={() => setFaqDraft(d => d.filter((_, j) => j !== i))} className="text-[10px] text-red-500 hover:text-red-700">Remove</button>
+                                </div>
+                              ))}
+                              <button onClick={() => setFaqDraft(d => [...d, { q: "", a: "" }])} className="w-full text-xs text-slate-400 hover:text-slate-600 border border-dashed border-slate-300 rounded py-1.5 text-center">+ Add FAQ</button>
+                              <div className="flex gap-2 justify-end">
+                                <button onClick={cancelEdit} className="text-xs px-2 py-1 rounded text-slate-500 hover:bg-slate-100">Cancel</button>
+                                <button onClick={() => saveSectionCf("customFaqs", faqDraft)} className="text-xs px-2 py-1 rounded bg-red-700 text-white hover:bg-red-800">Save</button>
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="space-y-3 text-xs">
+                              {effectiveFaqs.map((faq, i) => (
+                                <div key={i}>
+                                  <p className="font-semibold text-slate-800 mb-0.5">{faq.q}</p>
+                                  <p className="text-slate-600 whitespace-pre-line">{faq.a}</p>
+                                </div>
+                              ))}
+                            </div>
+                          )}
                         </div>
 
-                        {/* Payment Terms */}
-                        {qPreview.settings?.defaultPaymentTerms && (
-                          <div className="px-4 py-3 border-b border-slate-100 bg-slate-50">
-                            <h3 className="text-[10px] font-semibold text-slate-500 uppercase tracking-wide mb-1">Payment Terms</h3>
-                            <p className="text-slate-600 text-xs">{qPreview.settings.defaultPaymentTerms}</p>
+                        {/* Payment Terms — per-item editable (overrides settings default) */}
+                        <div className="px-4 py-3 border-b border-slate-100 bg-slate-50 group">
+                          <div className="flex items-center justify-between mb-1">
+                            <h3 className="text-[10px] font-semibold text-slate-500 uppercase tracking-wide">Payment Terms</h3>
+                            {editingSection !== "paymentTerms" && (
+                              <button onClick={() => startEdit("paymentTerms", effectivePaymentTerms)} className="opacity-0 group-hover:opacity-100 text-slate-300 hover:text-slate-600 transition-opacity"><Pencil className="h-3 w-3" /></button>
+                            )}
                           </div>
-                        )}
+                          {editingSection === "paymentTerms" ? (
+                            <>
+                              <textarea autoFocus value={sectionDraft} onChange={e => setSectionDraft(e.target.value)} rows={3} className="w-full text-xs border border-slate-200 rounded p-2 resize-none focus:outline-none focus:ring-1 focus:ring-red-500 bg-white" placeholder="e.g. 50% deposit on instruction, balance on completion" />
+                              <p className="text-[10px] text-slate-400 mt-1">Leave blank to use the default from Settings.</p>
+                              <div className="flex gap-2 mt-1.5 justify-end">
+                                <button onClick={cancelEdit} className="text-xs px-2 py-1 rounded text-slate-500 hover:bg-slate-100">Cancel</button>
+                                <button onClick={() => saveSectionCf("paymentTermsOverride", sectionDraft || null)} className="text-xs px-2 py-1 rounded bg-red-700 text-white hover:bg-red-800">Save</button>
+                              </div>
+                            </>
+                          ) : effectivePaymentTerms ? (
+                            <p className="text-slate-600 text-xs">{effectivePaymentTerms}</p>
+                          ) : (
+                            <button onClick={() => startEdit("paymentTerms", "")} className="text-xs text-slate-300 italic hover:text-slate-500">+ Add payment terms…</button>
+                          )}
+                        </div>
 
-                        {/* Notes */}
-                        {qPreview.item.notes && (
-                          <div className="px-4 py-3">
-                            <h3 className="text-[10px] font-semibold text-slate-500 uppercase tracking-wide mb-1">Notes</h3>
-                            <p className="text-slate-600 text-xs whitespace-pre-wrap">{qPreview.item.notes}</p>
+                        {/* Notes — editable */}
+                        <div className={`px-4 py-3 group ${extraSections.length > 0 ? "border-b border-slate-100" : ""}`}>
+                          <div className="flex items-center justify-between mb-1.5">
+                            <h3 className="text-[10px] font-semibold text-slate-500 uppercase tracking-wide">Notes</h3>
+                            {editingSection !== "notes" && (
+                              <button onClick={() => startEdit("notes", qPreview.item.notes || "")} className="opacity-0 group-hover:opacity-100 text-slate-300 hover:text-slate-600 transition-opacity"><Pencil className="h-3 w-3" /></button>
+                            )}
                           </div>
-                        )}
+                          {editingSection === "notes" ? (
+                            <>
+                              <textarea autoFocus value={sectionDraft} onChange={e => setSectionDraft(e.target.value)} rows={4} className="w-full text-xs border border-slate-200 rounded p-2 resize-none focus:outline-none focus:ring-1 focus:ring-red-500" placeholder="Add notes…" />
+                              <div className="flex gap-2 mt-1.5 justify-end">
+                                <button onClick={cancelEdit} className="text-xs px-2 py-1 rounded text-slate-500 hover:bg-slate-100">Cancel</button>
+                                <button onClick={() => saveSectionText("notes", sectionDraft)} className="text-xs px-2 py-1 rounded bg-red-700 text-white hover:bg-red-800">Save</button>
+                              </div>
+                            </>
+                          ) : qPreview.item.notes ? (
+                            <p className="text-slate-600 text-xs whitespace-pre-wrap">{qPreview.item.notes}</p>
+                          ) : (
+                            <button onClick={() => startEdit("notes", "")} className="text-xs text-slate-300 italic hover:text-slate-500">+ Add notes…</button>
+                          )}
+                        </div>
+
+                        {/* Extra sections */}
+                        {extraSections.map((sec, i) => (
+                          <div key={i} className="px-4 py-3 border-t border-slate-100 group">
+                            <div className="flex items-center justify-between mb-1.5">
+                              {editingSection === `extra-${i}` ? (
+                                <input
+                                  value={extraSecsDraft[i]?.title ?? sec.title}
+                                  onChange={e => setExtraSecsDraft(d => d.map((s, j) => j === i ? { ...s, title: e.target.value } : s))}
+                                  className="text-[10px] font-semibold text-slate-500 uppercase tracking-wide border-b border-red-400 focus:outline-none bg-transparent w-full mr-2"
+                                />
+                              ) : (
+                                <h3 className="text-[10px] font-semibold text-slate-500 uppercase tracking-wide">{sec.title}</h3>
+                              )}
+                              {editingSection !== `extra-${i}` && (
+                                <div className="opacity-0 group-hover:opacity-100 flex gap-1.5 transition-opacity">
+                                  <button onClick={() => { setEditingSection(`extra-${i}`); setExtraSecsDraft([...extraSections]); }} className="text-slate-300 hover:text-slate-600"><Pencil className="h-3 w-3" /></button>
+                                  <button onClick={() => saveSectionCf("extraSections", extraSections.filter((_, j) => j !== i))} className="text-red-300 hover:text-red-600"><Trash2 className="h-3 w-3" /></button>
+                                </div>
+                              )}
+                            </div>
+                            {editingSection === `extra-${i}` ? (
+                              <>
+                                <textarea autoFocus value={extraSecsDraft[i]?.content ?? sec.content} onChange={e => setExtraSecsDraft(d => d.map((s, j) => j === i ? { ...s, content: e.target.value } : s))} rows={4} className="w-full text-xs border border-slate-200 rounded p-2 resize-none focus:outline-none focus:ring-1 focus:ring-red-500" />
+                                <div className="flex gap-2 mt-1.5 justify-end">
+                                  <button onClick={cancelEdit} className="text-xs px-2 py-1 rounded text-slate-500 hover:bg-slate-100">Cancel</button>
+                                  <button onClick={() => saveSectionCf("extraSections", extraSecsDraft)} className="text-xs px-2 py-1 rounded bg-red-700 text-white hover:bg-red-800">Save</button>
+                                </div>
+                              </>
+                            ) : (
+                              <p className="text-slate-600 text-xs whitespace-pre-wrap">{sec.content}</p>
+                            )}
+                          </div>
+                        ))}
                       </div>
+
+                      {/* Add Section */}
+                      {editingSection !== "addExtra" ? (
+                        <button
+                          onClick={() => { setEditingSection("addExtra"); setExtraSecsDraft([...extraSections, { title: "", content: "" }]); }}
+                          className="w-full text-xs text-slate-400 hover:text-slate-600 border border-dashed border-slate-300 rounded-lg py-2 text-center hover:border-slate-400 transition-colors"
+                        >
+                          + Add Section
+                        </button>
+                      ) : (
+                        <div className="bg-white rounded-xl border border-slate-200 overflow-hidden px-4 py-3 space-y-2">
+                          <input
+                            autoFocus
+                            placeholder="Section title (e.g. Terms &amp; Conditions)"
+                            value={extraSecsDraft[extraSecsDraft.length - 1]?.title ?? ""}
+                            onChange={e => setExtraSecsDraft(d => d.map((s, j) => j === d.length - 1 ? { ...s, title: e.target.value } : s))}
+                            className="w-full text-xs border-b border-slate-200 focus:outline-none focus:border-red-500 pb-1 font-semibold uppercase tracking-wide"
+                          />
+                          <textarea
+                            placeholder="Section content…"
+                            value={extraSecsDraft[extraSecsDraft.length - 1]?.content ?? ""}
+                            onChange={e => setExtraSecsDraft(d => d.map((s, j) => j === d.length - 1 ? { ...s, content: e.target.value } : s))}
+                            rows={4}
+                            className="w-full text-xs border border-slate-200 rounded p-2 resize-none focus:outline-none focus:ring-1 focus:ring-red-500"
+                          />
+                          <div className="flex gap-2 justify-end">
+                            <button onClick={() => { cancelEdit(); setExtraSecsDraft([]); }} className="text-xs px-2 py-1 rounded text-slate-500 hover:bg-slate-100">Cancel</button>
+                            <button
+                              onClick={() => {
+                                const newSecs = extraSecsDraft.filter(s => s.title.trim() || s.content.trim());
+                                saveSectionCf("extraSections", newSecs);
+                                setExtraSecsDraft([]);
+                              }}
+                              className="text-xs px-2 py-1 rounded bg-red-700 text-white hover:bg-red-800"
+                            >Add</button>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   );
                 })()}
