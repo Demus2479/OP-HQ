@@ -743,13 +743,24 @@ export default function SketchpadPage() {
         let pageDataUrl: string;
 
         if (p === currentPageRef.current) {
-          // ── Current page: capture the live canvas directly ──────────────
-          // This is the most reliable approach — we render exactly what the
-          // user sees, including all annotations, without any reconstruction.
+          // ── Current page: render live canvas then read raw pixels ────────
+          // Reset zoom/pan so the full canvas is drawn, force a synchronous
+          // render, then copy raw pixels from the lower canvas element.
+          // This bypasses all of Fabric's toDataURL/multiplier machinery
+          // which has been unreliable across retina + viewport combos.
           const savedTransform = [...fc.viewportTransform!] as [number,number,number,number,number,number];
-          fc.setViewportTransform([1, 0, 0, 1, 0, 0]); // reset zoom/pan
-          pageDataUrl = fc.toDataURL({ format: "png", multiplier: MULTIPLIER });
-          fc.setViewportTransform(savedTransform); // restore
+          fc.setViewportTransform([1, 0, 0, 1, 0, 0]);
+          fc.renderAll(); // force synchronous re-render at identity scale
+
+          const lc = (fc as any).lowerCanvasEl as HTMLCanvasElement;
+          const out = document.createElement("canvas");
+          out.width = lc.width;   // physical pixels (includes devicePixelRatio)
+          out.height = lc.height;
+          out.getContext("2d")!.drawImage(lc, 0, 0);
+          pageDataUrl = out.toDataURL("image/png");
+
+          fc.setViewportTransform(savedTransform);
+          fc.renderAll(); // restore user's view
         } else {
           // ── Other pages (only for multi-page PDFs not currently viewed) ──
           let W = displayW * MULTIPLIER;
