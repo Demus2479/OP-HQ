@@ -19,11 +19,13 @@ interface QuotePreviewData {
     description?: string | null;
     notes?: string | null;
     valueGbp?: number | null;
+    customFields?: Record<string, unknown> | null;
   };
   client?: {
     name?: string;
     email?: string;
     address?: string;
+    company?: string;
   } | null;
   services: Array<{ name: string; qty: number; unitPrice: number; lineTotal: number }>;
   settings?: {
@@ -69,7 +71,20 @@ export function SendQuoteDialog({ open, onClose, itemId, itemTitle, prefillEmail
     setLoadingPreview(true);
     fetch(`${API}/api/items/${itemId}/quote/preview-data`, { credentials: "include" })
       .then(r => r.json())
-      .then((data: QuotePreviewData) => setPreviewData(data))
+      .then((data: QuotePreviewData) => {
+        setPreviewData(data);
+        const cf = data.item.customFields ?? {};
+        // Auto-fill email: props first, then linked client, then enquiry contact
+        if (!prefillEmail) {
+          const clientEmail = data.client?.email || (cf.contactEmail as string) || "";
+          if (clientEmail) setEmail(clientEmail);
+        }
+        // Auto-fill name: props first, then linked client, then enquiry contact
+        if (!prefillName) {
+          const clientName = data.client?.name || (cf.contactName as string) || "";
+          if (clientName) setName(clientName);
+        }
+      })
       .catch(() => {})
       .finally(() => setLoadingPreview(false));
   }, [open, itemId, prefillEmail, prefillName]);
@@ -87,15 +102,18 @@ export function SendQuoteDialog({ open, onClose, itemId, itemTitle, prefillEmail
         ? await fetchLogoDataUrl(previewData.settings.logoUrl, API)
         : undefined;
 
+      const cf = previewData.item.customFields ?? {};
       const pdf = generateQuotePdf({
         quoteRef,
         projectTitle: previewData.item.title,
         clientName: name.trim() || previewData.client?.name,
+        clientCompany: (cf.contactCompany as string) || previewData.client?.company || undefined,
         clientEmail: email.trim() || previewData.client?.email,
         clientAddress: previewData.client?.address,
         siteAddress: previewData.item.siteAddress ?? undefined,
         planningRef: previewData.item.planningRef ?? undefined,
         dueDate: previewData.item.dueDate ?? undefined,
+        overview: (cf.overview as string) || undefined,
         description: previewData.item.description ?? undefined,
         notes: previewData.item.notes ?? undefined,
         services: previewData.services,
