@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import {
   useGetItem, useUpdateItem, useMoveItem, useListStages, useListClients,
   useListSubtasks, useCreateSubtask, useUpdateSubtask, useDeleteSubtask,
@@ -97,14 +97,17 @@ const PRIORITY_COLORS: Record<string, string> = {
   low: "bg-blue-100 text-blue-700 border-blue-200",
 };
 
-const TABS = [
-  { id: "overview", label: "Overview", icon: Briefcase },
-  { id: "invoices", label: "Invoices", icon: Receipt },
-  { id: "subtasks", label: "Subtasks", icon: CheckSquare },
-  { id: "comments", label: "Comments", icon: MessageSquare },
-  { id: "attachments", label: "Files", icon: Paperclip },
-  { id: "activity", label: "Activity", icon: Activity },
+const ALL_TABS = [
+  { id: "overview",       label: "Overview",       icon: Briefcase   },
+  { id: "quote_preview",  label: "Quote Preview",  icon: Eye         },
+  { id: "invoices",       label: "Invoices",       icon: Receipt     },
+  { id: "subtasks",       label: "Subtasks",       icon: CheckSquare },
+  { id: "comments",       label: "Comments",       icon: MessageSquare },
+  { id: "attachments",    label: "Files",          icon: Paperclip   },
+  { id: "activity",       label: "Activity",       icon: Activity    },
 ] as const;
+
+type Tab = typeof ALL_TABS[number]["id"];
 
 interface InvoiceRecord {
   id: number;
@@ -134,8 +137,6 @@ interface ModalLineItem {
   included: boolean;
 }
 
-type Tab = typeof TABS[number]["id"];
-
 interface ItemDrawerProps {
   itemId: number | null;
   onClose: () => void;
@@ -150,6 +151,53 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
   useEffect(() => {
     setActiveTab(defaultTab ?? "overview");
   }, [itemId, defaultTab]);
+
+  // Resizable drawer
+  const [drawerWidth, setDrawerWidth] = useState(680);
+  const dragState = useRef<{ startX: number; startWidth: number } | null>(null);
+  const onDragMove = useCallback((e: MouseEvent) => {
+    if (!dragState.current) return;
+    const delta = dragState.current.startX - e.clientX;
+    setDrawerWidth(Math.max(420, Math.min(window.innerWidth * 0.95, dragState.current.startWidth + delta)));
+  }, []);
+  const onDragEnd = useCallback(() => {
+    dragState.current = null;
+    document.body.style.cursor = "";
+    document.body.style.userSelect = "";
+  }, []);
+  useEffect(() => {
+    document.addEventListener("mousemove", onDragMove);
+    document.addEventListener("mouseup", onDragEnd);
+    return () => {
+      document.removeEventListener("mousemove", onDragMove);
+      document.removeEventListener("mouseup", onDragEnd);
+    };
+  }, [onDragMove, onDragEnd]);
+  function handleDragStart(e: React.MouseEvent) {
+    dragState.current = { startX: e.clientX, startWidth: drawerWidth };
+    document.body.style.cursor = "ew-resize";
+    document.body.style.userSelect = "none";
+    e.preventDefault();
+  }
+
+  // Quote preview tab data
+  const [qPreview, setQPreview] = useState<{
+    item: { title: string; siteAddress?: string | null; planningRef?: string | null; description?: string | null; notes?: string | null; valueGbp?: number | null; customFields?: Record<string, unknown> | null };
+    client?: { name?: string; email?: string; address?: string } | null;
+    services: Array<{ name: string; qty: number; unitPrice: number; lineTotal: number }>;
+    settings?: { companyName?: string; defaultVatRate?: number; vatNumber?: string; defaultPaymentTerms?: string } | null;
+    proposedQuoteRef: string;
+  } | null>(null);
+  const [qPreviewLoading, setQPreviewLoading] = useState(false);
+  useEffect(() => {
+    if (activeTab !== "quote_preview" || !itemId) return;
+    setQPreviewLoading(true);
+    setQPreview(null);
+    fetch(`${API}/api/items/${itemId}/quote/preview-data`, { credentials: "include" })
+      .then(r => r.ok ? r.json() : null)
+      .then(d => { setQPreview(d); setQPreviewLoading(false); })
+      .catch(() => setQPreviewLoading(false));
+  }, [activeTab, itemId]);
 
   const [newComment, setNewComment] = useState("");
   const [newSubtask, setNewSubtask] = useState("");
@@ -537,7 +585,12 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
   return (
     <>
     <Sheet open={!!itemId} onOpenChange={open => !open && onClose()}>
-      <SheetContent className="w-[680px] max-w-full sm:max-w-[680px] p-0 flex flex-col gap-0 overflow-hidden">
+      <SheetContent style={{ width: drawerWidth, maxWidth: "95vw" }} className="p-0 flex flex-col gap-0 overflow-hidden">
+        {/* Drag-to-resize handle */}
+        <div
+          className="absolute left-0 top-0 bottom-0 w-1.5 cursor-ew-resize z-50 hover:bg-red-300/50 transition-colors"
+          onMouseDown={handleDragStart}
+        />
         {isLoading ? (
           <div className="flex items-center justify-center h-64 text-slate-400">Loading...</div>
         ) : item ? (
@@ -595,7 +648,7 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
                   <span>Project completed — ready to create an invoice for this project.</span>
                 </div>
               )}
-              {hasPercolationService && (
+              {hasPercolationService && !["enquiries", "quotes"].includes((item as any).boardType ?? "") && (
                 <div className={`mt-3 p-3 rounded-md border text-sm flex items-center justify-between gap-3 ${perculatorRef ? "bg-purple-50 border-purple-200 text-purple-800" : "bg-amber-50 border-amber-200 text-amber-800"}`}>
                   <div className="flex items-center gap-2 min-w-0">
                     <FlaskConical className="h-4 w-4 flex-shrink-0" />
@@ -621,21 +674,31 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
             </div>
 
             {/* Tabs */}
-            <div className="flex border-b border-slate-200 bg-white px-6 overflow-x-auto">
-              {TABS.map(tab => {
-                const Icon = tab.icon;
-                return (
-                  <button
-                    key={tab.id}
-                    onClick={() => setActiveTab(tab.id)}
-                    className={`flex items-center gap-2 px-3 py-3 text-sm font-medium border-b-2 transition-colors whitespace-nowrap -mb-px ${activeTab === tab.id ? "border-red-600 text-red-700" : "border-transparent text-slate-500 hover:text-slate-700"}`}
-                  >
-                    <Icon className="h-4 w-4" />
-                    {tab.label}
-                  </button>
-                );
-              })}
-            </div>
+            {(() => {
+              const bt = (item as any).boardType ?? "";
+              const visibleTabs = ALL_TABS.filter(t => {
+                if ((t.id === "invoices" || t.id === "subtasks") && (bt === "enquiries" || bt === "quotes")) return false;
+                if (t.id === "quote_preview" && bt !== "quotes") return false;
+                return true;
+              });
+              return (
+                <div className="flex border-b border-slate-200 bg-white px-6 overflow-x-auto">
+                  {visibleTabs.map(tab => {
+                    const Icon = tab.icon;
+                    return (
+                      <button
+                        key={tab.id}
+                        onClick={() => setActiveTab(tab.id)}
+                        className={`flex items-center gap-2 px-3 py-3 text-sm font-medium border-b-2 transition-colors whitespace-nowrap -mb-px ${activeTab === tab.id ? "border-red-600 text-red-700" : "border-transparent text-slate-500 hover:text-slate-700"}`}
+                      >
+                        <Icon className="h-4 w-4" />
+                        {tab.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              );
+            })()}
 
             {/* Tab Content */}
             <div className="flex-1 overflow-y-auto p-6">
@@ -651,9 +714,13 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
                     </div>
                     <div className="grid gap-1.5">
                       <label className="text-xs font-medium text-slate-500 uppercase tracking-wide">Priority</label>
-                      <Select value={item.priority ?? ""} onValueChange={v => handleFieldChange("priority", v)}>
+                      <Select
+                        value={item.priority ?? "__none__"}
+                        onValueChange={v => handleFieldChange("priority", v === "__none__" ? null : v)}
+                      >
                         <SelectTrigger className="h-9"><SelectValue placeholder="No priority" /></SelectTrigger>
                         <SelectContent>
+                          <SelectItem value="__none__">No priority</SelectItem>
                           <SelectItem value="urgent">Urgent</SelectItem>
                           <SelectItem value="high">High</SelectItem>
                           <SelectItem value="medium">Medium</SelectItem>
@@ -661,38 +728,58 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
                         </SelectContent>
                       </Select>
                     </div>
-                    <div className="grid gap-1.5">
-                      <label className="text-xs font-medium text-slate-500 uppercase tracking-wide">Client</label>
-                      {(() => {
-                        const contactName = !item.clientId
-                          ? (((item as any).customFields as Record<string, unknown> | null)?.contactName as string | undefined)
-                          : undefined;
-                        const selectValue = item.clientId ? String(item.clientId) : contactName ? "__contact__" : "";
-                        return (
-                          <>
-                            <Select
-                              value={selectValue}
-                              onValueChange={v => {
-                                if (v === "__contact__") return;
-                                handleFieldChange("clientId", v ? Number(v) : null);
-                              }}
-                            >
-                              <SelectTrigger className="h-9"><SelectValue placeholder="No client" /></SelectTrigger>
-                              <SelectContent>
-                                <SelectItem value="">None</SelectItem>
-                                {contactName && (
-                                  <SelectItem value="__contact__">{contactName}</SelectItem>
-                                )}
-                                {clients?.map(c => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}
-                              </SelectContent>
-                            </Select>
-                            {(item as any).boardType === "enquiries" && !item.clientId && contactName && (
-                              <PromoteToClientButton itemId={item.id} onSuccess={() => queryClient.invalidateQueries({ queryKey: getGetItemQueryKey(item.id) })} />
-                            )}
-                          </>
-                        );
-                      })()}
-                    </div>
+                    {/* Client details */}
+                    {(item as any).boardType === "enquiries" || (item as any).boardType === "quotes" ? (
+                      <div className="col-span-2 grid gap-3">
+                        <label className="text-xs font-medium text-slate-500 uppercase tracking-wide">Contact Details</label>
+                        <div className="grid grid-cols-2 gap-3">
+                          <div className="grid gap-1">
+                            <label className="text-[10px] text-slate-400 uppercase tracking-wide">Name</label>
+                            <Input key={`cn-${itemId}`} className="h-8 text-sm" defaultValue={((item.customFields as Record<string,unknown>)?.contactName as string) ?? ""} onBlur={e => handleCustomFieldChange("contactName", e.target.value)} placeholder="Contact name" />
+                          </div>
+                          <div className="grid gap-1">
+                            <label className="text-[10px] text-slate-400 uppercase tracking-wide">Company</label>
+                            <Input key={`cc-${itemId}`} className="h-8 text-sm" defaultValue={((item.customFields as Record<string,unknown>)?.contactCompany as string) ?? ""} onBlur={e => handleCustomFieldChange("contactCompany", e.target.value)} placeholder="Company name" />
+                          </div>
+                          <div className="grid gap-1">
+                            <label className="text-[10px] text-slate-400 uppercase tracking-wide">Email</label>
+                            <Input key={`ce-${itemId}`} className="h-8 text-sm" type="email" defaultValue={((item.customFields as Record<string,unknown>)?.contactEmail as string) ?? ""} onBlur={e => handleCustomFieldChange("contactEmail", e.target.value)} placeholder="email@example.com" />
+                          </div>
+                          <div className="grid gap-1">
+                            <label className="text-[10px] text-slate-400 uppercase tracking-wide">Phone</label>
+                            <Input key={`cp-${itemId}`} className="h-8 text-sm" type="tel" defaultValue={((item.customFields as Record<string,unknown>)?.contactPhone as string) ?? ""} onBlur={e => handleCustomFieldChange("contactPhone", e.target.value)} placeholder="+44..." />
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="grid gap-1.5">
+                        <label className="text-xs font-medium text-slate-500 uppercase tracking-wide">Client</label>
+                        {(() => {
+                          const contactName = !item.clientId
+                            ? (((item as any).customFields as Record<string, unknown> | null)?.contactName as string | undefined)
+                            : undefined;
+                          const selectValue = item.clientId ? String(item.clientId) : contactName ? "__contact__" : "";
+                          return (
+                            <>
+                              <Select
+                                value={selectValue}
+                                onValueChange={v => {
+                                  if (v === "__contact__") return;
+                                  handleFieldChange("clientId", v ? Number(v) : null);
+                                }}
+                              >
+                                <SelectTrigger className="h-9"><SelectValue placeholder="No client" /></SelectTrigger>
+                                <SelectContent>
+                                  <SelectItem value="">None</SelectItem>
+                                  {contactName && (<SelectItem value="__contact__">{contactName}</SelectItem>)}
+                                  {clients?.map(c => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}
+                                </SelectContent>
+                              </Select>
+                            </>
+                          );
+                        })()}
+                      </div>
+                    )}
                     <div className="grid gap-1.5">
                       <label className="text-xs font-medium text-slate-500 uppercase tracking-wide">Value (£)</label>
                       <Input
@@ -799,8 +886,8 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
                     </div>
                   )}
 
-                  {/* Assignees */}
-                  <div className="grid gap-2">
+                  {/* Assignees — hidden for enquiries/quotes */}
+                  {!["enquiries", "quotes"].includes((item as any).boardType ?? "") && <div className="grid gap-2">
                     <label className="text-xs font-medium text-slate-500 uppercase tracking-wide">Assignees</label>
                     <div className="flex flex-wrap gap-2">
                       {teamMembers?.map(member => {
@@ -820,10 +907,10 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
                         );
                       })}
                     </div>
-                  </div>
+                  </div>}
 
-                  {/* Perculator — always visible */}
-                  <div className={`rounded-lg border p-4 ${perculatorRef ? "bg-green-50 border-green-200" : "bg-slate-50 border-slate-200"}`}>
+                  {/* Perculator — hidden for enquiries/quotes */}
+                  {!["enquiries", "quotes"].includes((item as any).boardType ?? "") && <div className={`rounded-lg border p-4 ${perculatorRef ? "bg-green-50 border-green-200" : "bg-slate-50 border-slate-200"}`}>
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex items-start gap-2.5 min-w-0">
                         <FlaskConical className={`h-4 w-4 mt-0.5 flex-shrink-0 ${perculatorRef ? "text-green-600" : "text-slate-500"}`} />
@@ -861,7 +948,99 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
                         }
                       </Button>
                     </div>
+                  </div>}
+                </div>
+              )}
+
+              {activeTab === "quote_preview" && (
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-sm font-semibold text-slate-700">Live Quote Preview</h3>
+                    <button
+                      onClick={() => { setQPreview(null); setQPreviewLoading(true); fetch(`${API}/api/items/${itemId}/quote/preview-data`, { credentials: "include" }).then(r => r.ok ? r.json() : null).then(d => { setQPreview(d); setQPreviewLoading(false); }).catch(() => setQPreviewLoading(false)); }}
+                      className="text-xs text-red-600 hover:underline"
+                    >Refresh</button>
                   </div>
+                  {qPreviewLoading && <div className="flex items-center justify-center py-12 text-slate-400 text-sm">Loading preview…</div>}
+                  {!qPreviewLoading && !qPreview && <div className="text-center py-12 text-slate-400 text-sm">No preview available</div>}
+                  {qPreview && (() => {
+                    const cf = qPreview.item.customFields ?? {};
+                    const clientName = qPreview.client?.name || (cf.contactName as string) || undefined;
+                    const clientCompany = (cf.contactCompany as string) || undefined;
+                    const clientEmail = qPreview.client?.email || (cf.contactEmail as string) || undefined;
+                    const vatRate = Number(qPreview.settings?.defaultVatRate ?? 20);
+                    const totalFee = qPreview.services.length > 0
+                      ? qPreview.services.reduce((s, r) => s + r.lineTotal, 0)
+                      : (qPreview.item.valueGbp ? Number(qPreview.item.valueGbp) : 0);
+                    const vatAmount = (totalFee * vatRate) / 100;
+                    return (
+                      <div className="border border-slate-200 rounded-lg overflow-hidden text-sm">
+                        {/* Header */}
+                        <div className="bg-slate-800 text-white px-5 py-4">
+                          <p className="font-mono text-xs text-slate-300 mb-1">{qPreview.proposedQuoteRef}</p>
+                          <p className="font-bold text-base">{qPreview.item.siteAddress || qPreview.item.title}</p>
+                          {qPreview.settings?.companyName && <p className="text-xs text-slate-400 mt-0.5">{qPreview.settings.companyName}</p>}
+                        </div>
+                        {/* Client + details */}
+                        <div className="px-5 py-3 border-b border-slate-100 grid grid-cols-2 gap-x-6 gap-y-1 text-xs">
+                          {clientName && <div><span className="text-slate-400">Client:</span> <span className="font-medium">{clientName}</span></div>}
+                          {clientCompany && <div><span className="text-slate-400">Company:</span> <span className="font-medium">{clientCompany}</span></div>}
+                          {clientEmail && <div><span className="text-slate-400">Email:</span> {clientEmail}</div>}
+                          {qPreview.item.siteAddress && <div><span className="text-slate-400">Site:</span> {qPreview.item.siteAddress}</div>}
+                          {qPreview.item.planningRef && <div><span className="text-slate-400">Planning ref:</span> {qPreview.item.planningRef}</div>}
+                        </div>
+                        {/* Description */}
+                        {qPreview.item.description && (
+                          <div className="px-5 py-3 border-b border-slate-100 text-xs text-slate-600 whitespace-pre-wrap">{qPreview.item.description}</div>
+                        )}
+                        {/* Fee table */}
+                        {qPreview.services.length > 0 ? (
+                          <div className="px-5 py-3 border-b border-slate-100">
+                            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">Fee Schedule</p>
+                            <table className="w-full text-xs">
+                              <thead>
+                                <tr className="text-left text-slate-400 border-b border-slate-100">
+                                  <th className="pb-1 font-medium">Service</th>
+                                  <th className="pb-1 font-medium text-center w-12">Qty</th>
+                                  <th className="pb-1 font-medium text-right w-20">Unit</th>
+                                  <th className="pb-1 font-medium text-right w-20">Total</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {qPreview.services.map((s, i) => (
+                                  <tr key={i} className="border-b border-slate-50">
+                                    <td className="py-1.5 text-slate-700">{s.name}</td>
+                                    <td className="py-1.5 text-center text-slate-500">{s.qty}</td>
+                                    <td className="py-1.5 text-right text-slate-500">£{s.unitPrice.toLocaleString("en-GB", { minimumFractionDigits: 2 })}</td>
+                                    <td className="py-1.5 text-right font-medium">£{s.lineTotal.toLocaleString("en-GB", { minimumFractionDigits: 2 })}</td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        ) : qPreview.item.valueGbp ? (
+                          <div className="px-5 py-3 border-b border-slate-100 text-xs">
+                            <span className="text-slate-400">Total Fee (ex. VAT):</span> <span className="font-semibold">£{Number(qPreview.item.valueGbp).toLocaleString("en-GB", { minimumFractionDigits: 2 })}</span>
+                          </div>
+                        ) : null}
+                        {/* Totals */}
+                        {qPreview.services.length > 0 && (
+                          <div className="px-5 py-3 bg-slate-50 text-xs space-y-1">
+                            <div className="flex justify-between text-slate-600"><span>Subtotal (ex. VAT)</span><span>£{totalFee.toLocaleString("en-GB", { minimumFractionDigits: 2 })}</span></div>
+                            <div className="flex justify-between text-slate-500"><span>VAT ({vatRate}%)</span><span>£{vatAmount.toLocaleString("en-GB", { minimumFractionDigits: 2 })}</span></div>
+                            <div className="flex justify-between font-bold text-slate-900 text-sm border-t border-slate-200 pt-1 mt-1"><span>Total inc. VAT</span><span>£{(totalFee + vatAmount).toLocaleString("en-GB", { minimumFractionDigits: 2 })}</span></div>
+                          </div>
+                        )}
+                        {/* Payment terms */}
+                        {qPreview.settings?.defaultPaymentTerms && (
+                          <div className="px-5 py-3 border-t border-slate-100 text-xs text-slate-500"><span className="font-medium text-slate-600">Payment Terms:</span> {qPreview.settings.defaultPaymentTerms}</div>
+                        )}
+                        {qPreview.item.notes && (
+                          <div className="px-5 py-3 border-t border-slate-100 text-xs text-slate-500"><span className="font-medium text-slate-600">Notes:</span> {qPreview.item.notes}</div>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </div>
               )}
 
