@@ -434,6 +434,18 @@ router.post("/items/:id/quote/send", async (req, res) => {
       totalIncVat: totalExVat > 0 ? totalIncVat : undefined,
     });
 
+    // Move item to "Pending Client Approval" stage
+    const allStages = await db.select().from(stagesTable).orderBy(stagesTable.order);
+    const pendingStage = allStages.find(s =>
+      s.boardType === "quotes" &&
+      s.name.toLowerCase().includes("pending")
+    );
+    if (pendingStage) {
+      await db.update(itemsTable)
+        .set({ stageId: pendingStage.id, updatedAt: new Date() })
+        .where(eq(itemsTable.id, itemId));
+    }
+
     await db.insert(activityTable).values({
       type: "quote_sent",
       description: `Fee proposal ${quoteRef} sent to ${clientEmail}`,
