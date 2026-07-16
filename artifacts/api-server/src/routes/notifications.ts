@@ -6,8 +6,7 @@ const router = Router();
 
 router.get("/notifications", async (_req, res) => {
   try {
-    const [enquiries, pendingApproval, approvedQuotes, lateProjects, unsentInvoices, overdueInvoices, upcomingLeave, importantDatesRows] = await Promise.all([
-      // New enquiries (stage board_type = 'enquiries') created in last 7 days
+    const results = await Promise.allSettled([
       db.execute(sql.raw(`
         SELECT i.id, i.title, c.name AS client_name
         FROM items i
@@ -17,11 +16,6 @@ router.get("/notifications", async (_req, res) => {
           AND i.created_at > NOW() - INTERVAL '7 days'
         ORDER BY i.created_at DESC
       `)),
-
-      // Placeholder so Promise.all indices stay aligned
-      Promise.resolve({ rows: [] }),
-
-      // Quotes approved — ready to convert to live project
       db.execute(sql.raw(`
         SELECT i.id, i.title, c.name AS client_name
         FROM items i
@@ -29,8 +23,6 @@ router.get("/notifications", async (_req, res) => {
         LEFT JOIN clients c ON i.client_id = c.id
         WHERE s.board_type = 'quotes' AND s.name = 'Approved'
       `)),
-
-      // Live projects past their due date, not completed
       db.execute(sql.raw(`
         SELECT i.id, i.title, i.due_date, c.name AS client_name,
                (CURRENT_DATE - i.due_date) AS days_late
@@ -43,8 +35,6 @@ router.get("/notifications", async (_req, res) => {
           AND s.name NOT IN ('Completed', 'Not quoting')
         ORDER BY i.due_date ASC
       `)),
-
-      // Invoices draft and unsent for more than 2 days
       db.execute(sql.raw(`
         SELECT inv.id, inv.invoice_number, c.name AS client_name,
                (CURRENT_DATE - inv.created_at::date) AS days_old
@@ -54,8 +44,6 @@ router.get("/notifications", async (_req, res) => {
           AND inv.created_at < NOW() - INTERVAL '2 days'
         ORDER BY inv.created_at ASC
       `)),
-
-      // Invoices sent but overdue
       db.execute(sql.raw(`
         SELECT inv.id, inv.invoice_number, c.name AS client_name,
                (CURRENT_DATE - inv.due_date) AS days_overdue
@@ -66,43 +54,27 @@ router.get("/notifications", async (_req, res) => {
           AND inv.due_date < CURRENT_DATE
         ORDER BY inv.due_date ASC
       `)),
-
-      // Upcoming annual leave in next 7 days
       db.execute(sql.raw(`
-        SELECT person_name, start_date::text, end_date::text
-        FROM annual_leave
-        WHERE start_date BETWEEN CURRENT_DATE AND CURRENT_DATE + INTERVAL '7 days'
-        ORDER BY start_date ASC
-      `)),
-
-      // All important dates (we filter in JS)
-      db.execute(sql.raw(`
-        SELECT title, month, day, color, is_recurring FROM important_dates
+        SELECT r.id, r.title, r.due_at, r.notes, i.title AS item_title
+        FROM reminders r
+        LEFT JOIN items i ON r.item_id = i.id
+        WHERE r.completed = false
+          AND r.due_at <= NOW() + INTERVAL '1 hour'
+        ORDER BY r.due_at ASC
       `)),
     ]);
 
-    // Compute upcoming important dates (next 14 days) in JS
-    const now = new Date();
-    const nowYear = now.getFullYear();
-    const upcomingDates = (importantDatesRows.rows as any[]).filter((row) => {
-      const thisYear = new Date(nowYear, Number(row.month) - 1, Number(row.day));
-      const nextYear = new Date(nowYear + 1, Number(row.month) - 1, Number(row.day));
-      const candidate = thisYear >= now ? thisYear : (row.is_recurring ? nextYear : null);
-      if (!candidate) return false;
-      const diffDays = Math.ceil((candidate.getTime() - now.getTime()) / 86400000);
-      return diffDays >= 0 && diffDays <= 14;
-    }).map((row) => {
-      const thisYear = new Date(nowYear, Number(row.month) - 1, Number(row.day));
-      const nextYear = new Date(nowYear + 1, Number(row.month) - 1, Number(row.day));
-      const candidate = thisYear >= now ? thisYear : nextYear;
-      const diffDays = Math.ceil((candidate.getTime() - now.getTime()) / 86400000);
-      return { ...row, daysUntil: diffDays };
-    });
+    const enquiries     = results[0].status === "fulfilled" ? results[0].value.rows : [];
+    const approvedQuotes= results[1].status === "fulfilled" ? results[1].value.rows : [];
+    const lateProjects  = results[2].status === "fulfilled" ? results[2].value.rows : [];
+    const unsentInvoices= results[3].status === "fulfilled" ? results[3].value.rows : [];
+    const overdueInvoices= results[4].status === "fulfilled" ? results[4].value.rows : [];
+    const dueReminders  = results[5].status === "fulfilled" ? results[5].value.rows : [];
 
     type Notif = { type: string; message: string; severity: "info" | "warning" | "urgent"; link?: string };
     const notifications: Notif[] = [];
 
-    for (const row of enquiries.rows as any[]) {
+    for (const row of enquiries as any[]) {
       notifications.push({
         type: "new-enquiry",
         message: `New enquiry: ${row.title}${row.client_name ? ` (${row.client_name})` : ""}`,
@@ -111,16 +83,7 @@ router.get("/notifications", async (_req, res) => {
       });
     }
 
-    for (const row of pendingApproval.rows as any[]) {
-      notifications.push({
-        type: "quote-pending",
-        message: `Quote awaiting client approval: ${row.title}${row.client_name ? ` — ${row.client_name}` : ""}`,
-        severity: "warning",
-        link: "/quotes",
-      });
-    }
-
-    for (const row of approvedQuotes.rows as any[]) {
+    for (const row of approvedQuotes as any[]) {
       notifications.push({
         type: "quote-approved",
         message: `Fee proposal approved — ready to start: ${row.title}${row.client_name ? ` (${row.client_name})` : ""}`,
@@ -129,7 +92,7 @@ router.get("/notifications", async (_req, res) => {
       });
     }
 
-    for (const row of lateProjects.rows as any[]) {
+    for (const row of lateProjects as any[]) {
       const days = Number(row.days_late);
       notifications.push({
         type: "project-late",
@@ -139,7 +102,7 @@ router.get("/notifications", async (_req, res) => {
       });
     }
 
-    for (const row of unsentInvoices.rows as any[]) {
+    for (const row of unsentInvoices as any[]) {
       const days = Number(row.days_old);
       notifications.push({
         type: "invoice-unsent",
@@ -149,7 +112,7 @@ router.get("/notifications", async (_req, res) => {
       });
     }
 
-    for (const row of overdueInvoices.rows as any[]) {
+    for (const row of overdueInvoices as any[]) {
       const days = Number(row.days_overdue);
       notifications.push({
         type: "invoice-overdue",
@@ -159,20 +122,18 @@ router.get("/notifications", async (_req, res) => {
       });
     }
 
-    for (const row of upcomingLeave.rows as any[]) {
+    for (const row of dueReminders as any[]) {
+      const due = new Date(row.due_at);
+      const now = new Date();
+      const isPast = due < now;
+      const context = row.item_title ? ` — ${row.item_title}` : "";
       notifications.push({
-        type: "annual-leave",
-        message: `${row.person_name} on annual leave starting ${row.start_date}`,
-        severity: "info",
-      });
-    }
-
-    for (const row of upcomingDates) {
-      const daysMsg = row.daysUntil === 0 ? "today" : row.daysUntil === 1 ? "tomorrow" : `in ${row.daysUntil} days`;
-      notifications.push({
-        type: "important-date",
-        message: `${row.title} — ${daysMsg}`,
-        severity: "info",
+        type: "reminder",
+        message: isPast
+          ? `🔔 Reminder overdue: ${row.title}${context}`
+          : `🔔 Reminder due soon: ${row.title}${context}`,
+        severity: isPast ? "urgent" : "warning",
+        link: "/reminders",
       });
     }
 

@@ -1,1 +1,2 @@
 - [Ref Number System](ref-number-system.md) — ENQ/QTE/PRJ auto-generated refs on items; server-side at POST /api/items; PRJ ref excludes source refNumber from spread to avoid UNIQUE clash.
+- [Reminders Feature](reminders-feature.md) — reminders table + CRUD API + item drawer tab + Reminders page + notifications integration + calendar union query.

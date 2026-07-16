@@ -7,17 +7,19 @@ const router = Router();
 router.get("/calendar-entries", async (req, res) => {
   try {
     const { month } = req.query as Record<string, string>;
-    let whereClause = "";
+    let calWhere = "";
+    let remWhere = "";
     if (month) {
       const [year, mon] = month.split("-").map(Number);
       const start = `${year}-${String(mon).padStart(2, "0")}-01`;
       const end = new Date(year, mon, 0);
       const endStr = `${year}-${String(mon).padStart(2, "0")}-${String(end.getDate()).padStart(2, "0")}`;
-      whereClause = `WHERE ce.start_date <= '${endStr}' AND ce.end_date >= '${start}'`;
+      calWhere = `WHERE ce.start_date <= '${endStr}' AND ce.end_date >= '${start}'`;
+      remWhere = `WHERE r.due_at::date BETWEEN '${start}' AND '${endStr}'`;
     }
     const rows = await db.execute(sql.raw(`
       SELECT
-        ce.id,
+        ce.id::text AS id,
         ce.item_id,
         ce.title,
         ce.start_date::text AS start_date,
@@ -26,11 +28,32 @@ router.get("/calendar-entries", async (req, res) => {
         ce.notes,
         ce.created_at,
         i.site_address AS item_site_address,
-        i.title AS item_title
+        i.title AS item_title,
+        false AS is_reminder
       FROM calendar_entries ce
       LEFT JOIN items i ON i.id = ce.item_id
-      ${whereClause}
-      ORDER BY ce.start_date ASC
+      ${calWhere}
+
+      UNION ALL
+
+      SELECT
+        ('r' || r.id::text) AS id,
+        r.item_id,
+        ('🔔 ' || r.title) AS title,
+        r.due_at::date::text AS start_date,
+        r.due_at::date::text AS end_date,
+        '#7c3aed' AS color,
+        r.notes,
+        r.created_at,
+        NULL AS item_site_address,
+        i2.title AS item_title,
+        true AS is_reminder
+      FROM reminders r
+      LEFT JOIN items i2 ON i2.id = r.item_id
+      ${remWhere}
+      ${remWhere ? "AND r.completed = false" : "WHERE r.completed = false"}
+
+      ORDER BY start_date ASC
     `));
     res.json(rows.rows);
   } catch (err) {

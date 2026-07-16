@@ -83,6 +83,7 @@ import {
   CheckSquare, MessageSquare, Paperclip, Activity, Briefcase,
   Calendar, Plus, Trash2, Send, Clock, X, FileDown, CheckCircle2,
   Receipt, FileText, DollarSign, Loader2, MailCheck, FlaskConical, ExternalLink, Eye, Pencil,
+  Bell, Check,
 } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
@@ -103,6 +104,7 @@ const ALL_TABS = [
   { id: "subtasks",       label: "Subtasks",       icon: CheckSquare },
   { id: "comments",       label: "Comments",       icon: MessageSquare },
   { id: "attachments",    label: "Files",          icon: Paperclip   },
+  { id: "reminders",      label: "Reminders",      icon: Bell        },
   { id: "activity",       label: "Activity",       icon: Activity    },
 ] as const;
 
@@ -258,6 +260,53 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
   const [markingViewedId, setMarkingViewedId] = useState<number | null>(null);
   const [markingPaidId, setMarkingPaidId] = useState<number | null>(null);
   const [deletingInvoiceId, setDeletingInvoiceId] = useState<number | null>(null);
+
+  // Reminders state
+  interface ReminderRow { id: number; title: string; dueAt: string; notes: string | null; completed: boolean; }
+  const [reminders, setReminders] = useState<ReminderRow[]>([]);
+  const [reminderForm, setReminderForm] = useState({ show: false, title: "", date: format(new Date(), "yyyy-MM-dd"), time: format(new Date(Date.now() + 3600000), "HH:mm"), notes: "" });
+  const [savingReminder, setSavingReminder] = useState(false);
+
+  useEffect(() => {
+    if (!itemId || activeTab !== "reminders") return;
+    fetch(`${API}/api/items/${itemId}/reminders`, { credentials: "include" })
+      .then(r => r.ok ? r.json() : [])
+      .then(setReminders)
+      .catch(() => {});
+  }, [itemId, activeTab]);
+
+  const addReminder = async () => {
+    if (!reminderForm.title.trim() || !reminderForm.date || !reminderForm.time || !itemId) return;
+    setSavingReminder(true);
+    try {
+      const dueAt = new Date(`${reminderForm.date}T${reminderForm.time}`).toISOString();
+      const r = await fetch(`${API}/api/reminders`, {
+        method: "POST", credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ itemId, title: reminderForm.title.trim(), dueAt, notes: reminderForm.notes || null }),
+      });
+      if (!r.ok) throw new Error();
+      const row = await r.json();
+      setReminders(rs => [...rs, row]);
+      setReminderForm(f => ({ ...f, show: false, title: "", notes: "" }));
+      toast.success("Reminder set");
+    } catch { toast.error("Failed to set reminder"); }
+    finally { setSavingReminder(false); }
+  };
+
+  const toggleReminderDone = async (id: number, completed: boolean) => {
+    setReminders(rs => rs.map(r => r.id === id ? { ...r, completed } : r));
+    await fetch(`${API}/api/reminders/${id}`, {
+      method: "PATCH", credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ completed }),
+    });
+  };
+
+  const deleteReminder = async (id: number) => {
+    setReminders(rs => rs.filter(r => r.id !== id));
+    await fetch(`${API}/api/reminders/${id}`, { method: "DELETE", credentials: "include" });
+  };
 
   // Perculator state
   const [sendingToPerco, setSendingToPerco] = useState(false);
@@ -1248,6 +1297,122 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
                       })}
                     </div>
                   )}
+                </div>
+              )}
+
+              {activeTab === "reminders" && (
+                <div className="space-y-4">
+                  {/* Add reminder button / form */}
+                  {!reminderForm.show ? (
+                    <button
+                      onClick={() => setReminderForm(f => ({ ...f, show: true, title: item?.title ?? "" }))}
+                      className="flex items-center gap-2 text-sm text-red-700 hover:text-red-800 font-medium px-1 py-1 rounded transition-colors"
+                    >
+                      <Bell className="h-4 w-4" /> Add Reminder
+                    </button>
+                  ) : (
+                    <div className="border border-slate-200 rounded-lg p-4 space-y-3 bg-slate-50">
+                      <p className="text-xs font-semibold text-slate-600 uppercase tracking-wide">New Reminder</p>
+                      <input
+                        autoFocus
+                        className="w-full border border-slate-200 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-400"
+                        placeholder="Reminder title…"
+                        value={reminderForm.title}
+                        onChange={e => setReminderForm(f => ({ ...f, title: e.target.value }))}
+                        onKeyDown={e => e.key === "Enter" && addReminder()}
+                      />
+                      <div className="flex gap-2">
+                        <input
+                          type="date"
+                          className="flex-1 border border-slate-200 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-400"
+                          value={reminderForm.date}
+                          onChange={e => setReminderForm(f => ({ ...f, date: e.target.value }))}
+                        />
+                        <input
+                          type="time"
+                          className="flex-1 border border-slate-200 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-400"
+                          value={reminderForm.time}
+                          onChange={e => setReminderForm(f => ({ ...f, time: e.target.value }))}
+                        />
+                      </div>
+                      <input
+                        className="w-full border border-slate-200 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-400"
+                        placeholder="Notes (optional)"
+                        value={reminderForm.notes}
+                        onChange={e => setReminderForm(f => ({ ...f, notes: e.target.value }))}
+                      />
+                      <div className="flex gap-2 justify-end">
+                        <button
+                          onClick={() => setReminderForm(f => ({ ...f, show: false }))}
+                          className="px-3 py-1.5 text-sm text-slate-500 hover:text-slate-700 border border-slate-200 rounded-md"
+                        >Cancel</button>
+                        <button
+                          onClick={addReminder}
+                          disabled={savingReminder || !reminderForm.title.trim()}
+                          className="px-3 py-1.5 text-sm bg-red-700 text-white rounded-md hover:bg-red-800 disabled:opacity-50"
+                        >{savingReminder ? "Saving…" : "Set Reminder"}</button>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Reminder list */}
+                  {reminders.length === 0 && !reminderForm.show && (
+                    <div className="text-center py-10 text-slate-400">
+                      <Bell className="h-8 w-8 mx-auto mb-2 opacity-40" />
+                      <p className="text-sm">No reminders set for this item</p>
+                    </div>
+                  )}
+
+                  <div className="space-y-2">
+                    {reminders.filter(r => !r.completed).map(r => (
+                      <div key={r.id} className="flex items-start gap-3 p-3 border border-slate-100 rounded-lg bg-white group">
+                        <button
+                          onClick={() => toggleReminderDone(r.id, true)}
+                          className="mt-0.5 h-[18px] w-[18px] rounded border border-slate-300 hover:border-green-400 flex items-center justify-center shrink-0 transition-colors"
+                        />
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm font-medium text-slate-900">{r.title}</p>
+                          <p className={`text-xs mt-0.5 ${new Date(r.dueAt) < new Date() ? "text-red-500 font-medium" : "text-slate-400"}`}>
+                            {format(new Date(r.dueAt), "EEE d MMM, h:mm a")}
+                            {new Date(r.dueAt) < new Date() ? " — overdue" : ""}
+                          </p>
+                          {r.notes && <p className="text-xs text-slate-500 mt-1">{r.notes}</p>}
+                        </div>
+                        <button
+                          onClick={() => deleteReminder(r.id)}
+                          className="opacity-0 group-hover:opacity-100 text-slate-300 hover:text-red-500 transition-all shrink-0"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    ))}
+
+                    {reminders.some(r => r.completed) && (
+                      <div className="pt-2 border-t border-slate-100">
+                        <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wide mb-2">Done</p>
+                        {reminders.filter(r => r.completed).map(r => (
+                          <div key={r.id} className="flex items-start gap-3 p-3 opacity-50 group">
+                            <button
+                              onClick={() => toggleReminderDone(r.id, false)}
+                              className="mt-0.5 h-[18px] w-[18px] rounded border border-green-400 bg-green-50 flex items-center justify-center shrink-0"
+                            >
+                              <Check className="h-3 w-3 text-green-500" />
+                            </button>
+                            <div className="flex-1 min-w-0">
+                              <p className="text-sm text-slate-500 line-through">{r.title}</p>
+                              <p className="text-xs text-slate-400">{format(new Date(r.dueAt), "EEE d MMM, h:mm a")}</p>
+                            </div>
+                            <button
+                              onClick={() => deleteReminder(r.id)}
+                              className="opacity-0 group-hover:opacity-100 text-slate-300 hover:text-red-500 transition-all"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 </div>
               )}
 
