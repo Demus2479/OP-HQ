@@ -44,7 +44,11 @@ export function AppShell({ children, noPadding = false }: { children: React.Reac
       upsertTeamMember.mutate({
         data: {
           id: user.id,
-          name: user.fullName || "Unknown",
+          name: user.fullName ||
+            [user.firstName, user.lastName].filter(Boolean).join(" ") ||
+            (user.primaryEmailAddress?.emailAddress?.split("@")[0]
+              ?.replace(/[._-]+/g, " ")
+              ?.replace(/\b\w/g, c => c.toUpperCase()) ?? "Unknown"),
           email: user.primaryEmailAddress?.emailAddress || "",
           avatarUrl: user.imageUrl,
         }
