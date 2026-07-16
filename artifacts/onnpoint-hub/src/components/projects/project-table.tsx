@@ -1841,7 +1841,7 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                           const col = customColumns.find(c => `c${c.id}` === key);
                           if (col) return (
                             <td key={key} className="px-3 py-2 border-l border-slate-100 min-w-[130px]">
-                              <CustomCell col={col} itemId={item.id} value={getCustomValue(item, col.id)} onSaved={v => handleCustomFieldSave(item, col.id, v)} readOnly={col.label === "Incoming Files" && boardType === "enquiries"} />
+                              <CustomCell col={col} itemId={item.id} value={getCustomValue(item, col.id)} onSaved={v => handleCustomFieldSave(item, col.id, v)} readOnly={col.type === "file" && boardType === "enquiries"} />
                             </td>
                           );
                           return null;
