@@ -819,9 +819,9 @@ export default function SketchpadPage() {
         const fctx = final.getContext("2d")!;
         fctx.drawImage(pageImg, 0, 0);
         if (logoImg) {
-          const lW = Math.min(180, W * 0.12);
+          const lW = Math.min(320, W * 0.22);
           const lH = (logoImg.height / logoImg.width) * lW;
-          fctx.drawImage(logoImg, W - lW - 24, 24, lW, lH);
+          fctx.drawImage(logoImg, W - lW - 32, 32, lW, lH);
         }
 
         const base64 = final.toDataURL("image/png").split(",")[1];
