@@ -847,28 +847,17 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
                     </div>
                   </div>
 
-                  {(item as any).boardType === "quotes" && (
+                  {(item as any).boardType !== "quotes" && (
                     <div className="grid gap-1.5">
-                      <label className="text-xs font-medium text-slate-500 uppercase tracking-wide">Quote Overview / Introduction</label>
+                      <label className="text-xs font-medium text-slate-500 uppercase tracking-wide">Description</label>
                       <Textarea
-                        key={`overview-${itemId}`}
-                        rows={4}
-                        defaultValue={((item.customFields as Record<string, unknown>)?.overview as string) ?? ""}
-                        onBlur={e => handleCustomFieldChange("overview", e.target.value)}
-                        placeholder="e.g. Thank you for inviting us to quote for providing civil engineering services for your development project..."
+                        rows={3}
+                        defaultValue={item.description ?? ""}
+                        onBlur={e => handleFieldChange("description", e.target.value)}
+                        placeholder="Project description..."
                       />
                     </div>
                   )}
-
-                  <div className="grid gap-1.5">
-                    <label className="text-xs font-medium text-slate-500 uppercase tracking-wide">{(item as any).boardType === "quotes" ? "Scope of Work" : "Description"}</label>
-                    <Textarea
-                      rows={3}
-                      defaultValue={item.description ?? ""}
-                      onBlur={e => handleFieldChange("description", e.target.value)}
-                      placeholder="Project description..."
-                    />
-                  </div>
 
                   <div className="grid grid-cols-2 gap-4">
                     <div className="grid gap-1.5">
@@ -1365,7 +1354,7 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
                           ) : cf.overview ? (
                             <p className="text-slate-700 text-xs whitespace-pre-wrap">{cf.overview as string}</p>
                           ) : (
-                            <button onClick={() => startEdit("overview", "")} className="text-xs text-slate-300 italic hover:text-slate-500">+ Add overview…</button>
+                            <button onClick={() => startEdit("overview", "Thank you for inviting us to quote for providing civil engineering services for your development project. This fee proposal sets out the scope of the work that Onn Point Civil Engineering would undertake on your behalf, and when invoices will be issued.")} className="text-xs text-slate-300 italic hover:text-slate-500">+ Add overview…</button>
                           )}
                         </div>
 
