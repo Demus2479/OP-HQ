@@ -22,6 +22,7 @@ import publicRouter from "./public";
 import planningRouter from "./planning";
 import calculationsRouter from "./calculations";
 import remindersRouter from "./reminders";
+import sketchpadRouter from "./sketchpad";
 
 const router: IRouter = Router();
 
@@ -48,5 +49,6 @@ router.use(quotesRouter);
 router.use(planningRouter);
 router.use(calculationsRouter);
 router.use(remindersRouter);
+router.use(sketchpadRouter);
 
 export default router;

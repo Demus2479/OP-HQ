@@ -20,6 +20,7 @@ import EnquiryFormPage from "@/pages/enquiry-form";
 import PlanningDataPage from "@/pages/planning-data";
 import CalculationsPage from "@/pages/calculations";
 import RemindersPage from "@/pages/reminders";
+import SketchpadPage from "@/pages/sketchpad";
 
 const queryClient = new QueryClient();
 
@@ -193,6 +194,7 @@ function ClerkProviderWithRoutes() {
             <Route path="/planning-data" component={PlanningDataPage} />
             <Route path="/calculations" component={CalculationsPage} />
             <Route path="/reminders" component={RemindersPage} />
+            <Route path="/sketchpad" component={SketchpadPage} />
             <Route component={NotFoundPage} />
           </Switch>
         </ErrorBoundary>

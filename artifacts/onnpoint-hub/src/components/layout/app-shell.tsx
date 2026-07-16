@@ -1,6 +1,6 @@
 import { Link, useLocation } from "wouter";
 import { useClerk, useUser } from "@clerk/react";
-import { LayoutDashboard, Users, Calendar, FileText, Settings, LogOut, Inbox, FileSignature, Briefcase, PanelLeftClose, PanelLeftOpen, MapPin, Calculator, Bell } from "lucide-react";
+import { LayoutDashboard, Users, Calendar, FileText, Settings, LogOut, Inbox, FileSignature, Briefcase, PanelLeftClose, PanelLeftOpen, MapPin, Calculator, Bell, PenLine } from "lucide-react";
 import { APP_VERSION } from "@/version";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -30,7 +30,7 @@ type NavItem =
   | { name: string; href: string; icon: React.ComponentType<{ className?: string }> }
   | { type: "divider"; label: string };
 
-export function AppShell({ children }: { children: React.ReactNode }) {
+export function AppShell({ children, noPadding = false }: { children: React.ReactNode; noPadding?: boolean }) {
   const [location] = useLocation();
   const { signOut } = useClerk();
   const { user } = useUser();
@@ -232,6 +232,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 </TooltipTrigger>
                 <TooltipContent side="bottom">Drainage Calculators</TooltipContent>
               </Tooltip>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Link
+                    href="/sketchpad"
+                    className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                      location.startsWith("/sketchpad")
+                        ? "text-red-700 bg-red-50 ring-1 ring-red-200"
+                        : "text-slate-500 hover:text-slate-800 hover:bg-slate-100"
+                    }`}
+                  >
+                    <PenLine className="h-3.5 w-3.5" />
+                    <span>Annotate</span>
+                  </Link>
+                </TooltipTrigger>
+                <TooltipContent side="bottom">Sketchpad &amp; Annotations</TooltipContent>
+              </Tooltip>
               <div className="w-px h-5 bg-slate-200 mx-1" />
               <BusinessPanel />
               <div className="relative">
@@ -248,7 +264,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <NotificationTicker />
 
           {/* Page Content */}
-          <div className="flex-1 overflow-auto p-6">
+          <div className={noPadding ? "flex-1 overflow-hidden" : "flex-1 overflow-auto p-6"}>
             {children}
           </div>
         </main>
