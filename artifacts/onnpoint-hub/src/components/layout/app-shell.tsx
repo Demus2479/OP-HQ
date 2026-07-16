@@ -1,6 +1,7 @@
 import { Link, useLocation } from "wouter";
 import { useClerk, useUser } from "@clerk/react";
 import { LayoutDashboard, Users, Calendar, FileText, Settings, LogOut, Inbox, FileSignature, Briefcase, PanelLeftClose, PanelLeftOpen, MapPin, Calculator } from "lucide-react";
+import { APP_VERSION } from "@/version";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useUpsertTeamMember } from "@workspace/api-client-react";
@@ -79,9 +80,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           style={{ width: collapsed ? "56px" : "224px" }}
         >
           {/* Logo + toggle */}
-          <div className={`border-b border-red-100 flex items-center shrink-0 ${collapsed ? "justify-center py-3 px-2" : "px-4 py-4 gap-2"}`}>
+          <div className={`border-b border-red-100 flex items-center shrink-0 ${collapsed ? "justify-center py-3 px-2" : "px-4 py-3 gap-2"}`}>
             {!collapsed && (
-              <img src="/logo-onn-point.png" alt="Onn Point Civil Engineering" className="h-16 w-auto flex-1 min-w-0" />
+              <div className="flex-1 min-w-0">
+                <img src="/logo-onn-point.png" alt="Onn Point Civil Engineering" className="h-14 w-auto" />
+                <p className="text-[10px] text-slate-400 mt-0.5 pl-0.5">{APP_VERSION}</p>
+              </div>
             )}
             <button
               onClick={toggle}

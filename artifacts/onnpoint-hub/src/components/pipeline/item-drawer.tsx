@@ -954,27 +954,60 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
 
               {activeTab === "attachments" && (
                 <div className="grid gap-4">
-                  {attachments?.length === 0 ? (
-                    <div className="text-center py-10 text-slate-400">
-                      <Paperclip className="h-8 w-8 mx-auto mb-2" />
-                      <p className="text-sm">No files attached</p>
-                    </div>
-                  ) : (
-                    <div className="space-y-2">
-                      {attachments?.map(att => (
-                        <div key={att.id} className="flex items-center gap-3 p-3 rounded-md border border-slate-200 hover:border-slate-300 bg-white">
-                          <Paperclip className="h-4 w-4 text-slate-400 flex-shrink-0" />
-                          <div className="flex-1 min-w-0">
-                            <p className="text-sm font-medium text-slate-900 truncate">{att.filename}</p>
-                            {att.sizeBytes && <p className="text-xs text-slate-400">{(att.sizeBytes / 1024).toFixed(0)} KB</p>}
-                          </div>
+                  {(() => {
+                    const enquiryFiles = (() => {
+                      const raw = (item?.customFields as Record<string, unknown>)?.["Incoming Files"];
+                      if (Array.isArray(raw)) return raw as { name: string; objectPath: string }[];
+                      return [];
+                    })();
+                    const hasAny = (attachments?.length ?? 0) > 0 || enquiryFiles.length > 0;
+                    if (!hasAny) {
+                      return (
+                        <div className="text-center py-10 text-slate-400">
+                          <Paperclip className="h-8 w-8 mx-auto mb-2" />
+                          <p className="text-sm">No files attached</p>
                         </div>
-                      ))}
-                    </div>
-                  )}
-                  <div className="text-center py-2">
-                    <p className="text-xs text-slate-400">File uploads available in the full version</p>
-                  </div>
+                      );
+                    }
+                    return (
+                      <div className="space-y-2">
+                        {enquiryFiles.length > 0 && (
+                          <>
+                            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wide">From enquiry form</p>
+                            {enquiryFiles.map((f, i) => (
+                              <a
+                                key={i}
+                                href={`${API}/api/storage${f.objectPath}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="flex items-center gap-3 p-3 rounded-md border border-slate-200 hover:border-red-300 hover:bg-red-50 bg-white transition-colors"
+                              >
+                                <Paperclip className="h-4 w-4 text-slate-400 flex-shrink-0" />
+                                <div className="flex-1 min-w-0">
+                                  <p className="text-sm font-medium text-slate-900 truncate">{f.name}</p>
+                                  <p className="text-xs text-slate-400">Click to open / download</p>
+                                </div>
+                              </a>
+                            ))}
+                          </>
+                        )}
+                        {(attachments?.length ?? 0) > 0 && (
+                          <>
+                            {enquiryFiles.length > 0 && <p className="text-xs font-semibold text-slate-400 uppercase tracking-wide mt-2">Attachments</p>}
+                            {attachments?.map(att => (
+                              <div key={att.id} className="flex items-center gap-3 p-3 rounded-md border border-slate-200 hover:border-slate-300 bg-white">
+                                <Paperclip className="h-4 w-4 text-slate-400 flex-shrink-0" />
+                                <div className="flex-1 min-w-0">
+                                  <p className="text-sm font-medium text-slate-900 truncate">{att.filename}</p>
+                                  {att.sizeBytes && <p className="text-xs text-slate-400">{(att.sizeBytes / 1024).toFixed(0)} KB</p>}
+                                </div>
+                              </div>
+                            ))}
+                          </>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </div>
               )}
 
