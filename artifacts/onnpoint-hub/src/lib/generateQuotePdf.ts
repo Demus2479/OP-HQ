@@ -6,6 +6,7 @@ interface QuoteService {
   qty: number;
   unitPrice: number;
   lineTotal: number;
+  requirements?: string[];
 }
 
 interface QuotePdfData {
@@ -323,9 +324,14 @@ export function generateQuotePdf(data: QuotePdfData): jsPDF {
     y += 0.5;
   }
 
+  const allRequirements = data.services.flatMap(s => s.requirements ?? []).filter(Boolean);
   faqQ("What do I need to provide to enable you to start design works? (Where available)");
-  faqBullet("Proposed site drawings in DWG format.          - Required");
-  faqBullet("Topographical Survey in DWG format             - Required - If not available we can use Lidar data");
+  if (allRequirements.length > 0) {
+    for (const req of allRequirements) faqBullet(req);
+  } else {
+    faqBullet("Proposed site drawings in DWG format.          - Required");
+    faqBullet("Topographical Survey in DWG format             - Required - If not available we can use Lidar data");
+  }
   y += 3;
 
   checkY(35);

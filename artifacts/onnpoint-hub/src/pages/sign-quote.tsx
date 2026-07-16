@@ -374,8 +374,15 @@ export default function SignQuotePage() {
               <div>
                 <p className="font-semibold text-slate-800 mb-1">What do I need to provide to enable you to start design works?</p>
                 <ul className="text-slate-600 space-y-0.5 ml-3">
-                  <li>· Proposed site drawings in DWG format — <span className="font-medium">Required</span></li>
-                  <li>· Topographical Survey in DWG format — <span className="font-medium">Required</span> (if not available we can use Lidar data)</li>
+                  {(() => {
+                    const reqs = data.services.flatMap((s: { requirements?: string[] }) => s.requirements ?? []).filter(Boolean);
+                    return reqs.length > 0
+                      ? reqs.map((r: string, i: number) => <li key={i}>· {r}</li>)
+                      : (<>
+                          <li>· Proposed site drawings in DWG format — <span className="font-medium">Required</span></li>
+                          <li>· Topographical Survey in DWG format — <span className="font-medium">Required</span> (if not available we can use Lidar data)</li>
+                        </>);
+                  })()}
                 </ul>
               </div>
               <div>

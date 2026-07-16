@@ -26,7 +26,7 @@ async function buildQuoteData(itemId: number) {
   ]);
 
   const serviceRows = await db
-    .select({ serviceId: itemServicesTable.serviceId, serviceName: servicesTable.name, qty: itemServicesTable.qty, unitPrice: itemServicesTable.unitPrice })
+    .select({ serviceId: itemServicesTable.serviceId, serviceName: servicesTable.name, qty: itemServicesTable.qty, unitPrice: itemServicesTable.unitPrice, requirements: servicesTable.requirements })
     .from(itemServicesTable)
     .leftJoin(servicesTable, eq(itemServicesTable.serviceId, servicesTable.id))
     .where(eq(itemServicesTable.itemId, itemId));
@@ -36,6 +36,7 @@ async function buildQuoteData(itemId: number) {
     qty: s.qty ? Number(s.qty) : 1,
     unitPrice: s.unitPrice ? Number(s.unitPrice) : 0,
     lineTotal: s.qty && s.unitPrice ? Number(s.qty) * Number(s.unitPrice) : 0,
+    requirements: (s.requirements as string[] | null) ?? [],
   }));
 
   return { item, stage, client, settings, services };

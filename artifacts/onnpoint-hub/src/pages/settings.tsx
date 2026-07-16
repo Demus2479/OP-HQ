@@ -338,15 +338,16 @@ export default function SettingsPage() {
   }
 
   const [showServiceDialog, setShowServiceDialog] = useState(false);
-  const [editingService, setEditingService] = useState<{ id?: number; name: string; description: string; defaultPrice: string; category: string } | null>(null);
+  const [editingService, setEditingService] = useState<{ id?: number; name: string; description: string; defaultPrice: string; category: string; requirements: string } | null>(null);
 
   async function handleSaveService() {
     if (!editingService) return;
     try {
+      const reqArray = editingService.requirements.split("\n").map(r => r.trim()).filter(Boolean);
       if (editingService.id) {
-        await updateService.mutateAsync({ data: { name: editingService.name, description: editingService.description, defaultPrice: editingService.defaultPrice, category: editingService.category }, params: { id: editingService.id } });
+        await updateService.mutateAsync({ data: { name: editingService.name, description: editingService.description, defaultPrice: editingService.defaultPrice, category: editingService.category, requirements: reqArray as unknown as string }, params: { id: editingService.id } });
       } else {
-        await createService.mutateAsync({ data: { name: editingService.name, description: editingService.description, defaultPrice: editingService.defaultPrice, category: editingService.category } });
+        await createService.mutateAsync({ data: { name: editingService.name, description: editingService.description, defaultPrice: editingService.defaultPrice, category: editingService.category, requirements: reqArray as unknown as string } });
       }
       queryClient.invalidateQueries({ queryKey: getListServicesQueryKey() });
       toast.success(editingService.id ? "Service updated" : "Service created");
@@ -630,7 +631,7 @@ export default function SettingsPage() {
         <div className="bg-white border border-slate-200 rounded-lg p-6">
           <div className="flex items-center justify-between mb-5">
             <h2 className="text-lg font-semibold text-slate-900">Services Catalog</h2>
-            <Button variant="outline" className="h-9" onClick={() => { setEditingService({ name: "", description: "", defaultPrice: "", category: "" }); setShowServiceDialog(true); }}>
+            <Button variant="outline" className="h-9" onClick={() => { setEditingService({ name: "", description: "", defaultPrice: "", category: "", requirements: "" }); setShowServiceDialog(true); }}>
               <Plus className="mr-2 h-4 w-4" /> Add Service
             </Button>
           </div>
@@ -663,7 +664,7 @@ export default function SettingsPage() {
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="flex justify-end gap-1">
-                        <Button variant="ghost" size="icon" className="h-7 w-7 text-slate-400 hover:text-slate-700" onClick={() => { setEditingService({ id: service.id, name: service.name, description: service.description || "", defaultPrice: service.defaultPrice ? String(service.defaultPrice) : "", category: service.category || "" }); setShowServiceDialog(true); }}>
+                        <Button variant="ghost" size="icon" className="h-7 w-7 text-slate-400 hover:text-slate-700" onClick={() => { setEditingService({ id: service.id, name: service.name, description: service.description || "", defaultPrice: service.defaultPrice ? String(service.defaultPrice) : "", category: service.category || "", requirements: ((service as unknown as { requirements?: string[] }).requirements ?? []).join("\n") }); setShowServiceDialog(true); }}>
                           <Pencil className="h-3.5 w-3.5" />
                         </Button>
                         <Button variant="ghost" size="icon" className="h-7 w-7 text-slate-400 hover:text-red-500" onClick={() => handleDeleteService(service.id)}>
@@ -727,6 +728,10 @@ export default function SettingsPage() {
             <div className="grid gap-1.5">
               <Label>Description</Label>
               <Textarea rows={2} value={editingService?.description || ""} onChange={e => setEditingService(s => s ? { ...s, description: e.target.value } : null)} />
+            </div>
+            <div className="grid gap-1.5">
+              <Label>Client Requirements <span className="text-slate-400 font-normal text-xs">(one per line — shown in fee proposals &amp; signing page)</span></Label>
+              <Textarea rows={4} placeholder={"Proposed site drawings in DWG format — Required\nTopographical Survey in DWG format — Required"} value={editingService?.requirements || ""} onChange={e => setEditingService(s => s ? { ...s, requirements: e.target.value } : null)} />
             </div>
             <div className="flex justify-end gap-2 pt-1">
               <Button variant="outline" onClick={() => setShowServiceDialog(false)}>Cancel</Button>
