@@ -214,7 +214,7 @@ export function generateQuotePdf(data: QuotePdfData): jsPDF {
 
   // === INTRODUCTION ===
   checkY(20);
-  const introText = "Thank you for inviting us to quote for providing civil engineering services for your development project. This email sets out the scope of the work that Onn Point Civil Engineering would undertake on your behalf, and when invoices will be issued.";
+  const introText = "Thank you for inviting us to quote for providing civil engineering services for your development project. This fee proposal sets out the scope of the work that Onn Point Civil Engineering would undertake on your behalf, and when invoices will be issued.";
   doc.setFont("helvetica", "normal");
   doc.setFontSize(9);
   doc.setTextColor(...slate600);
