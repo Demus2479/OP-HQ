@@ -87,7 +87,7 @@ export function generateQuotePdf(data: QuotePdfData): jsPDF {
   }
 
   function drawFooter(pageNum: number, totalPages: number) {
-    const lineY = PH - 16;
+    const lineY = PH - 18;
     // Red rule
     doc.setDrawColor(...red);
     doc.setLineWidth(0.7);
@@ -97,23 +97,24 @@ export function generateQuotePdf(data: QuotePdfData): jsPDF {
     doc.setFontSize(7);
     doc.setTextColor(...slate400);
 
-    // Left: VAT number (if any)
-    if (data.vatNumber) {
-      doc.text(`VAT No: ${data.vatNumber}`, margin, lineY + 4.5);
-    }
-
-    // Centre: company details
-    const centreDetails = [
+    // Line 1 (centred): company name · address · phone · email · website
+    const line1 = [
       data.companyName,
       data.companyAddress?.split(/[,\n]/)[0]?.trim(),
       data.companyPhone,
       data.companyEmail,
       data.companyWebsite,
     ].filter(Boolean).join("  ·  ");
-    doc.text(centreDetails, W / 2, lineY + 4.5, { align: "center" });
+    doc.text(line1, W / 2, lineY + 4.5, { align: "center" });
 
-    // Right: page number
-    doc.text(`${pageNum} / ${totalPages}`, W - margin, lineY + 4.5, { align: "right" });
+    // Line 2: VAT number (left) + page number (right)
+    const hasLine2 = data.vatNumber || true; // page number always shown
+    if (hasLine2) {
+      if (data.vatNumber) {
+        doc.text(`VAT No: ${data.vatNumber}`, margin, lineY + 8.5);
+      }
+      doc.text(`Page ${pageNum} of ${totalPages}`, W - margin, lineY + 8.5, { align: "right" });
+    }
   }
 
   // === HEADER ===
