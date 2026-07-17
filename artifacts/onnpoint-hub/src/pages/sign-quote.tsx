@@ -183,8 +183,8 @@ export default function SignQuotePage() {
             body: JSON.stringify({ name: filename, size: pdfBlob.size, contentType: "application/pdf" }),
           });
           if (urlResp.ok) {
-            const { uploadURL, objectPath } = await urlResp.json() as { uploadURL: string; objectPath: string };
-            await fetch(uploadURL, { method: "PUT", body: pdfBlob, headers: { "Content-Type": "application/pdf" } });
+            const { uploadUrl, objectPath } = await urlResp.json() as { uploadUrl: string; objectPath: string };
+            await fetch(uploadUrl, { method: "PUT", body: pdfBlob, headers: { "Content-Type": "application/pdf" } });
             await fetch(`${API}/api/quotes/${token}/signed-pdf`, {
               method: "PATCH",
               headers: { "Content-Type": "application/json" },
