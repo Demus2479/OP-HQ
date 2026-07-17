@@ -1240,18 +1240,18 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
                   <div className="flex items-center justify-between">
                     <p className="text-sm text-slate-500">{invoices.length} invoice{invoices.length !== 1 ? "s" : ""}</p>
                     <div className="flex items-center gap-2">
-                      {invoices.length > 0 && (
-                        <button
-                          onClick={() => {
-                            const opening = !showInvoicePreview;
-                            setShowInvoicePreview(opening);
-                            if (opening && !previewInvoiceId && invoices.length > 0) setPreviewInvoiceId(invoices[0].id);
-                          }}
-                          className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded text-xs font-medium transition-colors flex-shrink-0 ${showInvoicePreview ? "bg-red-600 text-white" : "text-slate-500 hover:text-slate-700 hover:bg-slate-100 border border-slate-200"}`}
-                        >
-                          <FileText className="h-3.5 w-3.5" />{showInvoicePreview ? "Hide Preview" : "Preview"}
-                        </button>
-                      )}
+                      <button
+                        disabled={invoices.length === 0}
+                        onClick={() => {
+                          const opening = !showInvoicePreview;
+                          setShowInvoicePreview(opening);
+                          if (opening && !previewInvoiceId && invoices.length > 0) setPreviewInvoiceId(invoices[0].id);
+                        }}
+                        title={invoices.length === 0 ? "Raise an invoice first" : showInvoicePreview ? "Hide preview" : "Preview invoice"}
+                        className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded text-xs font-medium transition-colors flex-shrink-0 ${invoices.length === 0 ? "text-slate-300 border border-slate-200 cursor-not-allowed" : showInvoicePreview ? "bg-red-600 text-white" : "text-slate-500 hover:text-slate-700 hover:bg-slate-100 border border-slate-200"}`}
+                      >
+                        <FileText className="h-3.5 w-3.5" />{showInvoicePreview ? "Hide Preview" : "Preview"}
+                      </button>
                       <Button size="sm" className="bg-red-700 hover:bg-red-800 h-8" onClick={openRaiseModal}>
                         <Plus className="h-3.5 w-3.5 mr-1.5" /> Raise Invoice
                       </Button>
