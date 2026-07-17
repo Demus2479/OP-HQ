@@ -180,7 +180,7 @@ export default function SignQuotePage() {
           const urlResp = await fetch(`${API}/api/storage/uploads/request-url`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ name: filename, size: pdfBlob.size, contentType: "application/pdf" }),
+            body: JSON.stringify({ filename, contentType: "application/pdf" }),
           });
           if (urlResp.ok) {
             const { uploadUrl, objectPath } = await urlResp.json() as { uploadUrl: string; objectPath: string };
