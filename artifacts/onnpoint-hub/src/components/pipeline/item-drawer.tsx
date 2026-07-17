@@ -10,6 +10,7 @@ import {
   getGetItemAssigneesQueryKey,
 } from "@workspace/api-client-react";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
+import { useLocation } from "wouter";
 
 const API = import.meta.env.VITE_API_URL ?? "";
 
@@ -147,6 +148,7 @@ interface ItemDrawerProps {
 export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
   const queryClient = useQueryClient();
   const { user } = useUser();
+  const [, navigate] = useLocation();
   const [activeTab, setActiveTab] = useState<Tab>(defaultTab ?? "overview");
   const [showInvoicePreview, setShowInvoicePreview] = useState(false);
   const [previewInvoiceId, setPreviewInvoiceId] = useState<number | null>(null);
@@ -752,9 +754,13 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
                   </span>
                 )}
                 {(item as any).sourceRefNumber && (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-purple-50 text-purple-700 border border-purple-100">
+                  <button
+                    onClick={() => { onClose(); navigate(`/enquiries?openRef=${encodeURIComponent((item as any).sourceRefNumber)}`); }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-purple-50 text-purple-700 border border-purple-100 hover:bg-purple-100 hover:border-purple-200 transition-colors cursor-pointer"
+                    title="Open source enquiry"
+                  >
                     ↗ From {(item as any).sourceRefNumber}
-                  </span>
+                  </button>
                 )}
                 {totalSubtasks > 0 && (
                   <span className="text-xs text-slate-500">{completedSubtasks}/{totalSubtasks} tasks</span>

@@ -3,18 +3,28 @@ import { ProjectTable } from "@/components/projects/project-table";
 import { useListItems, useListStages } from "@workspace/api-client-react";
 import { Button } from "@/components/ui/button";
 import { Plus } from "lucide-react";
-import { useState } from "react";
+import { useState, useMemo } from "react";
+import { useSearch } from "wouter";
 
 export default function EnquiriesPage() {
   const { data: stages } = useListStages();
   const { data: items } = useListItems();
   const [createTrigger, setCreateTrigger] = useState(0);
+  const search = useSearch();
 
-  const enquiryStages = stages?.filter(s => s.boardType === "enquiries") ?? [];
+  const enquiryStages = stages?.filter(s => (s as any).boardType === "enquiries") ?? [];
   const enquiryStageIds = enquiryStages.map(s => s.id);
 
   const enquiryItems = items?.filter(i => enquiryStageIds.includes(i.stageId)) ?? [];
   const totalValue = enquiryItems.reduce((s, i) => s + (i.valueGbp ? Number(i.valueGbp) : 0), 0);
+
+  const initialSelectedItemId = useMemo(() => {
+    const params = new URLSearchParams(search);
+    const openRef = params.get("openRef");
+    if (!openRef || !items) return null;
+    const match = items.find(i => (i as any).refNumber === openRef);
+    return match?.id ?? null;
+  }, [search, items]);
 
   return (
     <AppShell>
@@ -41,6 +51,7 @@ export default function EnquiriesPage() {
               boardType="enquiries"
               emptyMessage="No enquiries yet — click 'New Enquiry' to add one"
               createTrigger={createTrigger}
+              initialSelectedItemId={initialSelectedItemId}
             />
           ) : (
             <div className="text-center py-16 text-slate-400 text-sm">Loading stages...</div>

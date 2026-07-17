@@ -799,9 +799,10 @@ interface ProjectTableProps {
   boardType: string;
   emptyMessage?: string;
   createTrigger?: number;
+  initialSelectedItemId?: number | null;
 }
 
-export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType, emptyMessage = "No items yet", createTrigger }: ProjectTableProps) {
+export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType, emptyMessage = "No items yet", createTrigger, initialSelectedItemId }: ProjectTableProps) {
   const queryClient = useQueryClient();
   const { data: stages } = useListStages();
   const { data: clients } = useListClients();
@@ -897,8 +898,11 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
   }
 
   const [collapsedStages, setCollapsedStages] = useState<Set<number>>(new Set());
-  const [selectedItemId, setSelectedItemId] = useState<number | null>(null);
+  const [selectedItemId, setSelectedItemId] = useState<number | null>(initialSelectedItemId ?? null);
   const [drawerDefaultTab, setDrawerDefaultTab] = useState<"overview" | "invoices" | "subtasks" | "comments" | "attachments" | "activity" | undefined>(undefined);
+  useEffect(() => {
+    if (initialSelectedItemId != null) setSelectedItemId(initialSelectedItemId);
+  }, [initialSelectedItemId]);
 
   function openDrawerAtInvoices(itemId: number) {
     setDrawerDefaultTab("invoices");
