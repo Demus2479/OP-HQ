@@ -100,7 +100,7 @@ export function generateQuotePdf(data: QuotePdfData): jsPDF {
     // Line 1 (centred): Phone  -  Address  -  Website
     const line1 = [
       data.companyPhone,
-      data.companyAddress?.split(/[,\n]/)[0]?.trim(),
+      data.companyAddress?.split(/[,\n]/).map(p => p.trim()).filter(Boolean).join(", "),
       data.companyWebsite,
     ].filter(Boolean).join("   -   ");
     doc.text(line1, W / 2, lineY + 4.5, { align: "center" });
