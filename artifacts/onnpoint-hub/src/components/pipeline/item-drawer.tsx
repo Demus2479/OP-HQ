@@ -215,6 +215,8 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
   const [extraSecsDraft, setExtraSecsDraft] = useState<{title: string; content: string}[]>([]);
   const [previewWidth, setPreviewWidth] = useState(420);
   const previewDragRef = useRef<{ startX: number; startW: number } | null>(null);
+  const [invoicePreviewWidth, setInvoicePreviewWidth] = useState(420);
+  const invoicePreviewDragRef = useRef<{ startX: number; startW: number } | null>(null);
   useEffect(() => {
     if (!showQuotePreview || !itemId) return;
     setQPreviewLoading(true);
@@ -1855,7 +1857,28 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
               const siteAddress = cf?.siteAddress as string | undefined;
 
               return (
-                <div className="w-[420px] flex-shrink-0 flex flex-col bg-white overflow-hidden border-l border-slate-200">
+                <div className="flex-shrink-0 flex flex-col bg-white overflow-hidden border-l border-slate-200 relative" style={{ width: invoicePreviewWidth }}>
+                  {/* Resize handle */}
+                  <div
+                    className="absolute left-0 top-0 h-full w-1.5 cursor-col-resize hover:bg-red-300 active:bg-red-400 transition-colors z-20"
+                    title="Drag to resize"
+                    onMouseDown={e => {
+                      e.preventDefault();
+                      invoicePreviewDragRef.current = { startX: e.clientX, startW: invoicePreviewWidth };
+                      const onMove = (ev: MouseEvent) => {
+                        if (!invoicePreviewDragRef.current) return;
+                        const delta = invoicePreviewDragRef.current.startX - ev.clientX;
+                        setInvoicePreviewWidth(Math.max(320, Math.min(900, invoicePreviewDragRef.current.startW + delta)));
+                      };
+                      const onUp = () => {
+                        invoicePreviewDragRef.current = null;
+                        document.removeEventListener("mousemove", onMove);
+                        document.removeEventListener("mouseup", onUp);
+                      };
+                      document.addEventListener("mousemove", onMove);
+                      document.addEventListener("mouseup", onUp);
+                    }}
+                  />
                   {/* Panel header */}
                   <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-200 bg-slate-50">
                     <div className="flex items-center gap-2">
