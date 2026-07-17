@@ -1901,142 +1901,179 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
 
                   {!inv ? (
                     <div className="flex-1 flex items-center justify-center text-slate-400 text-sm">No invoice selected</div>
-                  ) : (
-                    <div className="flex-1 overflow-y-auto p-5 bg-slate-50">
-                      <div className="bg-white rounded-lg shadow-sm border border-slate-200 overflow-hidden">
-                        {/* Invoice header */}
-                        <div className="bg-red-700 px-6 py-5">
-                          <div className="flex items-start justify-between">
-                            <div>
-                              {logo
-                                ? <img src={logo} alt="Logo" className="h-10 object-contain mb-2 brightness-0 invert" />
-                                : <p className="font-bold text-white text-base leading-tight">{String(cfg.companyName ?? "")}</p>
-                              }
-                              {!!cfg.tagline && <p className="text-red-200 text-[10px] mt-0.5">{String(cfg.tagline)}</p>}
+                  ) : (() => {
+                    const amountPaid = 0;
+                    const amountDue = Number(total) - amountPaid;
+                    const fmtDate = (d: string | null | undefined) => d ? new Date(d).toLocaleDateString("en-GB", { day: "2-digit", month: "2-digit", year: "numeric" }) : "—";
+                    const fmtMoney = (n: number) => `£${n.toLocaleString("en-GB", { minimumFractionDigits: 2 })}`;
+                    const refVal = siteAddress || item?.title;
+                    const addrParts = cfg.companyAddress ? String(cfg.companyAddress).split(/[,\n]/).map((p: string) => p.trim()).filter(Boolean) : [];
+                    const statusColors: Record<string, string> = { draft: "bg-slate-100 text-slate-600", sent: "bg-blue-100 text-blue-700", viewed: "bg-purple-100 text-purple-700", paid: "bg-green-100 text-green-700", void: "bg-red-100 text-red-600" };
+
+                    return (
+                      <div className="flex-1 overflow-y-auto bg-slate-100 p-4">
+                        <div className="bg-white shadow-md mx-auto" style={{ maxWidth: 640, fontFamily: "helvetica, Arial, sans-serif" }}>
+
+                          {/* === HEADER: white bg, red bottom stripe === */}
+                          <div className="relative px-6 pt-5 pb-0 bg-white">
+                            <div className="flex items-start justify-between mb-3">
+                              {/* Left: logo or company name */}
+                              <div>
+                                {logo
+                                  ? <img src={logo} alt="Logo" className="h-9 object-contain" />
+                                  : <p className="font-bold text-slate-900 text-base leading-tight">{String(cfg.companyName ?? "")}</p>
+                                }
+                              </div>
+                              {/* Right: phone, address, VAT */}
+                              <div className="text-right text-[10px] text-slate-500 leading-[1.55] space-y-0">
+                                {!!cfg.companyPhone && <p>{String(cfg.companyPhone)}</p>}
+                                {addrParts.map((p: string, i: number) => <p key={i}>{p}</p>)}
+                                {!!cfg.vatNumber && <p className="text-slate-400">Vat No: {String(cfg.vatNumber)}</p>}
+                              </div>
                             </div>
-                            <div className="text-right">
-                              <p className="text-white/60 text-[10px] uppercase tracking-widest font-medium">Invoice</p>
-                              <p className="text-white font-bold text-lg leading-tight">{inv.invoiceNumber}</p>
-                              <span className={`inline-block mt-1 px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wide ${inv.status === "paid" ? "bg-green-500 text-white" : inv.status === "sent" || inv.status === "viewed" ? "bg-yellow-400 text-yellow-900" : inv.status === "void" ? "bg-slate-400 text-white" : "bg-white/20 text-white"}`}>
-                                {inv.status}
-                              </span>
+                            {/* Red stripe */}
+                            <div className="h-[3px] bg-red-700 -mx-6" />
+                          </div>
+
+                          {/* === BILLED TO / INVOICE DETAILS === */}
+                          <div className="px-6 pt-4 pb-3">
+                            {/* Labels row */}
+                            <div className="grid text-[9px] font-bold uppercase tracking-wide text-slate-400 mb-1" style={{ gridTemplateColumns: "2fr 1.2fr 1.4fr 1.4fr" }}>
+                              <span>Billed To</span>
+                              <span>Date of Issue</span>
+                              <span>Invoice Number</span>
+                              <span className="text-right">Amount Due (GBP)</span>
+                            </div>
+                            {/* Values row 1 */}
+                            <div className="grid text-[10.5px] text-slate-900 items-start" style={{ gridTemplateColumns: "2fr 1.2fr 1.4fr 1.4fr" }}>
+                              <div className="pr-3 leading-snug">
+                                {invClient?.name && <p className="font-semibold">{invClient.name}</p>}
+                                {invClient?.company && <p className="text-slate-600">{invClient.company}</p>}
+                                {invClient?.address && <p className="text-slate-500 text-[9.5px] whitespace-pre-line">{invClient.address}</p>}
+                                {!invClient && <p className="text-slate-400 italic text-[9.5px]">No client</p>}
+                              </div>
+                              <div>
+                                <p>{fmtDate(inv.issueDate)}</p>
+                              </div>
+                              <div>
+                                <p className="font-mono">{inv.invoiceNumber}</p>
+                                <span className={`inline-block mt-1 px-1.5 py-0.5 rounded text-[8px] font-bold uppercase ${statusColors[inv.status] ?? "bg-slate-100 text-slate-500"}`}>{inv.status}</span>
+                              </div>
+                              <div className="text-right">
+                                <p className="font-bold text-[12px] text-slate-900">{fmtMoney(amountDue)}</p>
+                              </div>
+                            </div>
+
+                            {/* Labels row 2 */}
+                            <div className="grid text-[9px] font-bold uppercase tracking-wide text-slate-400 mt-2.5 mb-1" style={{ gridTemplateColumns: "2fr 1.2fr 1.4fr 1.4fr" }}>
+                              <span />
+                              <span>Due Date</span>
+                              {refVal && <span>Reference</span>}
+                            </div>
+                            {/* Values row 2 */}
+                            <div className="grid text-[10.5px] text-slate-900" style={{ gridTemplateColumns: "2fr 1.2fr 1.4fr 1.4fr" }}>
+                              <span />
+                              <span className={inv.status !== "paid" && inv.dueDate && new Date(inv.dueDate) < new Date() ? "text-red-600 font-semibold" : ""}>{fmtDate(inv.dueDate)}</span>
+                              {refVal && <span className="text-slate-600 text-[9.5px] pr-3">{refVal}</span>}
                             </div>
                           </div>
-                        </div>
 
-                        {/* Dates */}
-                        <div className="grid grid-cols-2 gap-px bg-slate-100 text-xs">
-                          <div className="bg-white px-4 py-2.5">
-                            <p className="text-slate-400 uppercase tracking-wide text-[9px] font-medium mb-0.5">Issue Date</p>
-                            <p className="text-slate-800 font-semibold">{inv.issueDate ? new Date(inv.issueDate).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "—"}</p>
-                          </div>
-                          <div className="bg-white px-4 py-2.5">
-                            <p className="text-slate-400 uppercase tracking-wide text-[9px] font-medium mb-0.5">Due Date</p>
-                            <p className={`font-semibold ${inv.status !== "paid" && inv.dueDate && new Date(inv.dueDate) < new Date() ? "text-red-600" : "text-slate-800"}`}>{inv.dueDate ? new Date(inv.dueDate).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "—"}</p>
-                          </div>
-                        </div>
+                          {/* Divider */}
+                          <div className="border-t border-slate-200 mx-6 mb-0" />
 
-                        {/* Bill To / Project */}
-                        <div className="grid grid-cols-2 gap-px bg-slate-100 text-xs">
-                          <div className="bg-white px-4 py-3">
-                            <p className="text-slate-400 uppercase tracking-wide text-[9px] font-bold mb-1.5">Bill To</p>
-                            {invClient ? (
-                              <>
-                                {invClient.name && <p className="text-slate-800 font-semibold leading-snug">{invClient.name}</p>}
-                                {invClient.company && <p className="text-slate-600 leading-snug">{invClient.company}</p>}
-                                {invClient.email && <p className="text-slate-500 leading-snug">{invClient.email}</p>}
-                                {invClient.address && <p className="text-slate-500 leading-snug whitespace-pre-line">{invClient.address}</p>}
-                              </>
-                            ) : (
-                              <p className="text-slate-400 italic">No client linked</p>
-                            )}
-                          </div>
-                          <div className="bg-white px-4 py-3">
-                            <p className="text-slate-400 uppercase tracking-wide text-[9px] font-bold mb-1.5">Project</p>
-                            <p className="text-slate-800 font-semibold leading-snug">{item?.title ?? "—"}</p>
-                            {!!(item as unknown as Record<string, unknown>)?.refNumber && <p className="text-slate-500 leading-snug font-mono text-[10px]">{String((item as unknown as Record<string, unknown>).refNumber)}</p>}
-                            {siteAddress && <p className="text-slate-500 leading-snug text-[10px] whitespace-pre-line">{siteAddress}</p>}
-                          </div>
-                        </div>
-
-                        {/* Line items */}
-                        <div className="px-4 pt-4 pb-2">
-                          <table className="w-full text-[10px]">
-                            <thead>
-                              <tr className="border-b-2 border-slate-200">
-                                <th className="text-left text-slate-500 uppercase tracking-wide font-semibold pb-1.5">Description</th>
-                                <th className="text-center text-slate-500 uppercase tracking-wide font-semibold pb-1.5 w-8">Qty</th>
-                                <th className="text-right text-slate-500 uppercase tracking-wide font-semibold pb-1.5 w-16">Rate</th>
-                                <th className="text-right text-slate-500 uppercase tracking-wide font-semibold pb-1.5 w-16">Total</th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {lineItems.length === 0 ? (
-                                <tr><td colSpan={4} className="text-slate-400 text-center py-3 italic">No line items</td></tr>
-                              ) : lineItems.map((li, i) => (
-                                <tr key={i} className="border-b border-slate-100">
-                                  <td className="py-1.5 pr-2 text-slate-700 leading-tight">
-                                    <p className="font-medium">{li.description}</p>
-                                    {li.subDescription && <p className="text-slate-400">{li.subDescription}</p>}
-                                  </td>
-                                  <td className="py-1.5 text-center text-slate-600">{li.qty}</td>
-                                  <td className="py-1.5 text-right text-slate-600">£{li.unitPrice.toFixed(2)}</td>
-                                  <td className="py-1.5 text-right font-medium text-slate-800">£{li.lineTotal.toFixed(2)}</td>
+                          {/* === LINE ITEMS TABLE === */}
+                          <div className="px-6 pt-3 pb-1">
+                            <table className="w-full text-[10px]">
+                              <thead>
+                                <tr className="border-b border-slate-200">
+                                  <th className="text-left text-slate-500 font-semibold pb-1.5 text-[9px] uppercase tracking-wide" style={{ width: "48%" }}>Description</th>
+                                  <th className="text-right text-slate-500 font-semibold pb-1.5 text-[9px] uppercase tracking-wide" style={{ width: "20%" }}>Rate</th>
+                                  <th className="text-center text-slate-500 font-semibold pb-1.5 text-[9px] uppercase tracking-wide" style={{ width: "12%" }}>Qty</th>
+                                  <th className="text-right text-slate-500 font-semibold pb-1.5 text-[9px] uppercase tracking-wide" style={{ width: "20%" }}>Line Total</th>
                                 </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
+                              </thead>
+                              <tbody>
+                                {lineItems.length === 0 ? (
+                                  <tr><td colSpan={4} className="text-slate-400 text-center py-4 italic">No line items</td></tr>
+                                ) : lineItems.map((li, i) => (
+                                  <tr key={i} className="border-b border-slate-100">
+                                    <td className="py-1.5 pr-2 text-slate-800 leading-snug">
+                                      <p className="font-medium">{li.description}</p>
+                                      {li.subDescription && <p className="text-slate-400 text-[9px]">{li.subDescription}</p>}
+                                    </td>
+                                    <td className="py-1.5 text-right text-slate-600">
+                                      <p>{fmtMoney(li.unitPrice)}</p>
+                                      <p className="text-[9px] text-slate-400">+Vat</p>
+                                    </td>
+                                    <td className="py-1.5 text-center text-slate-600">{li.qty}</td>
+                                    <td className="py-1.5 text-right font-medium text-slate-800">{fmtMoney(li.lineTotal)}</td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
 
-                        {/* Totals */}
-                        <div className="px-4 py-3 bg-slate-50 border-t border-slate-100 space-y-0.5">
-                          <div className="flex justify-between text-[10px] text-slate-600">
-                            <span>Subtotal</span>
-                            <span>£{Number(subtotal).toFixed(2)}</span>
+                          {/* === TOTALS (right-aligned) === */}
+                          <div className="px-6 pb-4 pt-2">
+                            <div className="ml-auto" style={{ width: "42%" }}>
+                              <div className="flex justify-between text-[10px] text-slate-600 py-0.5">
+                                <span>Subtotal</span><span>{Number(subtotal).toLocaleString("en-GB", { minimumFractionDigits: 2 })}</span>
+                              </div>
+                              <div className="flex justify-between text-[10px] text-slate-600 py-0.5">
+                                <span>Vat ({inv.vatRate ?? 20}%)</span><span>{Number(vatAmount).toLocaleString("en-GB", { minimumFractionDigits: 2 })}</span>
+                              </div>
+                              <div className="border-t border-slate-200 my-1" />
+                              <div className="flex justify-between text-[10px] text-slate-600 py-0.5">
+                                <span>Total</span><span>{Number(total).toLocaleString("en-GB", { minimumFractionDigits: 2 })}</span>
+                              </div>
+                              <div className="flex justify-between text-[10px] text-slate-600 py-0.5">
+                                <span>Amount Paid</span><span>{amountPaid.toLocaleString("en-GB", { minimumFractionDigits: 2 })}</span>
+                              </div>
+                              <div className="border-t border-slate-200 my-1" />
+                              <div className="flex justify-between text-[10.5px] font-bold text-slate-900 py-0.5">
+                                <span>Amount Due (GBP)</span><span>{fmtMoney(amountDue)}</span>
+                              </div>
+                            </div>
                           </div>
-                          <div className="flex justify-between text-[10px] text-slate-600">
-                            <span>VAT ({inv.vatRate ?? 20}%)</span>
-                            <span>£{Number(vatAmount).toFixed(2)}</span>
-                          </div>
-                          <div className="flex justify-between text-xs font-bold text-red-700 border-t border-slate-200 pt-1 mt-1">
-                            <span>Total</span>
-                            <span>£{Number(total).toFixed(2)}</span>
-                          </div>
-                        </div>
 
-                        {/* Notes / Payment Terms / Bank Details */}
-                        {!!(inv.notes || inv.paymentTerms || cfg.bankDetails) && (
-                          <div className="px-4 py-3 space-y-2 border-t border-slate-100">
-                            {inv.notes && (
-                              <div>
-                                <p className="text-[9px] uppercase tracking-wide font-bold text-slate-400 mb-0.5">Notes</p>
-                                <p className="text-[10px] text-slate-600 whitespace-pre-wrap">{inv.notes}</p>
-                              </div>
-                            )}
-                            {inv.paymentTerms && (
-                              <div>
-                                <p className="text-[9px] uppercase tracking-wide font-bold text-slate-400 mb-0.5">Payment Terms</p>
-                                <p className="text-[10px] text-slate-600 whitespace-pre-wrap">{inv.paymentTerms}</p>
-                              </div>
-                            )}
+                          {/* === NOTES === */}
+                          {inv.notes && (
+                            <div className="px-6 pb-4">
+                              <p className="text-[9px] font-bold uppercase tracking-wide text-slate-800 mb-1">Notes</p>
+                              <p className="text-[10px] text-slate-600 whitespace-pre-wrap leading-relaxed">{inv.notes}</p>
+                            </div>
+                          )}
+
+                          {/* === TERMS / BANK DETAILS === */}
+                          <div className="border-t border-slate-200 mx-6" />
+                          <div className="px-6 py-4 space-y-3">
+                            <div>
+                              <p className="text-[9px] font-bold uppercase tracking-wide text-slate-800 mb-1">Terms</p>
+                              {!!cfg.legalEntityName && <p className="text-[10px] text-slate-600">{String(cfg.legalEntityName)}</p>}
+                              {inv.paymentTerms && <p className="text-[10px] text-slate-600 whitespace-pre-wrap leading-relaxed">{inv.paymentTerms}</p>}
+                              {!cfg.legalEntityName && !inv.paymentTerms && <p className="text-[10px] text-slate-400 italic">No payment terms set</p>}
+                            </div>
                             {!!cfg.bankDetails && (
                               <div>
-                                <p className="text-[9px] uppercase tracking-wide font-bold text-slate-400 mb-0.5">Bank Details</p>
-                                <p className="text-[10px] text-slate-600 whitespace-pre-wrap">{String(cfg.bankDetails)}</p>
+                                <p className="text-[9px] font-bold uppercase tracking-wide text-slate-800 mb-1">Bank Details</p>
+                                <p className="text-[10px] text-slate-600 whitespace-pre-wrap leading-relaxed">{String(cfg.bankDetails)}</p>
                               </div>
                             )}
                           </div>
-                        )}
 
-                        {/* Footer */}
-                        <div className="px-4 py-3 bg-slate-50 border-t border-slate-100 text-center">
-                          <p className="text-[9px] text-slate-400">
-                            {[cfg.companyName, cfg.companyAddress, cfg.vatNumber ? `VAT: ${cfg.vatNumber}` : ""].filter(Boolean).map(String).join(" · ")}
-                          </p>
+                          {/* === FOOTER === */}
+                          <div className="border-t border-slate-200 mx-0" />
+                          <div className="px-6 py-3 flex items-start justify-between">
+                            {!!cfg.vatNumber && <p className="text-[8.5px] text-slate-400">VAT No: {String(cfg.vatNumber)}</p>}
+                            <p className="text-[8.5px] text-slate-400 text-center flex-1">
+                              {[cfg.companyName, cfg.companyAddress?.toString().split(/[,\n]/)[0]?.trim(), cfg.companyPhone, cfg.companyEmail, cfg.companyWebsite].filter(Boolean).map(String).join(" · ")}
+                            </p>
+                          </div>
+
                         </div>
                       </div>
-                    </div>
-                  )}
+                    );
+                  })()}
                 </div>
               );
             })()}
