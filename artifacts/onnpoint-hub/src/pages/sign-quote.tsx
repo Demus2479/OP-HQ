@@ -76,7 +76,7 @@ export default function SignQuotePage() {
         setData(d);
         setIncludedIndices(new Set(d.services.map((_, i) => i)));
         setInvoiceName(d.client?.name ?? d.quote.clientName ?? "");
-        setInvoiceCompany(d.client?.name ?? "");
+        setInvoiceCompany(d.client?.company ?? "");
         setInvoiceAddress(d.client?.address ?? "");
         setInvoiceEmail(d.quote.clientEmail ?? d.client?.email ?? "");
         setInvoicePhone(d.client?.phone ?? "");

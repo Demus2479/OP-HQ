@@ -542,16 +542,54 @@ router.post("/quotes/:token/sign", async (req, res) => {
     const data = await buildQuoteData(qt.itemId);
     if (!data) return res.status(404).json({ error: "Item not found" });
 
-    // Update client invoicing details if provided and a client exists
-    if (invoicingDetails && data.client?.id) {
-      await db.update(clientsTable).set({
-        ...(invoicingDetails.name    ? { name:    invoicingDetails.name    } : {}),
-        ...(invoicingDetails.company ? { company: invoicingDetails.company } : {}),
-        ...(invoicingDetails.address ? { address: invoicingDetails.address } : {}),
-        ...(invoicingDetails.email   ? { email:   invoicingDetails.email   } : {}),
-        ...(invoicingDetails.phone   ? { phone:   invoicingDetails.phone   } : {}),
-        updatedAt: new Date(),
-      }).where(eq(clientsTable.id, data.client.id));
+    // Update client invoicing details — find or create the client if not already linked
+    if (invoicingDetails) {
+      let clientId = data.client?.id ?? null;
+
+      if (!clientId) {
+        // Try to find an existing client by email
+        const lookupEmail = invoicingDetails.email || qt.clientEmail;
+        if (lookupEmail) {
+          const [existing] = await db.select({ id: clientsTable.id })
+            .from(clientsTable)
+            .where(eq(clientsTable.email, lookupEmail));
+          if (existing) clientId = existing.id;
+        }
+
+        // Still no client — create one from the invoicing details
+        if (!clientId) {
+          const clientName = invoicingDetails.name || qt.clientName;
+          if (clientName) {
+            const [created] = await db.insert(clientsTable).values({
+              name: clientName,
+              company: invoicingDetails.company || undefined,
+              email: invoicingDetails.email || qt.clientEmail || undefined,
+              phone: invoicingDetails.phone || undefined,
+              address: invoicingDetails.address || undefined,
+            }).returning({ id: clientsTable.id });
+            clientId = created.id;
+          }
+        }
+
+        // Link the found/created client to the item
+        if (clientId) {
+          await db.update(itemsTable)
+            .set({ clientId, updatedAt: new Date() })
+            .where(eq(itemsTable.id, qt.itemId));
+        }
+      }
+
+      // Now update the client record with whatever the signer provided
+      if (clientId) {
+        await db.update(clientsTable).set({
+          ...(invoicingDetails.name    ? { name:    invoicingDetails.name    } : {}),
+          ...(invoicingDetails.company !== undefined ? { company: invoicingDetails.company } : {}),
+          ...(invoicingDetails.address ? { address: invoicingDetails.address } : {}),
+          ...(invoicingDetails.email   ? { email:   invoicingDetails.email   } : {}),
+          ...(invoicingDetails.phone   ? { phone:   invoicingDetails.phone   } : {}),
+          updatedAt: new Date(),
+        }).where(eq(clientsTable.id, clientId));
+      }
     }
 
     const allStages = await db.select().from(stagesTable).orderBy(stagesTable.order);
