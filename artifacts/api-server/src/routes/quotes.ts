@@ -100,6 +100,7 @@ async function sendQuoteEmail(opts: {
   totalExVat?: number;
   vatRate?: number;
   totalIncVat?: number;
+  services?: { name: string; qty: number; unitPrice: number; lineTotal: number }[];
 }) {
   const logoHtml = opts.logoUrl && opts.appBase
     ? `<img src="${opts.appBase}/api/storage${opts.logoUrl}" alt="${opts.companyName}" width="160" style="width:160px;height:auto;max-width:160px;display:block;" />`
@@ -117,6 +118,25 @@ async function sendQuoteEmail(opts: {
   const hasTob = attachments.some(a => a.filename === "Terms of Business.pdf");
   const tobNote = hasTob
     ? `<p style="margin:0 0 16px;color:#475569;font-size:14px;">Our <strong>Terms of Business</strong> are attached to this email. Please read them before signing.</p>`
+    : "";
+
+  const servicesHtml = opts.services && opts.services.length > 0
+    ? `<div style="margin:0 0 20px;">
+        <p style="margin:0 0 8px;color:#0f172a;font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:0.05em;">Services Included</p>
+        <table width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e2e8f0;border-radius:6px;overflow:hidden;">
+          <tr style="background:#f8fafc;">
+            <td style="padding:8px 14px;font-size:12px;font-weight:600;color:#64748b;text-transform:uppercase;letter-spacing:0.04em;">Service</td>
+            <td style="padding:8px 14px;font-size:12px;font-weight:600;color:#64748b;text-transform:uppercase;letter-spacing:0.04em;text-align:center;width:40px;">Qty</td>
+            <td style="padding:8px 14px;font-size:12px;font-weight:600;color:#64748b;text-transform:uppercase;letter-spacing:0.04em;text-align:right;width:90px;">Total</td>
+          </tr>
+          ${opts.services.map((s, i) => `
+          <tr style="border-top:1px solid #e2e8f0;${i % 2 === 1 ? "background:#fafafa;" : ""}">
+            <td style="padding:10px 14px;font-size:14px;color:#0f172a;">${s.name}</td>
+            <td style="padding:10px 14px;font-size:14px;color:#475569;text-align:center;">${s.qty}</td>
+            <td style="padding:10px 14px;font-size:14px;color:#0f172a;font-weight:600;text-align:right;">£${s.lineTotal.toLocaleString("en-GB", { minimumFractionDigits: 2 })}</td>
+          </tr>`).join("")}
+        </table>
+      </div>`
     : "";
 
   const feeHtml = opts.totalExVat
@@ -176,6 +196,7 @@ async function sendQuoteEmail(opts: {
             </tr>
           </table>
 
+          ${servicesHtml}
           ${feeHtml}
 
           <p style="margin:0 0 10px;color:#334155;font-size:15px;line-height:1.6;">To accept this proposal, click the button below. You will be asked to provide a digital signature to confirm your instruction.</p>
@@ -433,6 +454,7 @@ router.post("/items/:id/quote/send", async (req, res) => {
       totalExVat: totalExVat > 0 ? totalExVat : undefined,
       vatRate,
       totalIncVat: totalExVat > 0 ? totalIncVat : undefined,
+      services: data.services.length > 0 ? data.services : undefined,
     });
 
     // Move item to "Pending Client Approval" stage
