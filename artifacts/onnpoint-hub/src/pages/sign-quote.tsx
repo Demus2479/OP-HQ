@@ -52,7 +52,6 @@ export default function SignQuotePage() {
   const [data, setData] = useState<QuoteData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [signerName, setSignerName] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [success, setSuccess] = useState(false);
   const [cleared, setCleared] = useState(false);
@@ -105,8 +104,8 @@ export default function SignQuotePage() {
       alert("Please draw your signature in the box.");
       return;
     }
-    if (!signerName.trim()) {
-      alert("Please enter your full name.");
+    if (!invoiceName.trim()) {
+      alert("Please enter your full name in the Invoicing Details section.");
       return;
     }
     if (includedIndices.size === 0) {
@@ -120,7 +119,7 @@ export default function SignQuotePage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          signedByName: signerName.trim(),
+          signedByName: invoiceName.trim(),
           signatureData,
           acceptedServiceIndices: [...includedIndices],
           invoicingDetails: {
@@ -164,7 +163,7 @@ export default function SignQuotePage() {
           defaultPaymentTerms: data.settings?.defaultPaymentTerms ?? undefined,
           legalEntityName: data.settings?.legalEntityName ?? undefined,
           logoDataUrl,
-          signedByName: signerName.trim(),
+          signedByName: invoiceName.trim(),
           signedAt: new Date(),
           signatureDataUrl: signatureData,
           invoicingName: invoiceName.trim() || undefined,
@@ -262,7 +261,7 @@ export default function SignQuotePage() {
               <h2 className="font-bold text-green-800 text-lg">Fee Proposal Accepted</h2>
               <p className="text-green-700 text-sm mt-1">
                 {success
-                  ? `Thank you, ${signerName}. Your signed copy has been downloaded.`
+                  ? `Thank you, ${invoiceName}. Your signed copy has been downloaded.`
                   : `Signed by ${data.quote.signedByName} on ${new Date(data.quote.signedAt!).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}.`
                 }
               </p>
@@ -442,7 +441,7 @@ export default function SignQuotePage() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1.5">Contact Name *</label>
+                  <label className="block text-sm font-medium text-slate-700 mb-1.5">Full Name *</label>
                   <input
                     type="text"
                     value={invoiceName}
@@ -502,15 +501,9 @@ export default function SignQuotePage() {
                 <p className="text-slate-500 text-sm mt-1">By signing below you confirm acceptance of this fee proposal and authorise {data.settings?.companyName || "Onn Point Civil Engineering"} to proceed with the stated scope of services.</p>
               </div>
 
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1.5">Full Name *</label>
-                <input
-                  type="text"
-                  value={signerName}
-                  onChange={e => setSignerName(e.target.value)}
-                  placeholder="Enter your full name"
-                  className="w-full border border-slate-200 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-red-500"
-                />
+              <div className="bg-amber-50 border border-amber-200 rounded-lg px-4 py-3">
+                <p className="text-amber-800 text-sm font-medium">⚠️ Important: Only the person responsible for payment should sign this proposal.</p>
+                <p className="text-amber-700 text-xs mt-1">By signing, you personally accept responsibility for payment of the fees set out above. If signing on behalf of a company, you confirm you are authorised to do so.</p>
               </div>
 
               <div>
@@ -536,7 +529,7 @@ export default function SignQuotePage() {
 
               <button
                 onClick={handleSign}
-                disabled={submitting || !signerName.trim() || !invoiceName.trim() || !invoiceEmail.trim() || !invoiceAddress.trim() || includedIndices.size === 0}
+                disabled={submitting || !invoiceName.trim() || !invoiceEmail.trim() || !invoiceAddress.trim() || includedIndices.size === 0}
                 className="w-full bg-red-700 hover:bg-red-800 disabled:bg-slate-300 text-white font-semibold py-3 rounded-lg transition-colors text-sm"
               >
                 {submitting ? "Processing…" : "Sign & Accept Fee Proposal"}
