@@ -108,51 +108,53 @@ router.post("/invoices", async (req, res) => {
       billTo?: { name?: string; company?: string; address?: string; email?: string; phone?: string };
     };
 
-    if (!itemId) return res.status(400).json({ error: "itemId is required" });
-
-    let [item] = await db.select().from(itemsTable).where(eq(itemsTable.id, itemId));
-    if (!item) return res.status(404).json({ error: "Item not found" });
-
-    // If billTo details provided and no client linked, find or create one
-    if (billTo && !item.clientId) {
-      let clientId: number | null = null;
-      if (billTo.email) {
-        const [existing] = await db.select({ id: clientsTable.id })
-          .from(clientsTable).where(eq(clientsTable.email, billTo.email));
-        if (existing) clientId = existing.id;
-      }
-      if (!clientId && billTo.name) {
-        const [created] = await db.insert(clientsTable).values({
-          name: billTo.name,
-          company: billTo.company || undefined,
-          email: billTo.email || undefined,
-          phone: billTo.phone || undefined,
-          address: billTo.address || undefined,
-        }).returning({ id: clientsTable.id });
-        clientId = created.id;
-      }
-      if (clientId) {
-        await db.update(itemsTable).set({ clientId, updatedAt: new Date() }).where(eq(itemsTable.id, itemId));
-        item = { ...item, clientId };
-      }
-    }
-
-    // If billTo details provided and client already linked, update the client record
-    if (billTo && item.clientId) {
-      await db.update(clientsTable).set({
-        ...(billTo.name    ? { name:    billTo.name    } : {}),
-        ...(billTo.company !== undefined ? { company: billTo.company } : {}),
-        ...(billTo.address ? { address: billTo.address } : {}),
-        ...(billTo.email   ? { email:   billTo.email   } : {}),
-        ...(billTo.phone   ? { phone:   billTo.phone   } : {}),
-        updatedAt: new Date(),
-      }).where(eq(clientsTable.id, item.clientId));
-    }
-
     const [settings] = await db.select().from(settingsTable);
     const prefix = settings?.invoicePrefix || "INV";
     const nextNum = settings?.invoiceNextNumber || 1001;
     const invoiceNumber = `${prefix}-${nextNum}`;
+
+    let resolvedClientId: number | null = null;
+
+    if (itemId) {
+      let [item] = await db.select().from(itemsTable).where(eq(itemsTable.id, itemId));
+      if (!item) return res.status(404).json({ error: "Item not found" });
+
+      if (billTo && !item.clientId) {
+        let cid: number | null = null;
+        if (billTo.email) {
+          const [existing] = await db.select({ id: clientsTable.id })
+            .from(clientsTable).where(eq(clientsTable.email, billTo.email));
+          if (existing) cid = existing.id;
+        }
+        if (!cid && billTo.name) {
+          const [created] = await db.insert(clientsTable).values({
+            name: billTo.name,
+            company: billTo.company || undefined,
+            email: billTo.email || undefined,
+            phone: billTo.phone || undefined,
+            address: billTo.address || undefined,
+          }).returning({ id: clientsTable.id });
+          cid = created.id;
+        }
+        if (cid) {
+          await db.update(itemsTable).set({ clientId: cid, updatedAt: new Date() }).where(eq(itemsTable.id, itemId));
+          item = { ...item, clientId: cid };
+        }
+      }
+      if (billTo && item.clientId) {
+        await db.update(clientsTable).set({
+          ...(billTo.name    ? { name:    billTo.name    } : {}),
+          ...(billTo.company !== undefined ? { company: billTo.company } : {}),
+          ...(billTo.address ? { address: billTo.address } : {}),
+          ...(billTo.email   ? { email:   billTo.email   } : {}),
+          ...(billTo.phone   ? { phone:   billTo.phone   } : {}),
+          updatedAt: new Date(),
+        }).where(eq(clientsTable.id, item.clientId));
+      }
+      resolvedClientId = item.clientId;
+    } else if (req.body.clientId) {
+      resolvedClientId = Number(req.body.clientId);
+    }
 
     const parsedLineItems = Array.isArray(lineItems) ? lineItems : [];
     const subtotal = Math.round(parsedLineItems.reduce((sum, li) => sum + (Number(li.lineTotal) || 0), 0) * 100) / 100;
@@ -161,8 +163,8 @@ router.post("/invoices", async (req, res) => {
     const total = Math.round((subtotal + vatAmount) * 100) / 100;
 
     const [inv] = await db.insert(invoicesTable).values({
-      itemId,
-      clientId: item.clientId,
+      itemId: itemId || null,
+      clientId: resolvedClientId,
       invoiceNumber,
       status: "draft",
       issueDate: issueDate || new Date().toISOString().split("T")[0],
@@ -183,7 +185,7 @@ router.post("/invoices", async (req, res) => {
     await db.insert(activityTable).values({
       type: "invoice_created",
       description: `Invoice ${invoiceNumber} created`,
-      itemId,
+      itemId: itemId || null,
     });
 
     res.status(201).json(enrichInvoice(inv as typeof inv & Record<string, unknown>));
@@ -221,6 +223,70 @@ router.delete("/invoices/:id", async (req, res) => {
     res.json({ ok: true });
   } catch {
     res.status(500).json({ error: "Failed to delete invoice" });
+  }
+});
+
+// Update invoice status (dedicated endpoint)
+router.patch("/invoices/:id/status", async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const { status } = req.body as { status: string };
+    if (!status) return res.status(400).json({ error: "status is required" });
+    const update: Record<string, unknown> = { status, updatedAt: new Date() };
+    if (status === "paid") update.paidAt = new Date();
+    if (status === "sent") update.sentAt = new Date();
+    if (status === "viewed") update.viewedAt = new Date();
+    const [inv] = await db.update(invoicesTable).set(update).where(eq(invoicesTable.id, id)).returning();
+    if (!inv) return res.status(404).json({ error: "Invoice not found" });
+    if (inv.itemId) {
+      await db.insert(activityTable).values({
+        type: `invoice_${status}`,
+        description: `Invoice ${inv.invoiceNumber} marked as ${status}`,
+        itemId: inv.itemId,
+      });
+    }
+    res.json(enrichInvoice(inv as typeof inv & Record<string, unknown>));
+  } catch {
+    res.status(500).json({ error: "Failed to update invoice status" });
+  }
+});
+
+// Duplicate invoice
+router.post("/invoices/:id/duplicate", async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const [src] = await db.select().from(invoicesTable).where(eq(invoicesTable.id, id));
+    if (!src) return res.status(404).json({ error: "Invoice not found" });
+
+    const [settings] = await db.select().from(settingsTable);
+    const prefix = settings?.invoicePrefix || "INV";
+    const nextNum = settings?.invoiceNextNumber || 1001;
+    const invoiceNumber = `${prefix}-${nextNum}`;
+
+    const [dup] = await db.insert(invoicesTable).values({
+      itemId: src.itemId,
+      clientId: src.clientId,
+      invoiceNumber,
+      status: "draft",
+      issueDate: new Date().toISOString().split("T")[0],
+      dueDate: src.dueDate,
+      notes: src.notes,
+      paymentTerms: src.paymentTerms,
+      lineItems: src.lineItems,
+      subtotal: src.subtotal,
+      vatRate: src.vatRate,
+      vatAmount: src.vatAmount,
+      total: src.total,
+    } as unknown as Parameters<typeof db.insert<typeof invoicesTable>>[0]).returning();
+
+    if (settings?.id) {
+      await db.update(settingsTable).set({ invoiceNextNumber: nextNum + 1 }).where(eq(settingsTable.id, settings.id));
+    }
+
+    res.status(201).json(enrichInvoice(dup as typeof dup & Record<string, unknown>));
+  } catch (e) {
+    console.error("Duplicate invoice error:", e);
+    res.status(500).json({ error: "Failed to duplicate invoice" });
   }
 });
 
