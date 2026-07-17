@@ -555,7 +555,7 @@ router.post("/quotes/:token/sign", async (req, res) => {
         .where(like(itemsTable.refNumber, pattern));
       const seq = (Number(count) ?? 0) + 1;
       const prjRef = `PRJ-${yy}${mm}-${String(seq).padStart(3, "0")}`;
-      await db.insert(itemsTable).values({
+      const [newProject] = await db.insert(itemsTable).values({
         ...rest,
         refNumber: prjRef,
         stageId: firstLiveStage.id,
@@ -564,7 +564,26 @@ router.post("/quotes/:token/sign", async (req, res) => {
         sortOrder: 0,
         createdAt: new Date(),
         updatedAt: new Date(),
-      });
+      }).returning({ id: itemsTable.id });
+
+      // Copy services (sub-items) from the quote item to the new live project
+      if (newProject) {
+        const sourceServices = await db
+          .select({ serviceId: itemServicesTable.serviceId, qty: itemServicesTable.qty, unitPrice: itemServicesTable.unitPrice })
+          .from(itemServicesTable)
+          .where(eq(itemServicesTable.itemId, qt.itemId));
+
+        if (sourceServices.length > 0) {
+          await db.insert(itemServicesTable).values(
+            sourceServices.map(s => ({
+              itemId: newProject.id,
+              serviceId: s.serviceId,
+              qty: s.qty,
+              unitPrice: s.unitPrice,
+            }))
+          );
+        }
+      }
     }
 
     await db.insert(activityTable).values({
