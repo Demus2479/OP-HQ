@@ -93,9 +93,9 @@ export function generateQuotePdf(data: QuotePdfData): jsPDF {
     doc.setLineWidth(0.7);
     doc.line(margin, lineY, W - margin, lineY);
 
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(7);
-    doc.setTextColor(...slate400);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(8);
+    doc.setTextColor(...slate600);
 
     // Line 1 (centred): Phone  -  Address  -  Website
     const line1 = [
