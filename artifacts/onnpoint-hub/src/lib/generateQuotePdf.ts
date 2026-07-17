@@ -97,24 +97,21 @@ export function generateQuotePdf(data: QuotePdfData): jsPDF {
     doc.setFontSize(7);
     doc.setTextColor(...slate400);
 
-    // Line 1 (centred): company name · address · phone · email · website
+    // Line 1 (centred): Phone  -  Address  -  Website
     const line1 = [
-      data.companyName,
-      data.companyAddress?.split(/[,\n]/)[0]?.trim(),
       data.companyPhone,
-      data.companyEmail,
+      data.companyAddress?.split(/[,\n]/)[0]?.trim(),
       data.companyWebsite,
-    ].filter(Boolean).join("  ·  ");
+    ].filter(Boolean).join("   -   ");
     doc.text(line1, W / 2, lineY + 4.5, { align: "center" });
 
-    // Line 2: VAT number (left) + page number (right)
-    const hasLine2 = data.vatNumber || true; // page number always shown
-    if (hasLine2) {
-      if (data.vatNumber) {
-        doc.text(`VAT No: ${data.vatNumber}`, margin, lineY + 8.5);
-      }
-      doc.text(`Page ${pageNum} of ${totalPages}`, W - margin, lineY + 8.5, { align: "right" });
-    }
+    // Line 2: Company name + VAT (left/centre) | Page number (right)
+    const line2Left = [
+      data.legalEntityName || data.companyName,
+      data.vatNumber ? `VAT No: ${data.vatNumber}` : null,
+    ].filter(Boolean).join("   -   ");
+    doc.text(line2Left, W / 2, lineY + 8.5, { align: "center" });
+    doc.text(`Page ${pageNum} of ${totalPages}`, W - margin, lineY + 8.5, { align: "right" });
   }
 
   // === HEADER ===
