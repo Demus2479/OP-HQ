@@ -97,7 +97,7 @@ router.get("/invoices/:id", async (req, res) => {
 // Create invoice
 router.post("/invoices", async (req, res) => {
   try {
-    const { itemId, lineItems, notes, issueDate, dueDate, vatRate, paymentTerms } = req.body as {
+    const { itemId, lineItems, notes, issueDate, dueDate, vatRate, paymentTerms, billTo } = req.body as {
       itemId: number;
       lineItems: Array<{ description: string; qty: number; unitPrice: number; lineTotal: number }>;
       notes?: string;
@@ -105,12 +105,49 @@ router.post("/invoices", async (req, res) => {
       dueDate?: string;
       vatRate?: number;
       paymentTerms?: string;
+      billTo?: { name?: string; company?: string; address?: string; email?: string; phone?: string };
     };
 
     if (!itemId) return res.status(400).json({ error: "itemId is required" });
 
-    const [item] = await db.select().from(itemsTable).where(eq(itemsTable.id, itemId));
+    let [item] = await db.select().from(itemsTable).where(eq(itemsTable.id, itemId));
     if (!item) return res.status(404).json({ error: "Item not found" });
+
+    // If billTo details provided and no client linked, find or create one
+    if (billTo && !item.clientId) {
+      let clientId: number | null = null;
+      if (billTo.email) {
+        const [existing] = await db.select({ id: clientsTable.id })
+          .from(clientsTable).where(eq(clientsTable.email, billTo.email));
+        if (existing) clientId = existing.id;
+      }
+      if (!clientId && billTo.name) {
+        const [created] = await db.insert(clientsTable).values({
+          name: billTo.name,
+          company: billTo.company || undefined,
+          email: billTo.email || undefined,
+          phone: billTo.phone || undefined,
+          address: billTo.address || undefined,
+        }).returning({ id: clientsTable.id });
+        clientId = created.id;
+      }
+      if (clientId) {
+        await db.update(itemsTable).set({ clientId, updatedAt: new Date() }).where(eq(itemsTable.id, itemId));
+        item = { ...item, clientId };
+      }
+    }
+
+    // If billTo details provided and client already linked, update the client record
+    if (billTo && item.clientId) {
+      await db.update(clientsTable).set({
+        ...(billTo.name    ? { name:    billTo.name    } : {}),
+        ...(billTo.company !== undefined ? { company: billTo.company } : {}),
+        ...(billTo.address ? { address: billTo.address } : {}),
+        ...(billTo.email   ? { email:   billTo.email   } : {}),
+        ...(billTo.phone   ? { phone:   billTo.phone   } : {}),
+        updatedAt: new Date(),
+      }).where(eq(clientsTable.id, item.clientId));
+    }
 
     const [settings] = await db.select().from(settingsTable);
     const prefix = settings?.invoicePrefix || "INV";

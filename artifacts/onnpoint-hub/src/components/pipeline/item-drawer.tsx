@@ -255,6 +255,11 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
   });
   const [invoiceNotes, setInvoiceNotes] = useState("");
   const [invoiceVatRate, setInvoiceVatRate] = useState(20);
+  const [invoiceBillToName, setInvoiceBillToName] = useState("");
+  const [invoiceBillToCompany, setInvoiceBillToCompany] = useState("");
+  const [invoiceBillToAddress, setInvoiceBillToAddress] = useState("");
+  const [invoiceBillToEmail, setInvoiceBillToEmail] = useState("");
+  const [invoiceBillToPhone, setInvoiceBillToPhone] = useState("");
   const [raisingInvoice, setRaisingInvoice] = useState(false);
   const [sendingInvoiceId, setSendingInvoiceId] = useState<number | null>(null);
   const [markingViewedId, setMarkingViewedId] = useState<number | null>(null);
@@ -506,7 +511,7 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
   }
 
 
-  // Open raise invoice modal: pre-populate from item services
+  // Open raise invoice modal: pre-populate from item services + linked client
   async function openRaiseModal() {
     if (!itemId) return;
     try {
@@ -527,6 +532,16 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
     } catch {
       setModalLineItems([{ id: "0", description: "", qty: 1, unitPrice: 0, included: true }]);
     }
+
+    // Pre-fill client details from the linked client record
+    const linkedClient = item?.clientId ? clients?.find(c => c.id === item.clientId) : null;
+    const cf = item?.customFields as Record<string, unknown> | undefined;
+    setInvoiceBillToName(linkedClient?.name ?? (cf?.contactName as string) ?? "");
+    setInvoiceBillToCompany((linkedClient as unknown as Record<string, string>)?.company ?? (cf?.contactCompany as string) ?? "");
+    setInvoiceBillToAddress(linkedClient?.address ?? "");
+    setInvoiceBillToEmail(linkedClient?.email ?? (cf?.contactEmail as string) ?? "");
+    setInvoiceBillToPhone(linkedClient?.phone ?? (cf?.contactPhone as string) ?? "");
+
     setInvoiceIssueDate(new Date().toISOString().split("T")[0]);
     const due = new Date(); due.setDate(due.getDate() + 30);
     setInvoiceDueDate(due.toISOString().split("T")[0]);
@@ -550,6 +565,13 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
           issueDate: invoiceIssueDate,
           dueDate: invoiceDueDate,
           vatRate: invoiceVatRate,
+          billTo: {
+            name: invoiceBillToName.trim() || undefined,
+            company: invoiceBillToCompany.trim() || undefined,
+            address: invoiceBillToAddress.trim() || undefined,
+            email: invoiceBillToEmail.trim() || undefined,
+            phone: invoiceBillToPhone.trim() || undefined,
+          },
         }),
       });
       if (!resp.ok) throw new Error("Failed");
@@ -1792,6 +1814,33 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
         </DialogHeader>
 
         <div className="space-y-5 py-2">
+          {/* Bill To */}
+          <div className="rounded-lg border border-slate-200 p-3 space-y-2.5">
+            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Bill To</p>
+            <div className="grid grid-cols-2 gap-2">
+              <div className="grid gap-1">
+                <label className="text-xs text-slate-500">Full Name</label>
+                <Input className="h-8 text-sm" placeholder="Contact name" value={invoiceBillToName} onChange={e => setInvoiceBillToName(e.target.value)} />
+              </div>
+              <div className="grid gap-1">
+                <label className="text-xs text-slate-500">Company</label>
+                <Input className="h-8 text-sm" placeholder="Company name" value={invoiceBillToCompany} onChange={e => setInvoiceBillToCompany(e.target.value)} />
+              </div>
+              <div className="grid gap-1">
+                <label className="text-xs text-slate-500">Email</label>
+                <Input className="h-8 text-sm" placeholder="client@example.com" value={invoiceBillToEmail} onChange={e => setInvoiceBillToEmail(e.target.value)} />
+              </div>
+              <div className="grid gap-1">
+                <label className="text-xs text-slate-500">Phone</label>
+                <Input className="h-8 text-sm" placeholder="+44..." value={invoiceBillToPhone} onChange={e => setInvoiceBillToPhone(e.target.value)} />
+              </div>
+            </div>
+            <div className="grid gap-1">
+              <label className="text-xs text-slate-500">Address</label>
+              <Input className="h-8 text-sm" placeholder="Billing address" value={invoiceBillToAddress} onChange={e => setInvoiceBillToAddress(e.target.value)} />
+            </div>
+          </div>
+
           {/* Dates + VAT */}
           <div className="grid grid-cols-3 gap-3">
             <div className="grid gap-1.5">
