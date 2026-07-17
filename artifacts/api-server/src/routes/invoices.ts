@@ -242,6 +242,12 @@ router.post("/invoices/:id/send", async (req, res) => {
     if (!invoice) return res.status(404).json({ error: "Invoice not found" });
     if (!invoice.clientId) return res.status(400).json({ error: "Invoice has no client linked" });
 
+    const linkedItem = invoice.itemId
+      ? (await db.select({ siteAddress: itemsTable.siteAddress }).from(itemsTable).where(eq(itemsTable.id, invoice.itemId)))[0]
+      : null;
+    const siteAddress = linkedItem?.siteAddress ?? null;
+    const safeAddr = siteAddress ? ` - ${siteAddress.replace(/[/\\:*?"<>|\n]/g, " ").trim()}` : "";
+
     const [client] = await db.select().from(clientsTable).where(eq(clientsTable.id, invoice.clientId));
     if (!client?.email) return res.status(400).json({ error: "Client has no email address" });
 
@@ -263,10 +269,10 @@ router.post("/invoices/:id/send", async (req, res) => {
     const attachments: { filename: string; content: string }[] = [];
     const pdfObjectPath = pdfPath || (invoice as unknown as Record<string, string>).pdfPath;
     if (pdfBase64) {
-      attachments.push({ filename: `Invoice-${invoice.invoiceNumber}.pdf`, content: pdfBase64 });
+      attachments.push({ filename: `${invoice.invoiceNumber}${safeAddr}.pdf`, content: pdfBase64 });
     } else if (pdfObjectPath) {
       const b64 = await fetchObjectAsBase64(pdfObjectPath);
-      if (b64) attachments.push({ filename: `Invoice-${invoice.invoiceNumber}.pdf`, content: b64 });
+      if (b64) attachments.push({ filename: `${invoice.invoiceNumber}${safeAddr}.pdf`, content: b64 });
     }
 
     const totalFormatted = `£${Number(invoice.total || 0).toLocaleString("en-GB", { minimumFractionDigits: 2 })}`;
@@ -284,7 +290,7 @@ router.post("/invoices/:id/send", async (req, res) => {
     await resendPost({
       from: `${companyName} <${fromEmail}>`,
       to: [client.email],
-      subject: `Invoice ${invoice.invoiceNumber} – ${totalFormatted}`,
+      subject: `Invoice - ${invoice.invoiceNumber}${siteAddress ? ` - ${siteAddress}` : ""}`,
       attachments: attachments.length > 0 ? attachments : undefined,
       html: `<!DOCTYPE html>
 <html>

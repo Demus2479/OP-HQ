@@ -101,6 +101,7 @@ async function sendQuoteEmail(opts: {
   vatRate?: number;
   totalIncVat?: number;
   services?: { name: string; qty: number; unitPrice: number; lineTotal: number }[];
+  siteAddress?: string | null;
 }) {
   const logoHtml = opts.logoUrl && opts.appBase
     ? `<img src="${opts.appBase}/api/storage${opts.logoUrl}" alt="${opts.companyName}" width="160" style="width:160px;height:auto;max-width:160px;display:block;" />`
@@ -108,7 +109,8 @@ async function sendQuoteEmail(opts: {
 
   const attachments: { filename: string; content: string }[] = [];
   if (opts.pdfBase64) {
-    attachments.push({ filename: `Fee-Proposal-${opts.quoteRef}.pdf`, content: opts.pdfBase64 });
+    const safeAddr = opts.siteAddress ? ` - ${opts.siteAddress.replace(/[/\\:*?"<>|\n]/g, " ").trim()}` : "";
+    attachments.push({ filename: `${opts.quoteRef}${safeAddr}.pdf`, content: opts.pdfBase64 });
   }
   if (opts.termsOfBusinessUrl) {
     const tob = await fetchObjectAsBase64(opts.termsOfBusinessUrl);
@@ -161,7 +163,7 @@ async function sendQuoteEmail(opts: {
   return resendPost({
     from: `${opts.companyName} <${opts.fromEmail}>`,
     to: [opts.to],
-    subject: `Fee Proposal ${opts.quoteRef} – ${opts.projectTitle}`,
+    subject: `Fee Proposal - ${opts.quoteRef}${opts.siteAddress ? ` - ${opts.siteAddress}` : ""}`,
     attachments: attachments.length > 0 ? attachments : undefined,
     html: `
 <!DOCTYPE html>
@@ -455,6 +457,7 @@ router.post("/items/:id/quote/send", async (req, res) => {
       vatRate,
       totalIncVat: totalExVat > 0 ? totalIncVat : undefined,
       services: data.services.length > 0 ? data.services : undefined,
+      siteAddress: data.item.siteAddress ?? undefined,
     });
 
     // Move item to "Pending Client Approval" stage
