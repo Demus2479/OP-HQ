@@ -136,11 +136,60 @@ export function generateQuotePdf(data: QuotePdfData): jsPDF {
     doc.text(data.companyName || "Onn Point Civil Engineering", margin, 22);
   }
 
-  // Top-right: "FEE PROPOSAL" label in red
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(13);
-  doc.setTextColor(...red);
-  doc.text("FEE PROPOSAL", W - margin, 22, { align: "right" });
+  // Top-right: "FEE PROPOSAL" rubber-stamp effect
+  {
+    const stampAngleDeg = 10;
+    const stampAngleRad = (stampAngleDeg * Math.PI) / 180;
+    const stampFontSize = 16;
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(stampFontSize);
+
+    const stampText = "FEE PROPOSAL";
+    const tW = doc.getTextWidth(stampText);
+    const tH = stampFontSize * 0.3528 * 1.2; // approx line height in mm
+
+    // Stamp centre (top-right of header area)
+    const stampCX = W - margin - tW / 2 - 3;
+    const stampCY = 24;
+
+    const padX = 4;
+    const padY = 3;
+
+    // Rotate a point relative to stamp centre
+    const rotPt = (ox: number, oy: number): [number, number] => [
+      stampCX + ox * Math.cos(stampAngleRad) - oy * Math.sin(stampAngleRad),
+      stampCY + ox * Math.sin(stampAngleRad) + oy * Math.cos(stampAngleRad),
+    ];
+
+    const bx = tW / 2 + padX;
+    const by = tH / 2 + padY;
+    const corners: [number, number][] = [
+      rotPt(-bx, -by), rotPt(bx, -by), rotPt(bx, by), rotPt(-bx, by),
+    ];
+
+    // Border box
+    doc.setDrawColor(...red);
+    doc.setLineWidth(1.5);
+    for (let i = 0; i < 4; i++) {
+      const [x1, y1] = corners[i];
+      const [x2, y2] = corners[(i + 1) % 4];
+      doc.line(x1, y1, x2, y2);
+    }
+
+    // Stroke-only text (classic rubber stamp outline)
+    doc.setTextColor(...red);
+    doc.setDrawColor(...red);
+    doc.setLineWidth(0.3);
+    doc.text(stampText, stampCX, stampCY + tH * 0.35, {
+      align: "center",
+      angle: stampAngleDeg,
+      renderingMode: "stroke",
+    });
+
+    // Reset state
+    doc.setLineWidth(0.3);
+    doc.setDrawColor(...slate200);
+  }
 
   y = 60;
 
