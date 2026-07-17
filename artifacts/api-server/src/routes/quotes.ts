@@ -543,8 +543,10 @@ router.post("/quotes/:token/sign", async (req, res) => {
     if (!data) return res.status(404).json({ error: "Item not found" });
 
     // Update client invoicing details — find or create the client if not already linked
+    // Track the resolved clientId so the live project copy gets it too
+    let resolvedClientId: number | null = data.client?.id ?? null;
     if (invoicingDetails) {
-      let clientId = data.client?.id ?? null;
+      let clientId = resolvedClientId;
 
       if (!clientId) {
         // Try to find an existing client by email
@@ -571,11 +573,12 @@ router.post("/quotes/:token/sign", async (req, res) => {
           }
         }
 
-        // Link the found/created client to the item
+        // Link the found/created client to the quote item
         if (clientId) {
           await db.update(itemsTable)
             .set({ clientId, updatedAt: new Date() })
             .where(eq(itemsTable.id, qt.itemId));
+          resolvedClientId = clientId;
         }
       }
 
@@ -589,6 +592,7 @@ router.post("/quotes/:token/sign", async (req, res) => {
           ...(invoicingDetails.phone   ? { phone:   invoicingDetails.phone   } : {}),
           updatedAt: new Date(),
         }).where(eq(clientsTable.id, clientId));
+        resolvedClientId = clientId;
       }
     }
 
@@ -620,6 +624,7 @@ router.post("/quotes/:token/sign", async (req, res) => {
       const prjRef = `PRJ-${yy}${mm}-${String(seq).padStart(3, "0")}`;
       const [newProject] = await db.insert(itemsTable).values({
         ...rest,
+        clientId: resolvedClientId,
         refNumber: prjRef,
         stageId: firstLiveStage.id,
         sourceItemId: qt.itemId,
