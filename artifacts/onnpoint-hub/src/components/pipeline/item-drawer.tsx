@@ -148,11 +148,26 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
   const queryClient = useQueryClient();
   const { user } = useUser();
   const [activeTab, setActiveTab] = useState<Tab>(defaultTab ?? "overview");
+  const [showInvoicePreview, setShowInvoicePreview] = useState(false);
+  const [previewInvoiceId, setPreviewInvoiceId] = useState<number | null>(null);
+  const [invoicePreviewSettings, setInvoicePreviewSettings] = useState<Record<string, unknown> | null>(null);
 
   useEffect(() => {
     setActiveTab(defaultTab ?? "overview");
     setShowQuotePreview(false);
+    setShowInvoicePreview(false);
+    setPreviewInvoiceId(null);
+    setInvoicePreviewSettings(null);
   }, [itemId, defaultTab]);
+
+  // Fetch settings when invoice preview opens
+  useEffect(() => {
+    if (!showInvoicePreview || invoicePreviewSettings) return;
+    fetch(`${API}/api/settings`, { credentials: "include" })
+      .then(r => r.ok ? r.json() : null)
+      .then(d => setInvoicePreviewSettings(d))
+      .catch(() => {});
+  }, [showInvoicePreview]);
 
   // Resizable drawer
   const [drawerWidth, setDrawerWidth] = useState(680);
@@ -515,14 +530,13 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
   async function openRaiseModal() {
     if (!itemId) return;
     try {
-      const r = await fetch(`${API}/api/items/${itemId}`);
-      const data = await r.json();
-      const services = (data.services ?? []) as Array<{ name?: string; serviceName?: string; qty?: number; unitPrice?: number }>;
+      const r = await fetch(`${API}/api/items/${itemId}/services`, { credentials: "include" });
+      const services = (r.ok ? await r.json() : []) as Array<{ serviceName?: string; name?: string; qty?: string | number | null; unitPrice?: string | number | null }>;
       setModalLineItems(
         services.length > 0
           ? services.map((s, i) => ({
               id: String(i),
-              description: s.name ?? s.serviceName ?? "",
+              description: s.serviceName ?? s.name ?? "",
               qty: Number(s.qty) || 1,
               unitPrice: Number(s.unitPrice) || 0,
               included: true,
@@ -825,8 +839,8 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
             })()}
 
             {/* Tab Content */}
-            <div className={`flex-1 flex ${activeTab === "overview" && showQuotePreview ? "flex-row overflow-hidden" : "overflow-y-auto"}`}>
-              <div className={activeTab === "overview" && showQuotePreview ? "flex-1 overflow-y-auto p-6 border-r border-slate-200" : "flex-1 p-6"}>
+            <div className={`flex-1 flex ${(activeTab === "overview" && showQuotePreview) || (activeTab === "invoices" && showInvoicePreview) ? "flex-row overflow-hidden" : "overflow-y-auto"}`}>
+              <div className={(activeTab === "overview" && showQuotePreview) || (activeTab === "invoices" && showInvoicePreview) ? "flex-1 overflow-y-auto p-6 border-r border-slate-200" : "flex-1 p-6"}>
               {activeTab === "overview" && (
                 <div className="grid gap-5">
                   <div className="grid grid-cols-2 gap-4">
@@ -1219,9 +1233,23 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
                 <div className="space-y-4">
                   <div className="flex items-center justify-between">
                     <p className="text-sm text-slate-500">{invoices.length} invoice{invoices.length !== 1 ? "s" : ""}</p>
-                    <Button size="sm" className="bg-red-700 hover:bg-red-800 h-8" onClick={openRaiseModal}>
-                      <Plus className="h-3.5 w-3.5 mr-1.5" /> Raise Invoice
-                    </Button>
+                    <div className="flex items-center gap-2">
+                      {invoices.length > 0 && (
+                        <button
+                          onClick={() => {
+                            const opening = !showInvoicePreview;
+                            setShowInvoicePreview(opening);
+                            if (opening && !previewInvoiceId && invoices.length > 0) setPreviewInvoiceId(invoices[0].id);
+                          }}
+                          className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded text-xs font-medium transition-colors flex-shrink-0 ${showInvoicePreview ? "bg-red-600 text-white" : "text-slate-500 hover:text-slate-700 hover:bg-slate-100 border border-slate-200"}`}
+                        >
+                          <FileText className="h-3.5 w-3.5" />{showInvoicePreview ? "Hide Preview" : "Preview"}
+                        </button>
+                      )}
+                      <Button size="sm" className="bg-red-700 hover:bg-red-800 h-8" onClick={openRaiseModal}>
+                        <Plus className="h-3.5 w-3.5 mr-1.5" /> Raise Invoice
+                      </Button>
+                    </div>
                   </div>
 
                   {invoicesLoading ? (
@@ -1265,6 +1293,13 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
                             </div>
 
                             <div className="flex items-center gap-1.5 flex-wrap">
+                              <Button
+                                variant="outline" size="sm"
+                                className={`h-7 text-xs gap-1 ${previewInvoiceId === inv.id && showInvoicePreview ? "bg-red-50 border-red-300 text-red-700" : ""}`}
+                                onClick={() => { setPreviewInvoiceId(inv.id); setShowInvoicePreview(true); }}
+                              >
+                                <Eye className="h-3 w-3" /> Preview
+                              </Button>
                               <Button variant="outline" size="sm" className="h-7 text-xs gap-1" onClick={() => handleDownloadInvoice(inv)}>
                                 <FileDown className="h-3 w-3" /> Download PDF
                               </Button>
@@ -1798,6 +1833,184 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
                 })()}
               </div>
             )}
+
+            {/* Invoice Preview Panel */}
+            {activeTab === "invoices" && showInvoicePreview && (() => {
+              const inv = invoices.find(x => x.id === previewInvoiceId) ?? invoices[0] ?? null;
+              const invClient = clients?.find(c => c.id === (inv?.clientId ?? item?.clientId ?? null));
+              const s = invoicePreviewSettings as Record<string, unknown> | null;
+              const cfg = s ?? {};
+              const logo = cfg.logoUrl ? `${API}/api/storage${cfg.logoUrl}` : null;
+              const subtotal = inv?.subtotal ?? 0;
+              const vatAmount = inv?.vatAmount ?? 0;
+              const total = inv?.total ?? 0;
+              const lineItems: InvoiceLineItem[] = inv?.lineItems ?? [];
+              const cf = item?.customFields as Record<string, unknown> | undefined;
+              const siteAddress = cf?.siteAddress as string | undefined;
+
+              return (
+                <div className="w-[420px] flex-shrink-0 flex flex-col bg-white overflow-hidden border-l border-slate-200">
+                  {/* Panel header */}
+                  <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-200 bg-slate-50">
+                    <div className="flex items-center gap-2">
+                      <FileText className="h-4 w-4 text-slate-400" />
+                      <span className="text-xs font-semibold text-slate-700 uppercase tracking-wide">Invoice Preview</span>
+                    </div>
+                    {invoices.length > 1 && (
+                      <div className="flex items-center gap-1">
+                        {invoices.map(x => (
+                          <button
+                            key={x.id}
+                            onClick={() => setPreviewInvoiceId(x.id)}
+                            className={`text-[10px] px-2 py-0.5 rounded font-mono transition-colors ${previewInvoiceId === x.id ? "bg-red-700 text-white" : "text-slate-500 hover:bg-slate-200 border border-slate-200"}`}
+                          >{x.invoiceNumber}</button>
+                        ))}
+                      </div>
+                    )}
+                    <button onClick={() => setShowInvoicePreview(false)} className="text-slate-400 hover:text-slate-700 text-xs ml-2">✕</button>
+                  </div>
+
+                  {!inv ? (
+                    <div className="flex-1 flex items-center justify-center text-slate-400 text-sm">No invoice selected</div>
+                  ) : (
+                    <div className="flex-1 overflow-y-auto p-5 bg-slate-50">
+                      <div className="bg-white rounded-lg shadow-sm border border-slate-200 overflow-hidden">
+                        {/* Invoice header */}
+                        <div className="bg-red-700 px-6 py-5">
+                          <div className="flex items-start justify-between">
+                            <div>
+                              {logo
+                                ? <img src={logo} alt="Logo" className="h-10 object-contain mb-2 brightness-0 invert" />
+                                : <p className="font-bold text-white text-base leading-tight">{String(cfg.companyName ?? "")}</p>
+                              }
+                              {!!cfg.tagline && <p className="text-red-200 text-[10px] mt-0.5">{String(cfg.tagline)}</p>}
+                            </div>
+                            <div className="text-right">
+                              <p className="text-white/60 text-[10px] uppercase tracking-widest font-medium">Invoice</p>
+                              <p className="text-white font-bold text-lg leading-tight">{inv.invoiceNumber}</p>
+                              <span className={`inline-block mt-1 px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wide ${inv.status === "paid" ? "bg-green-500 text-white" : inv.status === "sent" || inv.status === "viewed" ? "bg-yellow-400 text-yellow-900" : inv.status === "void" ? "bg-slate-400 text-white" : "bg-white/20 text-white"}`}>
+                                {inv.status}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Dates */}
+                        <div className="grid grid-cols-2 gap-px bg-slate-100 text-xs">
+                          <div className="bg-white px-4 py-2.5">
+                            <p className="text-slate-400 uppercase tracking-wide text-[9px] font-medium mb-0.5">Issue Date</p>
+                            <p className="text-slate-800 font-semibold">{inv.issueDate ? new Date(inv.issueDate).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "—"}</p>
+                          </div>
+                          <div className="bg-white px-4 py-2.5">
+                            <p className="text-slate-400 uppercase tracking-wide text-[9px] font-medium mb-0.5">Due Date</p>
+                            <p className={`font-semibold ${inv.status !== "paid" && inv.dueDate && new Date(inv.dueDate) < new Date() ? "text-red-600" : "text-slate-800"}`}>{inv.dueDate ? new Date(inv.dueDate).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "—"}</p>
+                          </div>
+                        </div>
+
+                        {/* Bill To / Project */}
+                        <div className="grid grid-cols-2 gap-px bg-slate-100 text-xs">
+                          <div className="bg-white px-4 py-3">
+                            <p className="text-slate-400 uppercase tracking-wide text-[9px] font-bold mb-1.5">Bill To</p>
+                            {invClient ? (
+                              <>
+                                {invClient.name && <p className="text-slate-800 font-semibold leading-snug">{invClient.name}</p>}
+                                {invClient.company && <p className="text-slate-600 leading-snug">{invClient.company}</p>}
+                                {invClient.email && <p className="text-slate-500 leading-snug">{invClient.email}</p>}
+                                {invClient.address && <p className="text-slate-500 leading-snug whitespace-pre-line">{invClient.address}</p>}
+                              </>
+                            ) : (
+                              <p className="text-slate-400 italic">No client linked</p>
+                            )}
+                          </div>
+                          <div className="bg-white px-4 py-3">
+                            <p className="text-slate-400 uppercase tracking-wide text-[9px] font-bold mb-1.5">Project</p>
+                            <p className="text-slate-800 font-semibold leading-snug">{item?.title ?? "—"}</p>
+                            {!!(item as unknown as Record<string, unknown>)?.refNumber && <p className="text-slate-500 leading-snug font-mono text-[10px]">{String((item as unknown as Record<string, unknown>).refNumber)}</p>}
+                            {siteAddress && <p className="text-slate-500 leading-snug text-[10px] whitespace-pre-line">{siteAddress}</p>}
+                          </div>
+                        </div>
+
+                        {/* Line items */}
+                        <div className="px-4 pt-4 pb-2">
+                          <table className="w-full text-[10px]">
+                            <thead>
+                              <tr className="border-b-2 border-slate-200">
+                                <th className="text-left text-slate-500 uppercase tracking-wide font-semibold pb-1.5">Description</th>
+                                <th className="text-center text-slate-500 uppercase tracking-wide font-semibold pb-1.5 w-8">Qty</th>
+                                <th className="text-right text-slate-500 uppercase tracking-wide font-semibold pb-1.5 w-16">Rate</th>
+                                <th className="text-right text-slate-500 uppercase tracking-wide font-semibold pb-1.5 w-16">Total</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {lineItems.length === 0 ? (
+                                <tr><td colSpan={4} className="text-slate-400 text-center py-3 italic">No line items</td></tr>
+                              ) : lineItems.map((li, i) => (
+                                <tr key={i} className="border-b border-slate-100">
+                                  <td className="py-1.5 pr-2 text-slate-700 leading-tight">
+                                    <p className="font-medium">{li.description}</p>
+                                    {li.subDescription && <p className="text-slate-400">{li.subDescription}</p>}
+                                  </td>
+                                  <td className="py-1.5 text-center text-slate-600">{li.qty}</td>
+                                  <td className="py-1.5 text-right text-slate-600">£{li.unitPrice.toFixed(2)}</td>
+                                  <td className="py-1.5 text-right font-medium text-slate-800">£{li.lineTotal.toFixed(2)}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+
+                        {/* Totals */}
+                        <div className="px-4 py-3 bg-slate-50 border-t border-slate-100 space-y-0.5">
+                          <div className="flex justify-between text-[10px] text-slate-600">
+                            <span>Subtotal</span>
+                            <span>£{Number(subtotal).toFixed(2)}</span>
+                          </div>
+                          <div className="flex justify-between text-[10px] text-slate-600">
+                            <span>VAT ({inv.vatRate ?? 20}%)</span>
+                            <span>£{Number(vatAmount).toFixed(2)}</span>
+                          </div>
+                          <div className="flex justify-between text-xs font-bold text-red-700 border-t border-slate-200 pt-1 mt-1">
+                            <span>Total</span>
+                            <span>£{Number(total).toFixed(2)}</span>
+                          </div>
+                        </div>
+
+                        {/* Notes / Payment Terms / Bank Details */}
+                        {!!(inv.notes || inv.paymentTerms || cfg.bankDetails) && (
+                          <div className="px-4 py-3 space-y-2 border-t border-slate-100">
+                            {inv.notes && (
+                              <div>
+                                <p className="text-[9px] uppercase tracking-wide font-bold text-slate-400 mb-0.5">Notes</p>
+                                <p className="text-[10px] text-slate-600 whitespace-pre-wrap">{inv.notes}</p>
+                              </div>
+                            )}
+                            {inv.paymentTerms && (
+                              <div>
+                                <p className="text-[9px] uppercase tracking-wide font-bold text-slate-400 mb-0.5">Payment Terms</p>
+                                <p className="text-[10px] text-slate-600 whitespace-pre-wrap">{inv.paymentTerms}</p>
+                              </div>
+                            )}
+                            {!!cfg.bankDetails && (
+                              <div>
+                                <p className="text-[9px] uppercase tracking-wide font-bold text-slate-400 mb-0.5">Bank Details</p>
+                                <p className="text-[10px] text-slate-600 whitespace-pre-wrap">{String(cfg.bankDetails)}</p>
+                              </div>
+                            )}
+                          </div>
+                        )}
+
+                        {/* Footer */}
+                        <div className="px-4 py-3 bg-slate-50 border-t border-slate-100 text-center">
+                          <p className="text-[9px] text-slate-400">
+                            {[cfg.companyName, cfg.companyAddress, cfg.vatNumber ? `VAT: ${cfg.vatNumber}` : ""].filter(Boolean).map(String).join(" · ")}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
             </div>
           </>
         ) : null}
