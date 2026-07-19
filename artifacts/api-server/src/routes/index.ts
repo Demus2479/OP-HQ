@@ -24,6 +24,7 @@ import calculationsRouter from "./calculations";
 import remindersRouter from "./reminders";
 import sketchpadRouter from "./sketchpad";
 import stripeRouter from "./stripe";
+import binRouter from "./bin";
 
 const router: IRouter = Router();
 
@@ -52,5 +53,6 @@ router.use(calculationsRouter);
 router.use(remindersRouter);
 router.use(sketchpadRouter);
 router.use(stripeRouter);
+router.use(binRouter);
 
 export default router;

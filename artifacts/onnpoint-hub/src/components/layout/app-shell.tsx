@@ -1,6 +1,6 @@
 import { Link, useLocation } from "wouter";
 import { useClerk, useUser } from "@clerk/react";
-import { LayoutDashboard, Users, Calendar, FileText, Settings, LogOut, Inbox, FileSignature, Briefcase, PanelLeftClose, PanelLeftOpen, MapPin, Calculator, Bell, PenLine, Menu, X } from "lucide-react";
+import { LayoutDashboard, Users, Calendar, FileText, Settings, LogOut, Inbox, FileSignature, Briefcase, PanelLeftClose, PanelLeftOpen, MapPin, Calculator, Bell, PenLine, Menu, X, Trash2 } from "lucide-react";
 import { APP_VERSION } from "@/version";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -24,6 +24,7 @@ const navItems = [
   { name: "Invoices", href: "/invoices", icon: FileText },
   { name: "Team", href: "/team", icon: Users },
   { name: "Settings", href: "/settings", icon: Settings },
+  { name: "Recycle Bin", href: "/recycle-bin", icon: Trash2 },
 ];
 
 type NavItem =

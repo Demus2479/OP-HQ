@@ -21,6 +21,7 @@ import PlanningDataPage from "@/pages/planning-data";
 import CalculationsPage from "@/pages/calculations";
 import RemindersPage from "@/pages/reminders";
 import SketchpadPage from "@/pages/sketchpad";
+import RecycleBinPage from "@/pages/recycle-bin";
 
 const queryClient = new QueryClient();
 
@@ -275,6 +276,7 @@ const ALL_ROUTES = (
     <Route path="/calculations" component={CalculationsPage} />
     <Route path="/reminders" component={RemindersPage} />
     <Route path="/sketchpad" component={SketchpadPage} />
+    <Route path="/recycle-bin" component={RecycleBinPage} />
     <Route component={NotFoundPage} />
   </Switch>
 );

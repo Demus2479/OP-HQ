@@ -5,7 +5,7 @@ import {
   itemServicesTable, servicesTable, subtasksTable, attachmentsTable, activityTable,
   quoteTokensTable,
 } from "@workspace/db";
-import { eq, and, inArray, like, or, sql } from "drizzle-orm";
+import { eq, and, inArray, isNull, like, or, sql } from "drizzle-orm";
 import { sendToPerculator, isPercolationService } from "../lib/perculator.js";
 
 const router = Router();
@@ -70,7 +70,7 @@ async function buildItemRow(item: typeof itemsTable.$inferSelect) {
 router.get("/items", async (req, res) => {
   try {
     const { stageId, clientId, assigneeId, priority, search, serviceIds } = req.query as Record<string, string>;
-    let allItems = await db.select().from(itemsTable).orderBy(itemsTable.sortOrder, itemsTable.createdAt);
+    let allItems = await db.select().from(itemsTable).where(isNull(itemsTable.deletedAt)).orderBy(itemsTable.sortOrder, itemsTable.createdAt);
 
     if (stageId) allItems = allItems.filter(i => i.stageId === Number(stageId));
     if (clientId) allItems = allItems.filter(i => i.clientId === Number(clientId));
@@ -119,7 +119,7 @@ router.post("/items", async (req, res) => {
 
 router.get("/items/:id", async (req, res) => {
   try {
-    const [item] = await db.select().from(itemsTable).where(eq(itemsTable.id, Number(req.params.id)));
+    const [item] = await db.select().from(itemsTable).where(and(eq(itemsTable.id, Number(req.params.id)), isNull(itemsTable.deletedAt)));
     if (!item) return res.status(404).json({ error: "Item not found" });
     res.json(await buildItemRow(item));
   } catch (err) {
@@ -142,7 +142,12 @@ router.patch("/items/:id", async (req, res) => {
 
 router.delete("/items/:id", async (req, res) => {
   try {
-    await db.delete(itemsTable).where(eq(itemsTable.id, Number(req.params.id)));
+    const [item] = await db
+      .update(itemsTable)
+      .set({ deletedAt: new Date(), updatedAt: new Date() })
+      .where(and(eq(itemsTable.id, Number(req.params.id)), isNull(itemsTable.deletedAt)))
+      .returning();
+    if (!item) return res.status(404).json({ error: "Item not found" });
     res.status(204).send();
   } catch (err) {
     res.status(500).json({ error: "Failed to delete item" });
@@ -156,7 +161,7 @@ router.post("/items/reorder", async (req, res) => {
     // Get all items in the target stage, sorted by current order, excluding the item being moved
     const stageItems = await db.select()
       .from(itemsTable)
-      .where(eq(itemsTable.stageId, stageId))
+      .where(and(eq(itemsTable.stageId, stageId), isNull(itemsTable.deletedAt)))
       .orderBy(itemsTable.sortOrder, itemsTable.createdAt);
 
     const others = stageItems.filter(i => i.id !== id);
