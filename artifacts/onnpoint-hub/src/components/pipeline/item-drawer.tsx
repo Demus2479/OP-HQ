@@ -783,30 +783,37 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
   }
 
   function openMarkPaidModal(invoiceId: number) {
+    const inv = invoices?.find((i: InvoiceRecord) => i.id === invoiceId);
     setMarkPaidInvoiceId(invoiceId);
     setMarkPaidDate(new Date().toISOString().slice(0, 10));
     setMarkPaidMethod("");
     setMarkPaidNotes("");
+    setMarkPaidAmount(inv ? Number(inv.total ?? 0).toFixed(2) : "");
     setShowMarkPaidModal(true);
   }
 
   async function handleMarkPaid() {
     if (!markPaidInvoiceId || markingPaidId) return;
+    const amt = parseFloat(markPaidAmount);
+    if (!amt || amt <= 0) { toast.error("Please enter a valid amount"); return; }
     setMarkingPaidId(markPaidInvoiceId);
     try {
-      await fetch(`${API}/api/invoices/${markPaidInvoiceId}/mark-paid`, {
-        method: "PATCH",
+      const r = await fetch(`${API}/api/invoices/${markPaidInvoiceId}/payments`, {
+        method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          amount: amt,
           paidAt: markPaidDate ? new Date(markPaidDate).toISOString() : undefined,
           paymentMethod: markPaidMethod || undefined,
           paymentNotes: markPaidNotes || undefined,
         }),
       });
-      toast.success("Invoice marked as paid");
+      if (!r.ok) throw new Error("Failed");
+      const data = await r.json() as { remaining: number };
+      toast.success(data.remaining > 0 ? `Payment recorded — £${data.remaining.toFixed(2)} remaining` : "Invoice fully paid");
       setShowMarkPaidModal(false);
       refetchInvoices();
-    } catch { toast.error("Failed to mark as paid"); }
+    } catch { toast.error("Failed to record payment"); }
     finally { setMarkingPaidId(null); }
   }
 
@@ -2413,6 +2420,18 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
         </DialogHeader>
         <div className="space-y-4 pt-2">
           <div className="space-y-1.5">
+            <label className="text-sm font-medium text-slate-700">Amount Paid (£)</label>
+            <input
+              type="number"
+              min="0.01"
+              step="0.01"
+              value={markPaidAmount}
+              onChange={e => setMarkPaidAmount(e.target.value)}
+              placeholder="0.00"
+              className="w-full rounded-md border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
+            />
+          </div>
+          <div className="space-y-1.5">
             <label className="text-sm font-medium text-slate-700">Payment Date</label>
             <input
               type="date"
@@ -2443,7 +2462,7 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
             <textarea
               value={markPaidNotes}
               onChange={e => setMarkPaidNotes(e.target.value)}
-              rows={3}
+              rows={2}
               placeholder="e.g. Reference number, any additional details…"
               className="w-full rounded-md border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500 resize-none"
             />

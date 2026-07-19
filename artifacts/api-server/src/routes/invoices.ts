@@ -1,8 +1,8 @@
 import { Router } from "express";
 import Stripe from "stripe";
 import { db } from "@workspace/db";
-import { invoicesTable, clientsTable, itemsTable, settingsTable, activityTable } from "@workspace/db";
-import { eq, desc, and, inArray } from "drizzle-orm";
+import { invoicesTable, clientsTable, itemsTable, settingsTable, activityTable, invoicePaymentsTable } from "@workspace/db";
+import { eq, desc, and, inArray, sum } from "drizzle-orm";
 import { ObjectStorageService } from "../lib/objectStorage";
 
 const router = Router();
@@ -357,6 +357,95 @@ router.patch("/invoices/:id/mark-paid", async (req, res) => {
     res.json(enrichInvoice(inv as typeof inv & Record<string, unknown>));
   } catch {
     res.status(500).json({ error: "Failed to mark invoice as paid" });
+  }
+});
+
+// GET payments for an invoice
+router.get("/invoices/:id/payments", async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const [invoice] = await db.select().from(invoicesTable).where(eq(invoicesTable.id, id));
+    if (!invoice) return res.status(404).json({ error: "Invoice not found" });
+    const payments = await db
+      .select()
+      .from(invoicePaymentsTable)
+      .where(eq(invoicePaymentsTable.invoiceId, id))
+      .orderBy(desc(invoicePaymentsTable.paidAt));
+    const totalPaid = payments.reduce((acc, p) => acc + Number(p.amount), 0);
+    const remaining = Math.max(0, Number(invoice.total ?? 0) - totalPaid);
+    res.json({ payments, totalPaid, remaining });
+  } catch {
+    res.status(500).json({ error: "Failed to fetch payments" });
+  }
+});
+
+// POST add a payment to an invoice
+router.post("/invoices/:id/payments", async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const { amount, paidAt, paymentMethod, paymentNotes } = req.body as {
+      amount: number;
+      paidAt?: string;
+      paymentMethod?: string;
+      paymentNotes?: string;
+    };
+    if (!amount || Number(amount) <= 0) return res.status(400).json({ error: "Amount must be greater than zero" });
+
+    const [invoice] = await db.select().from(invoicesTable).where(eq(invoicesTable.id, id));
+    if (!invoice) return res.status(404).json({ error: "Invoice not found" });
+
+    const paymentDate = paidAt ? new Date(paidAt) : new Date();
+
+    await db.insert(invoicePaymentsTable).values({
+      invoiceId: id,
+      amount: String(Number(amount).toFixed(2)),
+      paidAt: paymentDate,
+      paymentMethod: paymentMethod ?? null,
+      paymentNotes: paymentNotes ?? null,
+    });
+
+    const allPayments = await db
+      .select()
+      .from(invoicePaymentsTable)
+      .where(eq(invoicePaymentsTable.invoiceId, id))
+      .orderBy(desc(invoicePaymentsTable.paidAt));
+
+    const totalPaid = allPayments.reduce((acc, p) => acc + Number(p.amount), 0);
+    const invoiceTotal = Number(invoice.total ?? 0);
+    const remaining = Math.max(0, invoiceTotal - totalPaid);
+
+    const newStatus = totalPaid >= invoiceTotal ? "paid" : "partially_paid";
+    const methodNote = paymentMethod ? ` via ${paymentMethod}` : "";
+    const amountFmt = `£${Number(amount).toLocaleString("en-GB", { minimumFractionDigits: 2 })}`;
+
+    const [updatedInv] = await db
+      .update(invoicesTable)
+      .set({
+        status: newStatus,
+        paidAt: newStatus === "paid" ? paymentDate : invoice.paidAt,
+        paymentMethod: paymentMethod ?? invoice.paymentMethod,
+        paymentNotes: paymentNotes ?? invoice.paymentNotes,
+        updatedAt: new Date(),
+      })
+      .where(eq(invoicesTable.id, id))
+      .returning();
+
+    if (invoice.itemId) {
+      await db.insert(activityTable).values({
+        type: "invoice_paid",
+        description: `Payment of ${amountFmt} recorded on ${invoice.invoiceNumber}${methodNote}${remaining > 0 ? ` — £${remaining.toLocaleString("en-GB", { minimumFractionDigits: 2 })} remaining` : " — fully paid"}`,
+        itemId: invoice.itemId,
+      });
+    }
+
+    res.json({
+      invoice: enrichInvoice(updatedInv as typeof updatedInv & Record<string, unknown>),
+      payments: allPayments,
+      totalPaid,
+      remaining,
+    });
+  } catch {
+    res.status(500).json({ error: "Failed to record payment" });
   }
 });
 

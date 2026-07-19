@@ -17,3 +17,4 @@ export * from "./quoteTokens";
 export * from "./reminders";
 export * from "./sketchDocuments";
 export * from "./calendarEntries";
+export * from "./invoicePayments";

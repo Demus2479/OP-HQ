@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { AppShell } from "@/components/layout/app-shell";
 import {
   useListInvoices, useCreateInvoice, useUpdateInvoice, useUpdateInvoiceStatus,
@@ -18,7 +18,7 @@ import { Label } from "@/components/ui/label";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import {
   Plus, Trash2, CheckCircle, Send, Download, Copy, MoreVertical,
-  X, FileText, AlertCircle, Clock, Ban, Eye, Edit2, Loader2, ChevronRight, Link2, DollarSign,
+  X, FileText, AlertCircle, Clock, Ban, Eye, Edit2, Loader2, ChevronRight, Link2, DollarSign, CreditCard,
 } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
@@ -30,6 +30,7 @@ const STATUS_COLORS: Record<string, string> = {
   sent: "bg-blue-100 text-blue-700",
   viewed: "bg-purple-100 text-purple-700",
   paid: "bg-green-100 text-green-700",
+  partially_paid: "bg-yellow-100 text-yellow-700",
   overdue: "bg-red-100 text-red-700",
   void: "bg-slate-200 text-slate-500",
 };
@@ -39,6 +40,7 @@ const STATUS_ICONS: Record<string, React.ReactNode> = {
   sent: <Send className="h-3 w-3" />,
   viewed: <Eye className="h-3 w-3" />,
   paid: <CheckCircle className="h-3 w-3" />,
+  partially_paid: <CreditCard className="h-3 w-3" />,
   overdue: <AlertCircle className="h-3 w-3" />,
   void: <Ban className="h-3 w-3" />,
 };
@@ -256,10 +258,15 @@ export default function InvoicesPage() {
   const [copyingLinkId, setCopyingLinkId] = useState<number | null>(null);
   const [showMarkPaidModal, setShowMarkPaidModal] = useState(false);
   const [markPaidInvoiceId, setMarkPaidInvoiceId] = useState<number | null>(null);
+  const [markPaidAmount, setMarkPaidAmount] = useState("");
   const [markPaidDate, setMarkPaidDate] = useState("");
   const [markPaidMethod, setMarkPaidMethod] = useState("");
   const [markPaidNotes, setMarkPaidNotes] = useState("");
   const [savingMarkPaid, setSavingMarkPaid] = useState(false);
+  const [invoicePayments, setInvoicePayments] = useState<Array<{ id: number; amount: string; paidAt: string; paymentMethod: string | null; paymentNotes: string | null }>>([]);
+  const [paymentsLoading, setPaymentsLoading] = useState(false);
+  const [paymentsTotalPaid, setPaymentsTotalPaid] = useState(0);
+  const [paymentsRemaining, setPaymentsRemaining] = useState(0);
   const queryClient = useQueryClient();
 
   const { data: allInvoices, isLoading } = useListInvoices(undefined, { query: { refetchInterval: 60000 } });
@@ -299,6 +306,16 @@ export default function InvoicesPage() {
   function invalidate() {
     queryClient.invalidateQueries({ queryKey: getListInvoicesQueryKey() });
   }
+
+  useEffect(() => {
+    if (selectedId) {
+      setInvoicePayments([]);
+      setPaymentsTotalPaid(0);
+      setPaymentsRemaining(0);
+      fetchPayments(selectedId);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedId]);
 
   async function handleCreate() {
     try {
@@ -393,33 +410,57 @@ export default function InvoicesPage() {
     }
   }
 
+  async function fetchPayments(invoiceId: number) {
+    setPaymentsLoading(true);
+    try {
+      const r = await fetch(`${API}/api/invoices/${invoiceId}/payments`);
+      if (r.ok) {
+        const data = await r.json() as { payments: typeof invoicePayments; totalPaid: number; remaining: number };
+        setInvoicePayments(data.payments);
+        setPaymentsTotalPaid(data.totalPaid);
+        setPaymentsRemaining(data.remaining);
+      }
+    } catch { /* silent */ }
+    finally { setPaymentsLoading(false); }
+  }
+
   function openMarkPaidModal(invoiceId: number) {
+    const inv = (allInvoices ?? []).find(i => i.id === invoiceId);
     setMarkPaidInvoiceId(invoiceId);
     setMarkPaidDate(new Date().toISOString().slice(0, 10));
     setMarkPaidMethod("");
     setMarkPaidNotes("");
+    const remaining = paymentsRemaining > 0 ? paymentsRemaining : Number(inv?.total ?? 0);
+    setMarkPaidAmount(remaining > 0 ? remaining.toFixed(2) : "");
     setShowMarkPaidModal(true);
   }
 
   async function handleMarkPaid() {
     if (!markPaidInvoiceId || savingMarkPaid) return;
+    const amt = parseFloat(markPaidAmount);
+    if (!amt || amt <= 0) { toast.error("Please enter a valid amount"); return; }
     setSavingMarkPaid(true);
     try {
-      const r = await fetch(`${API}/api/invoices/${markPaidInvoiceId}/mark-paid`, {
-        method: "PATCH",
+      const r = await fetch(`${API}/api/invoices/${markPaidInvoiceId}/payments`, {
+        method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          amount: amt,
           paidAt: markPaidDate ? new Date(markPaidDate).toISOString() : undefined,
           paymentMethod: markPaidMethod || undefined,
           paymentNotes: markPaidNotes || undefined,
         }),
       });
       if (!r.ok) throw new Error("Failed");
-      toast.success("Invoice marked as paid");
+      const data = await r.json() as { totalPaid: number; remaining: number; payments: typeof invoicePayments };
+      setInvoicePayments(data.payments);
+      setPaymentsTotalPaid(data.totalPaid);
+      setPaymentsRemaining(data.remaining);
+      toast.success(data.remaining > 0 ? `Payment recorded — £${data.remaining.toFixed(2)} remaining` : "Invoice fully paid");
       setShowMarkPaidModal(false);
       invalidate();
     } catch {
-      toast.error("Failed to mark as paid");
+      toast.error("Failed to record payment");
     } finally {
       setSavingMarkPaid(false);
     }
@@ -800,6 +841,42 @@ export default function InvoicesPage() {
                   </div>
                 )}
 
+                {/* Payments ledger */}
+                {(paymentsLoading || invoicePayments.length > 0) && (
+                  <div className="border-t border-slate-100 pt-3">
+                    <p className="text-[10px] uppercase tracking-wide font-semibold text-slate-400 mb-2">Payments Received</p>
+                    {paymentsLoading ? (
+                      <p className="text-xs text-slate-400 flex items-center gap-1"><Loader2 className="h-3 w-3 animate-spin" /> Loading…</p>
+                    ) : (
+                      <div className="space-y-2">
+                        {invoicePayments.map(p => (
+                          <div key={p.id} className="flex items-start justify-between gap-2 text-sm">
+                            <div className="flex-1 min-w-0">
+                              <p className="text-slate-800 font-medium tabular-nums">{fmtMoney(Number(p.amount))}</p>
+                              <p className="text-xs text-slate-400">
+                                {format(new Date(p.paidAt), "dd MMM yyyy")}
+                                {p.paymentMethod ? ` · ${p.paymentMethod}` : ""}
+                              </p>
+                              {p.paymentNotes && <p className="text-xs text-slate-400 truncate">{p.paymentNotes}</p>}
+                            </div>
+                            <span className="text-xs bg-green-50 text-green-700 px-1.5 py-0.5 rounded font-medium flex-shrink-0">paid</span>
+                          </div>
+                        ))}
+                        <div className="border-t border-slate-100 pt-2 flex justify-between text-xs">
+                          <span className="text-slate-500">Total paid</span>
+                          <span className="font-semibold text-green-700">{fmtMoney(paymentsTotalPaid)}</span>
+                        </div>
+                        {paymentsRemaining > 0 && (
+                          <div className="flex justify-between text-xs">
+                            <span className="text-slate-500">Remaining</span>
+                            <span className="font-semibold text-red-700">{fmtMoney(paymentsRemaining)}</span>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 {/* Timestamps */}
                 <div className="border-t border-slate-100 pt-3 space-y-1">
                   {selectedInvoice.createdAt && <p className="text-xs text-slate-400">Created {format(new Date(selectedInvoice.createdAt), "dd MMM yyyy 'at' HH:mm")}</p>}
@@ -848,7 +925,21 @@ export default function InvoicesPage() {
               <DollarSign className="h-5 w-5 text-green-600" /> Record Payment
             </DialogTitle>
           </DialogHeader>
+          {paymentsRemaining > 0 && (
+            <p className="text-sm text-slate-500 pt-1">Outstanding balance: <strong className="text-slate-800">£{paymentsRemaining.toFixed(2)}</strong></p>
+          )}
           <div className="space-y-4 pt-2">
+            <div className="space-y-1.5">
+              <Label>Amount Paid (£)</Label>
+              <Input
+                type="number"
+                min="0.01"
+                step="0.01"
+                value={markPaidAmount}
+                onChange={e => setMarkPaidAmount(e.target.value)}
+                placeholder="0.00"
+              />
+            </div>
             <div className="space-y-1.5">
               <Label>Payment Date</Label>
               <Input type="date" value={markPaidDate} onChange={e => setMarkPaidDate(e.target.value)} />
@@ -875,7 +966,7 @@ export default function InvoicesPage() {
               <textarea
                 value={markPaidNotes}
                 onChange={e => setMarkPaidNotes(e.target.value)}
-                rows={3}
+                rows={2}
                 placeholder="e.g. Reference number, any additional details…"
                 className="w-full rounded-md border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500 resize-none"
               />
