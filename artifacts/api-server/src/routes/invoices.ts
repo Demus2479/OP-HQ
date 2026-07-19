@@ -482,9 +482,12 @@ router.post("/invoices/:id/send", async (req, res) => {
         </td></tr>
 
         <!-- Body -->
-        <tr><td style="padding:36px 40px 28px;">
+        <tr><td style="padding:36px 40px 32px;">
           <p style="margin:0 0 20px;color:#334155;font-size:15px;line-height:1.6;">Dear ${client.name},</p>
-          <p style="margin:0 0 6px;color:#334155;font-size:15px;line-height:1.6;">Please find your invoice${siteAddress ? ` for the following site:` : " attached."}${siteAddress ? `</p><p style="margin:0 0 24px;color:#0f172a;font-size:16px;font-weight:600;line-height:1.4;">` + siteAddress + `</p>` : ``}
+
+          <p style="margin:0 0 16px;color:#0f172a;font-size:15px;line-height:1.7;">You'll be pleased to know that the full design is now complete, in line with our agreed terms. Please make arrangements to clear the attached invoice to enable us to issue the full design package.</p>
+
+          ${siteAddress ? `<p style="margin:0 0 24px;color:#475569;font-size:14px;line-height:1.6;"><strong style="color:#0f172a;">Site:</strong> ${siteAddress}</p>` : ""}
 
           <!-- Reference pills -->
           <table cellpadding="0" cellspacing="0" style="margin:0 0 28px;">
@@ -501,35 +504,49 @@ router.post("/invoices/:id/send", async (req, res) => {
                 <span style="font-size:11px;color:#94a3b8;text-transform:uppercase;letter-spacing:0.06em;display:block;margin-bottom:2px;">Due Date</span>
                 <span style="font-size:13px;color:#b91c1c;font-weight:600;">${dueDateFormatted}</span>
               </td>` : ""}
-              <td style="width:12px;"></td>
-              <td style="background:#b91c1c;border-radius:4px;padding:8px 16px;">
-                <span style="font-size:11px;color:rgba(255,255,255,0.75);text-transform:uppercase;letter-spacing:0.06em;display:block;margin-bottom:2px;">Amount Due</span>
-                <span style="font-size:15px;color:#ffffff;font-weight:700;">${totalFormatted}</span>
-              </td>
             </tr>
           </table>
 
-          <!-- Fee summary -->
-          <div style="background:#f8fafc;border-radius:4px;padding:16px;margin:0 0 28px;border:1px solid #e2e8f0;">
+          <!-- Line items table -->
+          <div style="border:1px solid #e2e8f0;border-radius:4px;overflow:hidden;margin:0 0 0;">
             <table width="100%" cellpadding="0" cellspacing="0">
-              <tr>
-                <td style="color:#475569;font-size:14px;padding-bottom:6px;">Subtotal (ex. VAT)</td>
-                <td style="text-align:right;color:#0f172a;font-size:14px;font-weight:600;padding-bottom:6px;">${subtotalFormatted}</td>
+              <tr style="background:#f8fafc;border-bottom:1px solid #e2e8f0;">
+                <td style="padding:8px 16px;font-size:11px;color:#64748b;text-transform:uppercase;letter-spacing:0.06em;font-weight:600;">Service</td>
+                <td style="padding:8px 12px;font-size:11px;color:#64748b;text-transform:uppercase;letter-spacing:0.06em;font-weight:600;text-align:center;width:50px;">Qty</td>
+                <td style="padding:8px 16px;font-size:11px;color:#64748b;text-transform:uppercase;letter-spacing:0.06em;font-weight:600;text-align:right;width:90px;">Amount</td>
               </tr>
-              <tr>
-                <td style="color:#475569;font-size:14px;border-bottom:1px solid #e2e8f0;padding-bottom:10px;">VAT (${vatRate}%)</td>
-                <td style="text-align:right;color:#0f172a;font-size:14px;border-bottom:1px solid #e2e8f0;padding-bottom:10px;">${vatAmountFormatted}</td>
+              ${(() => {
+                const lineItems = (invoice.lineItems as Array<{ description?: string; qty?: number; unitPrice?: number; lineTotal?: number }> | null) ?? [];
+                return lineItems.map((li, idx) => {
+                  const lineTotal = li.lineTotal ?? (Number(li.qty ?? 1) * Number(li.unitPrice ?? 0));
+                  const bg = idx % 2 === 0 ? "#ffffff" : "#fafafa";
+                  return `<tr style="background:${bg};border-top:1px solid #f1f5f9;">
+                    <td style="padding:10px 16px;font-size:14px;color:#0f172a;line-height:1.4;">${li.description ?? ""}</td>
+                    <td style="padding:10px 12px;font-size:14px;color:#475569;text-align:center;">${Number(li.qty ?? 1)}</td>
+                    <td style="padding:10px 16px;font-size:14px;color:#0f172a;font-weight:600;text-align:right;white-space:nowrap;">£${Number(lineTotal).toLocaleString("en-GB", { minimumFractionDigits: 2 })}</td>
+                  </tr>`;
+                }).join("");
+              })()}
+              <tr style="background:#f8fafc;border-top:2px solid #e2e8f0;">
+                <td colspan="2" style="padding:10px 16px;font-size:13px;color:#475569;">Subtotal (ex. VAT)</td>
+                <td style="padding:10px 16px;font-size:13px;color:#0f172a;font-weight:600;text-align:right;">${subtotalFormatted}</td>
               </tr>
-              <tr>
-                <td style="color:#0f172a;font-size:16px;font-weight:700;padding-top:10px;">Total inc. VAT</td>
-                <td style="text-align:right;color:#b91c1c;font-size:16px;font-weight:700;padding-top:10px;">${totalFormatted}</td>
+              <tr style="background:#f8fafc;">
+                <td colspan="2" style="padding:6px 16px;font-size:13px;color:#475569;">VAT (${vatRate}%)</td>
+                <td style="padding:6px 16px;font-size:13px;color:#0f172a;font-weight:600;text-align:right;">${vatAmountFormatted}</td>
+              </tr>
+              <tr style="background:#b91c1c;">
+                <td colspan="2" style="padding:12px 16px;font-size:15px;color:#ffffff;font-weight:700;">Total Due</td>
+                <td style="padding:12px 16px;font-size:15px;color:#ffffff;font-weight:700;text-align:right;">${totalFormatted}</td>
               </tr>
             </table>
           </div>
 
-          ${paymentTermsHtml}
+          ${paymentTermsHtml ? `<div style="margin-top:20px;">${paymentTermsHtml}</div>` : `<div style="height:24px;"></div>`}
+
           ${payButtonHtml}
-          <p style="margin:0;color:#94a3b8;font-size:13px;">If you have any questions about this invoice, please reply to this email.</p>
+
+          <p style="margin:0;color:#475569;font-size:14px;line-height:1.6;">If you have any questions regarding this invoice, please don't hesitate to get in touch by replying to this email.</p>
         </td></tr>
 
         <!-- Footer -->
