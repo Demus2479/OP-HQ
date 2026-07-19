@@ -242,6 +242,12 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
   const [showNewClientInline, setShowNewClientInline] = useState(false);
   const [newClientForm, setNewClientForm] = useState({ name: "", company: "", email: "", phone: "", address: "" });
   const [savingNewClient, setSavingNewClient] = useState(false);
+  const [localClientId, setLocalClientId] = useState<string>("");
+
+  useEffect(() => {
+    if (item?.clientId != null) setLocalClientId(String(item.clientId));
+    else setLocalClientId("");
+  }, [item?.clientId]);
 
   async function handleSaveNewClientInline() {
     if (!newClientForm.name.trim()) { toast.error("Client name is required"); return; }
@@ -995,7 +1001,7 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
                           const contactName = !item.clientId
                             ? (((item as any).customFields as Record<string, unknown> | null)?.contactName as string | undefined)
                             : undefined;
-                          const selectValue = item.clientId ? String(item.clientId) : contactName ? "__contact__" : "";
+                          const selectValue = localClientId !== "" ? localClientId : contactName ? "__contact__" : "";
                           return (
                             <>
                               <Select
@@ -1004,6 +1010,7 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
                                   if (v === "__contact__") return;
                                   if (v === "__create__") { setShowNewClientInline(true); return; }
                                   setShowNewClientInline(false);
+                                  setLocalClientId(v);
                                   handleFieldChange("clientId", v ? Number(v) : null);
                                 }}
                               >
