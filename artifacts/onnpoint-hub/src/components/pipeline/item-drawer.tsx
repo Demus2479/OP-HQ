@@ -286,6 +286,16 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
   const [markingViewedId, setMarkingViewedId] = useState<number | null>(null);
   const [markingPaidId, setMarkingPaidId] = useState<number | null>(null);
   const [deletingInvoiceId, setDeletingInvoiceId] = useState<number | null>(null);
+  const [showEditInvoiceModal, setShowEditInvoiceModal] = useState(false);
+  const [editingInvoice, setEditingInvoice] = useState<InvoiceRecord | null>(null);
+  const [editInvIssueDate, setEditInvIssueDate] = useState("");
+  const [editInvDueDate, setEditInvDueDate] = useState("");
+  const [editInvVatRate, setEditInvVatRate] = useState(20);
+  const [editInvNotes, setEditInvNotes] = useState("");
+  const [editInvPaymentTerms, setEditInvPaymentTerms] = useState("");
+  const [editInvPurchaseOrderNo, setEditInvPurchaseOrderNo] = useState("");
+  const [editInvLineItems, setEditInvLineItems] = useState<ModalLineItem[]>([]);
+  const [savingEditInvoice, setSavingEditInvoice] = useState(false);
 
   // Reminders state
   interface ReminderRow { id: number; title: string; dueAt: string; notes: string | null; completed: boolean; }
@@ -533,6 +543,53 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
 
 
   // Open raise invoice modal: pre-populate from item services + linked client
+  function openEditInvoiceModal(inv: InvoiceRecord) {
+    setEditingInvoice(inv);
+    setEditInvIssueDate(inv.issueDate ? inv.issueDate.toString().split("T")[0] : new Date().toISOString().split("T")[0]);
+    setEditInvDueDate(inv.dueDate ? inv.dueDate.toString().split("T")[0] : "");
+    setEditInvVatRate(inv.vatRate ?? 20);
+    setEditInvNotes(inv.notes ?? "");
+    setEditInvPaymentTerms(inv.paymentTerms ?? "");
+    setEditInvPurchaseOrderNo(inv.purchaseOrderNo ?? "");
+    const existing = (inv.lineItems as Array<{ description?: string; subDescription?: string; qty?: number; unitPrice?: number }> | null) ?? [];
+    setEditInvLineItems(
+      existing.length > 0
+        ? existing.map((li, i) => ({ id: String(i), description: li.description ?? "", qty: Number(li.qty ?? 1), unitPrice: Number(li.unitPrice ?? 0), included: true }))
+        : [{ id: "0", description: "", qty: 1, unitPrice: 0, included: true }]
+    );
+    setShowEditInvoiceModal(true);
+  }
+
+  async function handleSaveEditedInvoice() {
+    if (!editingInvoice) return;
+    setSavingEditInvoice(true);
+    try {
+      const lines = editInvLineItems.filter(li => li.included && li.description.trim());
+      const r = await fetch(`${API}/api/invoices/${editingInvoice.id}`, {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          issueDate: editInvIssueDate || null,
+          dueDate: editInvDueDate || null,
+          vatRate: editInvVatRate,
+          notes: editInvNotes || null,
+          paymentTerms: editInvPaymentTerms || null,
+          purchaseOrderNo: editInvPurchaseOrderNo || null,
+          lineItems: lines.map(li => ({ description: li.description, qty: li.qty, unitPrice: li.unitPrice, lineTotal: li.qty * li.unitPrice })),
+        }),
+      });
+      if (!r.ok) throw new Error("Failed to update invoice");
+      toast.success("Invoice updated");
+      setShowEditInvoiceModal(false);
+      refetchInvoices();
+    } catch {
+      toast.error("Failed to update invoice");
+    } finally {
+      setSavingEditInvoice(false);
+    }
+  }
+
   async function openRaiseModal() {
     if (!itemId) return;
     try {
@@ -1349,6 +1406,16 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
                                 >
                                   {markingPaidId === inv.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <DollarSign className="h-3 w-3" />}
                                   {markingPaidId === inv.id ? "Saving…" : "Mark Paid"}
+                                </Button>
+                              )}
+                              {inv.status !== "paid" && inv.status !== "void" && (
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  className="h-7 text-xs gap-1"
+                                  onClick={() => openEditInvoiceModal(inv)}
+                                >
+                                  <Pencil className="h-3 w-3" /> Edit
                                 </Button>
                               )}
                               <Button
@@ -2250,6 +2317,154 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
               disabled={raisingInvoice}
             >
               {raisingInvoice ? <><Loader2 className="h-4 w-4 animate-spin mr-2" />Creating…</> : "Create Invoice"}
+            </Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+    {/* Edit Invoice Modal */}
+    <Dialog open={showEditInvoiceModal} onOpenChange={setShowEditInvoiceModal}>
+      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Pencil className="h-5 w-5 text-red-600" /> Edit Invoice {editingInvoice?.invoiceNumber}
+          </DialogTitle>
+        </DialogHeader>
+
+        <div className="space-y-5 py-2">
+          {/* Dates + VAT */}
+          <div className="grid grid-cols-3 gap-3">
+            <div className="grid gap-1.5">
+              <label className="text-xs font-medium text-slate-600">Issue Date</label>
+              <Input type="date" value={editInvIssueDate} onChange={e => setEditInvIssueDate(e.target.value)} className="h-9" />
+            </div>
+            <div className="grid gap-1.5">
+              <label className="text-xs font-medium text-slate-600">Due Date</label>
+              <Input type="date" value={editInvDueDate} onChange={e => setEditInvDueDate(e.target.value)} className="h-9" />
+            </div>
+            <div className="grid gap-1.5">
+              <label className="text-xs font-medium text-slate-600">VAT Rate (%)</label>
+              <Input type="number" value={editInvVatRate} onChange={e => setEditInvVatRate(Number(e.target.value))} className="h-9" />
+            </div>
+          </div>
+
+          {/* P.O. Number */}
+          <div className="grid gap-1.5">
+            <label className="text-xs font-medium text-slate-600">P.O. Number <span className="text-slate-400 font-normal">(optional)</span></label>
+            <Input className="h-9" placeholder="Client purchase order reference" value={editInvPurchaseOrderNo} onChange={e => setEditInvPurchaseOrderNo(e.target.value)} />
+          </div>
+
+          {/* Line Items */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-medium text-slate-600 uppercase tracking-wide">Line Items</label>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-7 text-xs"
+                onClick={() => setEditInvLineItems(prev => [...prev, { id: String(Date.now()), description: "", qty: 1, unitPrice: 0, included: true }])}
+              >
+                <Plus className="h-3 w-3 mr-1" /> Add Line
+              </Button>
+            </div>
+
+            <div className="grid gap-1">
+              <div className="grid grid-cols-[20px_1fr_60px_90px_24px] gap-2 px-1">
+                <span />
+                <span className="text-[10px] text-slate-400 uppercase">Description</span>
+                <span className="text-[10px] text-slate-400 uppercase text-center">Qty</span>
+                <span className="text-[10px] text-slate-400 uppercase text-right">Unit Price</span>
+                <span />
+              </div>
+
+              {editInvLineItems.map((li, idx) => (
+                <div key={li.id} className="grid grid-cols-[20px_1fr_60px_90px_24px] gap-2 items-center">
+                  <input
+                    type="checkbox"
+                    checked={li.included}
+                    onChange={e => setEditInvLineItems(prev => prev.map((x, i) => i === idx ? { ...x, included: e.target.checked } : x))}
+                    className="h-3.5 w-3.5 rounded border-slate-300 accent-red-700"
+                  />
+                  <Input
+                    className="h-8 text-sm"
+                    placeholder="Description"
+                    value={li.description}
+                    onChange={e => setEditInvLineItems(prev => prev.map((x, i) => i === idx ? { ...x, description: e.target.value } : x))}
+                  />
+                  <Input
+                    type="number"
+                    className="h-8 text-sm text-center"
+                    value={li.qty}
+                    min={0}
+                    onChange={e => setEditInvLineItems(prev => prev.map((x, i) => i === idx ? { ...x, qty: Number(e.target.value) } : x))}
+                  />
+                  <Input
+                    type="number"
+                    className="h-8 text-sm text-right"
+                    value={li.unitPrice}
+                    min={0}
+                    step={0.01}
+                    onChange={e => setEditInvLineItems(prev => prev.map((x, i) => i === idx ? { ...x, unitPrice: Number(e.target.value) } : x))}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setEditInvLineItems(prev => prev.filter((_, i) => i !== idx))}
+                    className="text-slate-300 hover:text-red-500 transition-colors"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            {/* Totals */}
+            {(() => {
+              const subtotal = editInvLineItems.filter(li => li.included).reduce((s, li) => s + li.qty * li.unitPrice, 0);
+              const vatAmount = subtotal * editInvVatRate / 100;
+              return (
+                <div className="border-t border-slate-100 pt-2 space-y-1 text-sm">
+                  <div className="flex justify-between text-slate-500">
+                    <span>Subtotal</span><span>£{subtotal.toFixed(2)}</span>
+                  </div>
+                  <div className="flex justify-between text-slate-500">
+                    <span>VAT ({editInvVatRate}%)</span><span>£{vatAmount.toFixed(2)}</span>
+                  </div>
+                  <div className="flex justify-between font-semibold text-slate-900">
+                    <span>Total</span><span>£{(subtotal + vatAmount).toFixed(2)}</span>
+                  </div>
+                </div>
+              );
+            })()}
+          </div>
+
+          {/* Payment Terms */}
+          <div className="grid gap-1.5">
+            <label className="text-xs font-medium text-slate-600">Payment Terms</label>
+            <Input className="h-9" placeholder="e.g. Payment due within 30 days" value={editInvPaymentTerms} onChange={e => setEditInvPaymentTerms(e.target.value)} />
+          </div>
+
+          {/* Notes */}
+          <div className="grid gap-1.5">
+            <label className="text-xs font-medium text-slate-600">Notes</label>
+            <textarea
+              className="w-full border border-slate-200 rounded-md px-3 py-2 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-red-400"
+              rows={3}
+              placeholder="Additional notes…"
+              value={editInvNotes}
+              onChange={e => setEditInvNotes(e.target.value)}
+            />
+          </div>
+
+          {/* Actions */}
+          <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+            <Button variant="outline" onClick={() => setShowEditInvoiceModal(false)}>Cancel</Button>
+            <Button
+              className="bg-red-700 hover:bg-red-800"
+              onClick={handleSaveEditedInvoice}
+              disabled={savingEditInvoice}
+            >
+              {savingEditInvoice ? <><Loader2 className="h-4 w-4 animate-spin mr-2" />Saving…</> : "Save Changes"}
             </Button>
           </div>
         </div>
