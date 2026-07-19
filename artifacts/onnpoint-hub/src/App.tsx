@@ -49,11 +49,11 @@ const clerkAppearance = {
     colorMutedForeground: "#64748b",
     colorDanger: "#dc2626",
     colorBackground: "#ffffff",
-    colorInput: "#f8fafc",
+    colorInput: "#f1f5f9",
     colorInputForeground: "#0f172a",
-    colorNeutral: "#e2e8f0",
+    colorNeutral: "#cbd5e1",
     fontFamily: "Inter, sans-serif",
-    borderRadius: "0.5rem",
+    borderRadius: "0.375rem",
   },
   elements: {
     rootBox: "w-full flex justify-center",
@@ -66,20 +66,21 @@ const clerkAppearance = {
     socialButtonsRoot: "!hidden",
     socialButtonsBlockButtonText: "!hidden",
     socialButtonsBlockButton: "!hidden",
-    formFieldLabel: "text-slate-700 font-medium text-sm",
+    formFieldLabel: "text-slate-600 font-medium text-xs uppercase tracking-wide",
     footerActionLink: "!hidden",
     footerActionText: "!hidden",
     dividerRow: "!hidden",
     dividerText: "!hidden",
     identityPreviewEditButton: "text-red-700",
     formFieldSuccessText: "text-green-600",
-    alertText: "text-slate-700",
-    formButtonPrimary: "bg-red-700 hover:bg-red-800 text-white font-medium",
-    formFieldInput: "border-slate-200 bg-slate-50 text-slate-900 focus:border-red-500 focus:ring-red-500",
+    alertText: "text-slate-700 text-sm",
+    formButtonPrimary: "!bg-red-700 hover:!bg-red-800 !text-white !font-semibold !rounded-md !h-10",
+    formFieldInput: "!border-slate-200 !bg-slate-50 !text-slate-900 !rounded-md !h-10 focus:!border-red-500 focus:!ring-1 focus:!ring-red-500",
     dividerLine: "bg-slate-200",
-    alert: "border border-amber-200 bg-amber-50",
-    otpCodeFieldInput: "border-slate-200",
-    main: "gap-4",
+    alert: "border border-red-100 bg-red-50 rounded-md",
+    otpCodeFieldInput: "!border-slate-300 !rounded-md",
+    main: "gap-5",
+    formFieldRow: "gap-1",
   },
 };
 
@@ -111,55 +112,72 @@ function SignInPage() {
   const [, setLocation] = useLocation();
 
   return (
-    <div className="min-h-[100dvh] flex">
+    <div className="min-h-[100dvh] flex bg-slate-950">
       {/* Left brand panel */}
-      <div className="hidden lg:flex lg:w-[400px] xl:w-[460px] bg-red-800 flex-col p-10 shrink-0">
-        <img
-          src={`${basePath}/logo-onn-point.png`}
-          alt="Onn Point Civil Engineering"
-          className="h-16 w-auto brightness-0 invert"
-        />
+      <div className="hidden lg:flex lg:w-[420px] xl:w-[480px] flex-col shrink-0 relative overflow-hidden"
+        style={{ background: "linear-gradient(160deg, #0f172a 0%, #1e1e2e 100%)" }}>
+        {/* Subtle grid overlay */}
+        <div className="absolute inset-0 opacity-[0.04]"
+          style={{
+            backgroundImage: "linear-gradient(#fff 1px, transparent 1px), linear-gradient(90deg, #fff 1px, transparent 1px)",
+            backgroundSize: "40px 40px",
+          }} />
+        {/* Red accent bar at top */}
+        <div className="absolute top-0 left-0 right-0 h-1 bg-red-700" />
 
-        <div className="mt-auto">
-          <h2 className="text-white text-3xl font-bold leading-snug">
-            Civil Engineering<br />Project Management
-          </h2>
-          <p className="text-red-200 mt-3 text-sm leading-relaxed">
-            Your complete back-office platform — built specifically for Onn Point Civil Engineering Design Consultancy.
+        <div className="relative flex flex-col h-full p-10">
+          {/* Logo */}
+          <img
+            src={`${basePath}/logo-onn-point.png`}
+            alt="Onn Point Civil Engineering"
+            className="h-12 w-auto brightness-0 invert"
+          />
+
+          {/* Centre content */}
+          <div className="mt-auto mb-auto pt-16">
+            <div className="inline-flex items-center gap-2 mb-6 px-3 py-1 rounded-full border border-red-800/60 bg-red-950/40">
+              <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
+              <span className="text-red-400 text-xs font-medium tracking-wide uppercase">Staff Portal</span>
+            </div>
+            <h2 className="text-white text-[2rem] font-bold leading-tight">
+              Project Management<br />
+              <span className="text-slate-400 font-normal">for Civil Engineering</span>
+            </h2>
+            <div className="mt-8 space-y-3">
+              {FEATURES.map(f => (
+                <div key={f} className="flex items-center gap-3">
+                  <div className="w-4 h-4 rounded border border-red-700/50 bg-red-950/60 flex items-center justify-center shrink-0">
+                    <div className="w-1.5 h-1.5 rounded-sm bg-red-500" />
+                  </div>
+                  <span className="text-slate-400 text-sm">{f}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <p className="text-slate-600 text-xs mt-auto">
+            © {new Date().getFullYear()} Onn Point Civil Engineering Design Consultancy Ltd
           </p>
-          <ul className="mt-8 space-y-3">
-            {FEATURES.map(f => (
-              <li key={f} className="flex items-center gap-3 text-red-100 text-sm">
-                <span className="w-1.5 h-1.5 rounded-full bg-red-300 shrink-0" />
-                {f}
-              </li>
-            ))}
-          </ul>
         </div>
-
-        <p className="mt-10 text-red-400 text-xs">
-          © {new Date().getFullYear()} Onn Point Civil Engineering Design Consultancy Ltd
-        </p>
       </div>
 
       {/* Right form panel */}
-      <div className="flex-1 flex items-center justify-center bg-slate-50 p-6">
-        <div className="w-full max-w-sm">
+      <div className="flex-1 flex items-center justify-center p-6 bg-slate-50">
+        <div className="w-full max-w-[360px]">
 
           {/* Mobile-only logo */}
           <div className="lg:hidden mb-8 text-center">
             <img
               src={`${basePath}/logo-onn-point.png`}
               alt="Onn Point Civil Engineering"
-              className="h-14 w-auto mx-auto"
+              className="h-10 w-auto mx-auto"
             />
           </div>
 
-          <div className="mb-7">
-            <h1 className="text-2xl font-bold text-slate-900">Staff sign in</h1>
-            <p className="text-slate-500 text-sm mt-1">
-              Enter your credentials to access OnnPoint Hub
-            </p>
+          {/* Heading */}
+          <div className="mb-8">
+            <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Welcome back</h1>
+            <p className="text-slate-500 text-sm mt-1.5">Sign in to access OnnPoint Hub</p>
           </div>
 
           {/* Dev mode bypass */}
@@ -181,7 +199,7 @@ function SignInPage() {
           )}
 
           {/* Clerk sign-in widget */}
-          <div className="bg-white rounded-xl border border-slate-200 shadow-sm px-7 py-7">
+          <div className="bg-white rounded-xl border border-slate-200 shadow-sm px-6 py-6">
             {clerkPubKey ? (
               <SignIn
                 routing="path"
@@ -196,9 +214,15 @@ function SignInPage() {
             )}
           </div>
 
-          <p className="text-center text-xs text-slate-400 mt-5">
-            Contact your administrator if you need access.
-          </p>
+          {/* Members-only notice */}
+          <div className="mt-5 flex items-start gap-2.5">
+            <svg className="w-3.5 h-3.5 text-slate-400 mt-0.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 10-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 002.25-2.25v-6.75a2.25 2.25 0 00-2.25-2.25H6.75a2.25 2.25 0 00-2.25 2.25v6.75a2.25 2.25 0 002.25 2.25z" />
+            </svg>
+            <p className="text-xs text-slate-400 leading-relaxed">
+              This is a private staff portal. Access is restricted to authorised team members only. Contact your administrator to request access.
+            </p>
+          </div>
         </div>
       </div>
     </div>
