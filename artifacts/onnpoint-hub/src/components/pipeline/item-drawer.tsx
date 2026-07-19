@@ -84,7 +84,7 @@ import {
   CheckSquare, MessageSquare, Paperclip, Activity, Briefcase,
   Calendar, Plus, Trash2, Send, Clock, X, FileDown, CheckCircle2,
   Receipt, FileText, DollarSign, Loader2, MailCheck, FlaskConical, ExternalLink, Eye, Pencil,
-  Bell, Check,
+  Bell, Check, ShieldCheck,
 } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
@@ -1415,6 +1415,13 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
                       </Button>
                     </div>
                   </div>
+
+                  {(item as any).clientTrusted && (
+                    <div className="flex items-center gap-2 px-3 py-2.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-xs">
+                      <ShieldCheck className="h-4 w-4 text-amber-600 shrink-0" />
+                      <span><strong>Trusted client</strong> — design package may be released before payment is received.</span>
+                    </div>
+                  )}
 
                   {invoicesLoading ? (
                     <div className="flex items-center justify-center py-10"><Loader2 className="h-5 w-5 animate-spin text-slate-400" /></div>

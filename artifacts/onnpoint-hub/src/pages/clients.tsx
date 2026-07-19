@@ -8,8 +8,21 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { Plus, MoreHorizontal, Edit, Trash2 } from "lucide-react";
+import { Switch } from "@/components/ui/switch";
+import { Plus, MoreHorizontal, Edit, Trash2, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
+
+const API = import.meta.env.VITE_API_URL ?? "";
+
+type Client = {
+  id: number;
+  name: string;
+  company?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  address?: string | null;
+  trusted: boolean;
+};
 
 type ClientForm = {
   name: string;
@@ -17,9 +30,10 @@ type ClientForm = {
   email: string;
   phone: string;
   address: string;
+  trusted: boolean;
 };
 
-const emptyForm: ClientForm = { name: "", company: "", email: "", phone: "", address: "" };
+const emptyForm: ClientForm = { name: "", company: "", email: "", phone: "", address: "", trusted: false };
 
 export default function ClientsPage() {
   const queryClient = useQueryClient();
@@ -39,7 +53,7 @@ export default function ClientsPage() {
     setDialogOpen(true);
   }
 
-  function openEdit(client: { id: number; name: string; company?: string | null; email?: string | null; phone?: string | null; address?: string | null }) {
+  function openEdit(client: Client) {
     setEditingId(client.id);
     setForm({
       name: client.name || "",
@@ -47,6 +61,7 @@ export default function ClientsPage() {
       email: client.email || "",
       phone: client.phone || "",
       address: client.address || "",
+      trusted: client.trusted ?? false,
     });
     setDialogOpen(true);
   }
@@ -67,6 +82,21 @@ export default function ClientsPage() {
     }
   }
 
+  async function handleToggleTrusted(client: Client) {
+    try {
+      await fetch(`${API}/api/clients/${client.id}`, {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ trusted: !client.trusted }),
+      });
+      await queryClient.invalidateQueries({ queryKey: ["listClients"] });
+      toast.success(client.trusted ? `${client.name} is no longer trusted` : `${client.name} marked as trusted`);
+    } catch {
+      toast.error("Failed to update trust status");
+    }
+  }
+
   async function handleDelete(id: number) {
     if (!confirm("Delete this client? This cannot be undone.")) return;
     try {
@@ -78,7 +108,7 @@ export default function ClientsPage() {
     }
   }
 
-  function set(field: keyof ClientForm) {
+  function set(field: keyof Omit<ClientForm, "trusted">) {
     return (e: React.ChangeEvent<HTMLInputElement>) => setForm(f => ({ ...f, [field]: e.target.value }));
   }
 
@@ -86,7 +116,10 @@ export default function ClientsPage() {
     <AppShell>
       <div className="grid gap-6">
         <div className="flex items-center justify-between">
-          <h1 className="text-2xl font-bold text-slate-900">Clients</h1>
+          <div>
+            <h1 className="text-2xl font-bold text-slate-900">Clients</h1>
+            <p className="text-sm text-slate-500 mt-0.5">Trusted clients can receive design packages before payment</p>
+          </div>
           <Button className="bg-red-700 hover:bg-red-800" onClick={openAdd}>
             <Plus className="mr-2 h-4 w-4" /> Add Client
           </Button>
@@ -100,21 +133,41 @@ export default function ClientsPage() {
                 <TableHead>Company</TableHead>
                 <TableHead>Email</TableHead>
                 <TableHead>Phone</TableHead>
+                <TableHead className="text-center">Trusted</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {isLoading ? (
                 <TableRow>
-                  <TableCell colSpan={5} className="text-center py-8 text-slate-500">Loading clients...</TableCell>
+                  <TableCell colSpan={6} className="text-center py-8 text-slate-500">Loading clients...</TableCell>
                 </TableRow>
               ) : clients && clients.length > 0 ? (
-                clients.map(client => (
+                (clients as unknown as Client[]).map(client => (
                   <TableRow key={client.id}>
-                    <TableCell className="font-medium">{client.name}</TableCell>
+                    <TableCell className="font-medium">
+                      <div className="flex items-center gap-2">
+                        {client.name}
+                        {client.trusted && (
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-700 border border-amber-200">
+                            <ShieldCheck className="h-2.5 w-2.5" /> Trusted
+                          </span>
+                        )}
+                      </div>
+                    </TableCell>
                     <TableCell>{client.company || '-'}</TableCell>
                     <TableCell>{client.email || '-'}</TableCell>
                     <TableCell>{client.phone || '-'}</TableCell>
+                    <TableCell className="text-center">
+                      <button
+                        onClick={() => handleToggleTrusted(client)}
+                        title={client.trusted ? "Remove trusted status" : "Mark as trusted"}
+                        className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium transition-colors ${client.trusted ? "bg-amber-100 text-amber-700 hover:bg-amber-200" : "bg-slate-100 text-slate-400 hover:bg-slate-200 hover:text-slate-600"}`}
+                      >
+                        <ShieldCheck className="h-3.5 w-3.5" />
+                        {client.trusted ? "Yes" : "No"}
+                      </button>
+                    </TableCell>
                     <TableCell className="text-right">
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
@@ -126,6 +179,12 @@ export default function ClientsPage() {
                           <DropdownMenuItem onClick={() => openEdit(client)}>
                             <Edit className="mr-2 h-4 w-4" /> Edit
                           </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onClick={() => handleToggleTrusted(client)}
+                          >
+                            <ShieldCheck className="mr-2 h-4 w-4" />
+                            {client.trusted ? "Remove trusted" : "Mark as trusted"}
+                          </DropdownMenuItem>
                           <DropdownMenuItem className="text-red-600 focus:text-red-600" onClick={() => handleDelete(client.id)}>
                             <Trash2 className="mr-2 h-4 w-4" /> Delete
                           </DropdownMenuItem>
@@ -136,7 +195,7 @@ export default function ClientsPage() {
                 ))
               ) : (
                 <TableRow>
-                  <TableCell colSpan={5} className="text-center py-8 text-slate-500">No clients yet — click Add Client to get started</TableCell>
+                  <TableCell colSpan={6} className="text-center py-8 text-slate-500">No clients yet — click Add Client to get started</TableCell>
                 </TableRow>
               )}
             </TableBody>
@@ -172,6 +231,19 @@ export default function ClientsPage() {
             <div className="grid gap-1.5">
               <Label>Address</Label>
               <Input value={form.address} onChange={set("address")} placeholder="Street, City, Postcode" />
+            </div>
+            <div className="flex items-center justify-between rounded-lg border border-amber-200 bg-amber-50 px-4 py-3">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="h-4 w-4 text-amber-600" />
+                <div>
+                  <p className="text-sm font-medium text-amber-900">Trusted Client</p>
+                  <p className="text-xs text-amber-700">Can receive design packages before payment</p>
+                </div>
+              </div>
+              <Switch
+                checked={form.trusted}
+                onCheckedChange={v => setForm(f => ({ ...f, trusted: v }))}
+              />
             </div>
           </div>
           <DialogFooter>

@@ -57,6 +57,7 @@ async function buildItemRow(item: typeof itemsTable.$inferSelect) {
     stageColor: stage?.color ?? null,
     boardType: stage?.boardType ?? null,
     clientName: client?.name ?? null,
+    clientTrusted: client?.trusted ?? false,
     sourceRefNumber: sourceItem?.refNumber ?? null,
     assignees: assigneeMembers,
     serviceNames: itemServiceRows.map(s => s.serviceName ?? ""),
