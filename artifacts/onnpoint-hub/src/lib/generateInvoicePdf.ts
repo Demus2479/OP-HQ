@@ -54,11 +54,38 @@ export function generateInvoicePdf(data: InvoicePdfData): jsPDF {
   const slate200 = [226, 232, 240] as [number, number, number];
   const white = [255, 255, 255] as [number, number, number];
 
+  const FOOTER_H = 20;
+
   function checkY(needed = 20) {
-    if (y + needed > PH - 18) {
+    if (y + needed > PH - FOOTER_H) {
       doc.addPage();
       y = 18;
     }
+  }
+
+  function drawFooter(pageNum: number, totalPages: number) {
+    const lineY = PH - 18;
+    doc.setDrawColor(...red);
+    doc.setLineWidth(0.7);
+    doc.line(margin, lineY, W - margin, lineY);
+
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(8);
+    doc.setTextColor(...slate600);
+
+    const line1 = [
+      data.companyPhone,
+      data.companyAddress?.split(/[,\n]/).map(p => p.trim()).filter(Boolean).join(", "),
+      data.companyWebsite,
+    ].filter(Boolean).join("   -   ");
+    if (line1) doc.text(line1, W / 2, lineY + 4.5, { align: "center" });
+
+    const line2Left = [
+      data.legalEntityName || data.companyName,
+      data.vatNumber ? `VAT No: ${data.vatNumber}` : null,
+    ].filter(Boolean).join("   -   ");
+    if (line2Left) doc.text(line2Left, W / 2, lineY + 8.5, { align: "center" });
+    doc.text(`Page ${pageNum} of ${totalPages}`, W - margin, lineY + 8.5, { align: "right" });
   }
 
   // === HEADER ===
@@ -303,20 +330,12 @@ export function generateInvoicePdf(data: InvoicePdfData): jsPDF {
     doc.text(blines, margin, y); y += blines.length * 4 + 4;
   }
 
-  // === FOOTER ===
+  // === FOOTER — stamp every page ===
   const totalPages = (doc as unknown as { internal: { getNumberOfPages: () => number } }).internal.getNumberOfPages();
-  doc.setPage(totalPages);
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(7.5);
-  doc.setTextColor(...slate400);
-  if (data.vatNumber) {
-    doc.text(`VAT No: ${data.vatNumber}`, margin, 289);
+  for (let p = 1; p <= totalPages; p++) {
+    doc.setPage(p);
+    drawFooter(p, totalPages);
   }
-  const legalSuffix = data.legalEntityName ? ` · Trading name of ${data.legalEntityName}` : "";
-  const footerParts = [data.companyName, data.companyAddress?.split(/[,\n]/)[0]?.trim(), data.companyPhone, data.companyEmail, data.companyWebsite]
-    .filter(Boolean).join(" · ") + legalSuffix;
-  const flines = doc.splitTextToSize(footerParts.trim().replace(/\s*·\s*·\s*/g, " · "), contentW);
-  doc.text(flines, W / 2, 293, { align: "center" });
 
   return doc;
 }
