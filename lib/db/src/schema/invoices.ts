@@ -17,6 +17,7 @@ export const invoicesTable = pgTable("invoices", {
   paymentTerms: text("payment_terms"),
   lineItems: json("line_items"),
   vatAmount: numeric("vat_amount", { precision: 12, scale: 2 }),
+  purchaseOrderNo: text("purchase_order_no"),
   pdfPath: text("pdf_path"),
   sentAt: timestamp("sent_at"),
   viewedAt: timestamp("viewed_at"),

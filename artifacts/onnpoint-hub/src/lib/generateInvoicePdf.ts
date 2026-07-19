@@ -19,6 +19,7 @@ export interface InvoicePdfData {
   clientAddress?: string;
   projectTitle?: string;
   siteAddress?: string;
+  purchaseOrderNo?: string;
   lineItems: InvoiceLineItem[];
   notes?: string;
   paymentTerms?: string;
@@ -163,14 +164,15 @@ export function generateInvoicePdf(data: InvoicePdfData): jsPDF {
   doc.setFontSize(10);
   doc.text(`£${amountDue.toLocaleString("en-GB", { minimumFractionDigits: 2 })}`, col4X, y, { align: "right" });
 
-  // Due Date + Reference labels (second row)
+  // Due Date + Reference + P.O. Number labels (second row)
   let refY = y + 10;
   doc.setFont("helvetica", "bold");
   doc.setFontSize(8);
   doc.setTextColor(...slate400);
   doc.text("Due Date", col2X, refY);
   const refVal = data.siteAddress || data.projectTitle;
-  if (refVal) doc.text("Reference", col3X, refY);
+  if (refVal) doc.text("Site / Reference", col3X, refY);
+  if (data.purchaseOrderNo) doc.text("P.O. Number", col4X, refY, { align: "right" });
   refY += 5;
 
   // Due Date value
@@ -186,6 +188,13 @@ export function generateInvoicePdf(data: InvoicePdfData): jsPDF {
   if (refVal) {
     const refLines = doc.splitTextToSize(refVal, 68);
     doc.text(refLines, col3X, refY); refY += refLines.length * 4.5;
+  }
+
+  // P.O. Number value
+  if (data.purchaseOrderNo) {
+    doc.setFont("helvetica", "bold");
+    doc.text(data.purchaseOrderNo, col4X, refY - (refVal ? (doc.splitTextToSize(refVal, 68).length * 4.5) : 0), { align: "right" });
+    doc.setFont("helvetica", "normal");
   }
 
   y = Math.max(clientY, refY) + 8;

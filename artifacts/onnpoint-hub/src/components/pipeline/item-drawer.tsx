@@ -125,6 +125,8 @@ interface InvoiceRecord {
   notes: string | null;
   paymentTerms: string | null;
   clientId: number | null;
+  purchaseOrderNo: string | null;
+  siteAddress: string | null;
   pdfPath: string | null;
   sentAt: string | null;
   viewedAt: string | null;
@@ -615,6 +617,8 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
       clientEmail: client?.email ?? undefined,
       clientAddress: client?.address ?? undefined,
       projectTitle: item?.title,
+      siteAddress: invoice.siteAddress ?? item?.siteAddress ?? undefined,
+      purchaseOrderNo: invoice.purchaseOrderNo ?? undefined,
       lineItems: invoice.lineItems ?? [],
       subtotal: invoice.subtotal ?? 0,
       vatAmount: invoice.vatAmount ?? 0,

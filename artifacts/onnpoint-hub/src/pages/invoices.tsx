@@ -47,6 +47,7 @@ type InvoiceFormState = {
   clientId: string;
   issueDate: string;
   dueDate: string;
+  purchaseOrderNo: string;
   notes: string;
   paymentTerms: string;
   vatRate: string;
@@ -57,6 +58,7 @@ const BLANK_FORM: InvoiceFormState = {
   clientId: "",
   issueDate: new Date().toISOString().split("T")[0],
   dueDate: "",
+  purchaseOrderNo: "",
   notes: "",
   paymentTerms: "Payment due within 30 days of invoice date.",
   vatRate: "20",
@@ -176,6 +178,10 @@ function InvoiceForm({
           <Label>Due Date</Label>
           <Input type="date" value={form.dueDate} onChange={e => setForm(f => ({ ...f, dueDate: e.target.value }))} />
         </div>
+      </div>
+      <div className="grid gap-1.5">
+        <Label>Purchase Order No. <span className="text-slate-400 font-normal text-xs">(optional — appears on invoice if entered)</span></Label>
+        <Input placeholder="e.g. PO-12345" value={form.purchaseOrderNo} onChange={e => setForm(f => ({ ...f, purchaseOrderNo: e.target.value }))} />
       </div>
 
       <div>
@@ -299,6 +305,7 @@ export default function InvoicesPage() {
           dueDate: createForm.dueDate || null,
           notes: createForm.notes || null,
           paymentTerms: createForm.paymentTerms || null,
+          purchaseOrderNo: createForm.purchaseOrderNo || null,
           vatRate: Number(createForm.vatRate),
           lineItems,
           invoiceNumber: "",
@@ -327,9 +334,10 @@ export default function InvoicesPage() {
           dueDate: editForm.dueDate || null,
           notes: editForm.notes || null,
           paymentTerms: editForm.paymentTerms || null,
+          purchaseOrderNo: editForm.purchaseOrderNo || null,
           vatRate: Number(editForm.vatRate),
           lineItems,
-        },
+        } as Parameters<typeof updateInvoice.mutateAsync>[0]["data"],
       });
       invalidate();
       toast.success("Invoice updated");
@@ -342,10 +350,12 @@ export default function InvoicesPage() {
   function openEdit() {
     if (!selectedInvoice) return;
     const li = (selectedInvoice.lineItems as Array<{ description: string; subDescription?: string; qty: number; unitPrice: number }> | null) ?? [];
+    const invAny = selectedInvoice as Record<string, unknown>;
     setEditForm({
       clientId: selectedInvoice.clientId ? String(selectedInvoice.clientId) : "",
       issueDate: selectedInvoice.issueDate ? selectedInvoice.issueDate.toString().split("T")[0] : "",
       dueDate: selectedInvoice.dueDate ? selectedInvoice.dueDate.toString().split("T")[0] : "",
+      purchaseOrderNo: (invAny.purchaseOrderNo as string | null) ?? "",
       notes: selectedInvoice.notes ?? "",
       paymentTerms: selectedInvoice.paymentTerms ?? "",
       vatRate: String(selectedInvoice.vatRate ?? 20),
@@ -396,6 +406,7 @@ export default function InvoicesPage() {
       const settingsAny = settings as unknown as Record<string, string | undefined>;
       const logoDataUrl = settings?.logoUrl ? await fetchLogoDataUrl(settings.logoUrl, API) : undefined;
       const lineItems = (inv.lineItems as Array<{ description: string; subDescription?: string; qty: number; unitPrice: number; lineTotal: number }> | null) ?? [];
+      const invAny = inv as Record<string, unknown>;
       const pdf = generateInvoicePdf({
         invoiceNumber: inv.invoiceNumber,
         issueDate: inv.issueDate ?? undefined,
@@ -404,6 +415,8 @@ export default function InvoicesPage() {
         clientCompany: selectedClient?.company ?? undefined,
         clientEmail: selectedClient?.email ?? undefined,
         clientAddress: selectedClient?.address ?? undefined,
+        siteAddress: (invAny.siteAddress as string | null) ?? undefined,
+        purchaseOrderNo: (invAny.purchaseOrderNo as string | null) ?? undefined,
         lineItems,
         subtotal: Number(inv.subtotal ?? 0),
         vatRate: Number(inv.vatRate ?? 20),

@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
 import { invoicesTable, clientsTable, itemsTable, settingsTable, activityTable } from "@workspace/db";
-import { eq, desc, and } from "drizzle-orm";
+import { eq, desc, and, inArray } from "drizzle-orm";
 import { ObjectStorageService } from "../lib/objectStorage";
 
 const router = Router();
@@ -41,15 +41,24 @@ async function fetchObjectAsBase64(objectPath: string): Promise<string | null> {
   }
 }
 
-function enrichInvoice(inv: typeof invoicesTable.$inferSelect & Record<string, unknown>) {
+function enrichInvoice(inv: typeof invoicesTable.$inferSelect & Record<string, unknown>, siteAddress?: string | null) {
   return {
     ...inv,
+    siteAddress: siteAddress ?? null,
     subtotal: inv.subtotal ? Number(inv.subtotal) : null,
     vatRate: inv.vatRate ? Number(inv.vatRate) : null,
     vatAmount: inv.vatAmount ? Number(inv.vatAmount) : null,
     total: inv.total ? Number(inv.total) : null,
     lineItems: inv.lineItems as object[] | null,
   };
+}
+
+async function getSiteAddressMap(invs: Array<{ itemId: number | null }>) {
+  const itemIds = [...new Set(invs.filter(i => i.itemId).map(i => i.itemId!))] as number[];
+  if (itemIds.length === 0) return {} as Record<number, string | null>;
+  const items = await db.select({ id: itemsTable.id, siteAddress: itemsTable.siteAddress })
+    .from(itemsTable).where(inArray(itemsTable.id, itemIds));
+  return Object.fromEntries(items.map(i => [i.id, i.siteAddress])) as Record<number, string | null>;
 }
 
 // List all invoices (optional filters)
@@ -63,7 +72,8 @@ router.get("/invoices", async (req, res) => {
       ? db.select().from(invoicesTable).where(and(...conditions))
       : db.select().from(invoicesTable))
       .orderBy(desc(invoicesTable.createdAt));
-    res.json(invs.map(enrichInvoice));
+    const saMap = await getSiteAddressMap(invs);
+    res.json(invs.map(inv => enrichInvoice(inv as typeof inv & Record<string, unknown>, saMap[inv.itemId ?? 0])));
   } catch {
     res.status(500).json({ error: "Failed to list invoices" });
   }
@@ -77,7 +87,8 @@ router.get("/items/:id/invoices", async (req, res) => {
       .from(invoicesTable)
       .where(eq(invoicesTable.itemId, Number(req.params.id)))
       .orderBy(desc(invoicesTable.createdAt));
-    res.json(invs.map(enrichInvoice));
+    const saMap = await getSiteAddressMap(invs);
+    res.json(invs.map(inv => enrichInvoice(inv as typeof inv & Record<string, unknown>, saMap[inv.itemId ?? 0])));
   } catch {
     res.status(500).json({ error: "Failed to list invoices" });
   }
@@ -88,7 +99,8 @@ router.get("/invoices/:id", async (req, res) => {
   try {
     const [inv] = await db.select().from(invoicesTable).where(eq(invoicesTable.id, Number(req.params.id)));
     if (!inv) return res.status(404).json({ error: "Invoice not found" });
-    res.json(enrichInvoice(inv as typeof inv & Record<string, unknown>));
+    const saMap = await getSiteAddressMap([inv]);
+    res.json(enrichInvoice(inv as typeof inv & Record<string, unknown>, saMap[inv.itemId ?? 0]));
   } catch {
     res.status(500).json({ error: "Failed to get invoice" });
   }
