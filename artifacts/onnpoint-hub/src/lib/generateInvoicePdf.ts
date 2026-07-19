@@ -110,25 +110,11 @@ export function generateInvoicePdf(data: InvoicePdfData): jsPDF {
     doc.text(data.companyName || "Onn Point Civil Engineering", margin, 22);
   }
 
-  // Company details — right aligned
-  let cy = 10;
-  if (data.companyPhone) {
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(8.5);
-    doc.setTextColor(...slate600);
-    doc.text(data.companyPhone, W - margin, cy, { align: "right" }); cy += 4.2;
-  }
-  if (data.companyAddress) {
-    const parts = data.companyAddress.split(/[,\n]/).map(p => p.trim()).filter(Boolean);
-    doc.setFontSize(8.5);
-    doc.setTextColor(...slate600);
-    parts.forEach(part => { doc.text(part, W - margin, cy, { align: "right" }); cy += 4.2; });
-  }
-  if (data.vatNumber) {
-    doc.setFontSize(8);
-    doc.setTextColor(...slate400);
-    doc.text(`Vat No: ${data.vatNumber}`, W - margin, cy, { align: "right" });
-  }
+  // "INVOICE" label — right aligned
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(22);
+  doc.setTextColor(...red);
+  doc.text("INVOICE", W - margin, 30, { align: "right" });
 
   y = 60;
 
