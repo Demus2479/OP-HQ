@@ -321,6 +321,11 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
   const [sendingInvoiceId, setSendingInvoiceId] = useState<number | null>(null);
   const [markingViewedId, setMarkingViewedId] = useState<number | null>(null);
   const [markingPaidId, setMarkingPaidId] = useState<number | null>(null);
+  const [showMarkPaidModal, setShowMarkPaidModal] = useState(false);
+  const [markPaidInvoiceId, setMarkPaidInvoiceId] = useState<number | null>(null);
+  const [markPaidDate, setMarkPaidDate] = useState("");
+  const [markPaidMethod, setMarkPaidMethod] = useState("");
+  const [markPaidNotes, setMarkPaidNotes] = useState("");
   const [deletingInvoiceId, setDeletingInvoiceId] = useState<number | null>(null);
   const [showEditInvoiceModal, setShowEditInvoiceModal] = useState(false);
   const [editingInvoice, setEditingInvoice] = useState<InvoiceRecord | null>(null);
@@ -777,12 +782,29 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
     finally { setMarkingViewedId(null); }
   }
 
-  async function handleMarkPaid(invoiceId: number) {
-    if (markingPaidId) return;
-    setMarkingPaidId(invoiceId);
+  function openMarkPaidModal(invoiceId: number) {
+    setMarkPaidInvoiceId(invoiceId);
+    setMarkPaidDate(new Date().toISOString().slice(0, 10));
+    setMarkPaidMethod("");
+    setMarkPaidNotes("");
+    setShowMarkPaidModal(true);
+  }
+
+  async function handleMarkPaid() {
+    if (!markPaidInvoiceId || markingPaidId) return;
+    setMarkingPaidId(markPaidInvoiceId);
     try {
-      await fetch(`${API}/api/invoices/${invoiceId}/mark-paid`, { method: "PATCH" });
+      await fetch(`${API}/api/invoices/${markPaidInvoiceId}/mark-paid`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          paidAt: markPaidDate ? new Date(markPaidDate).toISOString() : undefined,
+          paymentMethod: markPaidMethod || undefined,
+          paymentNotes: markPaidNotes || undefined,
+        }),
+      });
       toast.success("Invoice marked as paid");
+      setShowMarkPaidModal(false);
       refetchInvoices();
     } catch { toast.error("Failed to mark as paid"); }
     finally { setMarkingPaidId(null); }
@@ -1461,11 +1483,10 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
                                   variant="outline"
                                   size="sm"
                                   className="h-7 text-xs gap-1 text-green-700 border-green-200 hover:bg-green-50"
-                                  disabled={markingPaidId === inv.id}
-                                  onClick={() => handleMarkPaid(inv.id)}
+                                  onClick={() => openMarkPaidModal(inv.id)}
                                 >
-                                  {markingPaidId === inv.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <DollarSign className="h-3 w-3" />}
-                                  {markingPaidId === inv.id ? "Saving…" : "Mark Paid"}
+                                  <DollarSign className="h-3 w-3" />
+                                  Mark Paid
                                 </Button>
                               )}
                               {inv.status !== "paid" && inv.status !== "void" && (
@@ -2382,6 +2403,67 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
         </div>
       </DialogContent>
     </Dialog>
+    {/* Mark as Paid Modal */}
+    <Dialog open={showMarkPaidModal} onOpenChange={setShowMarkPaidModal}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <DollarSign className="h-5 w-5 text-green-600" /> Record Payment
+          </DialogTitle>
+        </DialogHeader>
+        <div className="space-y-4 pt-2">
+          <div className="space-y-1.5">
+            <label className="text-sm font-medium text-slate-700">Payment Date</label>
+            <input
+              type="date"
+              value={markPaidDate}
+              onChange={e => setMarkPaidDate(e.target.value)}
+              className="w-full rounded-md border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <label className="text-sm font-medium text-slate-700">Payment Method</label>
+            <select
+              value={markPaidMethod}
+              onChange={e => setMarkPaidMethod(e.target.value)}
+              className="w-full rounded-md border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500 bg-white"
+            >
+              <option value="">— Select method —</option>
+              <option value="Bank Transfer">Bank Transfer</option>
+              <option value="BACS">BACS</option>
+              <option value="Cheque">Cheque</option>
+              <option value="Card">Card</option>
+              <option value="Cash">Cash</option>
+              <option value="Stripe">Stripe (Online)</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+          <div className="space-y-1.5">
+            <label className="text-sm font-medium text-slate-700">Notes <span className="text-slate-400 font-normal">(optional)</span></label>
+            <textarea
+              value={markPaidNotes}
+              onChange={e => setMarkPaidNotes(e.target.value)}
+              rows={3}
+              placeholder="e.g. Reference number, any additional details…"
+              className="w-full rounded-md border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500 resize-none"
+            />
+          </div>
+        </div>
+        <div className="flex justify-end gap-2 pt-2">
+          <Button variant="outline" size="sm" onClick={() => setShowMarkPaidModal(false)}>Cancel</Button>
+          <Button
+            size="sm"
+            className="bg-green-600 hover:bg-green-700 text-white gap-1.5"
+            disabled={!!markingPaidId}
+            onClick={handleMarkPaid}
+          >
+            {markingPaidId ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <DollarSign className="h-3.5 w-3.5" />}
+            {markingPaidId ? "Saving…" : "Confirm Payment"}
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+
     {/* Edit Invoice Modal */}
     <Dialog open={showEditInvoiceModal} onOpenChange={setShowEditInvoiceModal}>
       <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">

@@ -329,16 +329,28 @@ router.patch("/invoices/:id/mark-viewed", async (req, res) => {
 router.patch("/invoices/:id/mark-paid", async (req, res) => {
   try {
     const id = Number(req.params.id);
+    const { paidAt, paymentMethod, paymentNotes } = req.body as {
+      paidAt?: string;
+      paymentMethod?: string;
+      paymentNotes?: string;
+    };
     const [inv] = await db
       .update(invoicesTable)
-      .set({ status: "paid", paidAt: new Date(), updatedAt: new Date() })
+      .set({
+        status: "paid",
+        paidAt: paidAt ? new Date(paidAt) : new Date(),
+        paymentMethod: paymentMethod ?? null,
+        paymentNotes: paymentNotes ?? null,
+        updatedAt: new Date(),
+      })
       .where(eq(invoicesTable.id, id))
       .returning();
     if (!inv) return res.status(404).json({ error: "Invoice not found" });
     if (inv.itemId) {
+      const methodNote = paymentMethod ? ` via ${paymentMethod}` : "";
       await db.insert(activityTable).values({
         type: "invoice_paid",
-        description: `Invoice ${inv.invoiceNumber} marked as paid`,
+        description: `Invoice ${inv.invoiceNumber} marked as paid${methodNote}`,
         itemId: inv.itemId,
       });
     }

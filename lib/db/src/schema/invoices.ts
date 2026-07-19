@@ -25,6 +25,8 @@ export const invoicesTable = pgTable("invoices", {
   sentAt: timestamp("sent_at"),
   viewedAt: timestamp("viewed_at"),
   paidAt: timestamp("paid_at"),
+  paymentMethod: text("payment_method"),
+  paymentNotes: text("payment_notes"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
