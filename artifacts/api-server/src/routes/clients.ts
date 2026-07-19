@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
-import { clientsTable, itemsTable, stagesTable } from "@workspace/db";
+import { clientsTable, itemsTable, invoicesTable, appointmentsTable, stagesTable } from "@workspace/db";
 import { eq, like, or, sql } from "drizzle-orm";
 
 const router = Router();
@@ -55,8 +55,13 @@ router.patch("/clients/:id", async (req, res) => {
 });
 
 router.delete("/clients/:id", async (req, res) => {
+  const clientId = Number(req.params.id);
   try {
-    await db.delete(clientsTable).where(eq(clientsTable.id, Number(req.params.id)));
+    // Unlink from items, invoices, and appointments before deleting
+    await db.update(itemsTable).set({ clientId: null }).where(eq(itemsTable.clientId, clientId));
+    await db.update(invoicesTable).set({ clientId: null }).where(eq(invoicesTable.clientId, clientId));
+    await db.update(appointmentsTable).set({ clientId: null }).where(eq(appointmentsTable.clientId, clientId));
+    await db.delete(clientsTable).where(eq(clientsTable.id, clientId));
     res.status(204).send();
   } catch (err) {
     res.status(500).json({ error: "Failed to delete client" });

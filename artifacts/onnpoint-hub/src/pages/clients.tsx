@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Plus, MoreHorizontal, Edit, Trash2 } from "lucide-react";
+import { toast } from "sonner";
 
 type ClientForm = {
   name: string;
@@ -68,8 +69,13 @@ export default function ClientsPage() {
 
   async function handleDelete(id: number) {
     if (!confirm("Delete this client? This cannot be undone.")) return;
-    await deleteClient.mutateAsync({ id });
-    await queryClient.invalidateQueries({ queryKey: ["listClients"] });
+    try {
+      await deleteClient.mutateAsync({ id });
+      await queryClient.invalidateQueries({ queryKey: ["listClients"] });
+      toast.success("Client deleted");
+    } catch {
+      toast.error("Failed to delete client");
+    }
   }
 
   function set(field: keyof ClientForm) {
