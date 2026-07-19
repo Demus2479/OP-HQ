@@ -1,13 +1,13 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import {
-  useGetItem, useUpdateItem, useMoveItem, useListStages, useListClients,
+  useGetItem, useUpdateItem, useMoveItem, useListStages, useListClients, useCreateClient,
   useListSubtasks, useCreateSubtask, useUpdateSubtask, useDeleteSubtask,
   useListComments, useCreateComment, useDeleteComment,
   useListItemAttachments, useListActivity,
   useListTeamMembers, useGetItemAssignees, useSetItemAssignees,
   getGetItemQueryKey, getListSubtasksQueryKey, getListCommentsQueryKey,
   getListItemAttachmentsQueryKey, getListActivityQueryKey, getListItemsQueryKey,
-  getGetItemAssigneesQueryKey,
+  getGetItemAssigneesQueryKey, getListClientsQueryKey,
 } from "@workspace/api-client-react";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
 import { useLocation } from "wouter";
@@ -238,6 +238,35 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
   });
   const { data: stages } = useListStages();
   const { data: clients } = useListClients();
+  const createClient = useCreateClient();
+  const [showNewClientInline, setShowNewClientInline] = useState(false);
+  const [newClientForm, setNewClientForm] = useState({ name: "", company: "", email: "", phone: "", address: "" });
+  const [savingNewClient, setSavingNewClient] = useState(false);
+
+  async function handleSaveNewClientInline() {
+    if (!newClientForm.name.trim()) { toast.error("Client name is required"); return; }
+    setSavingNewClient(true);
+    try {
+      const created = await createClient.mutateAsync({
+        data: {
+          name: newClientForm.name.trim(),
+          company: newClientForm.company.trim() || null,
+          email: newClientForm.email.trim() || null,
+          phone: newClientForm.phone.trim() || null,
+          address: newClientForm.address.trim() || null,
+        },
+      });
+      queryClient.invalidateQueries({ queryKey: getListClientsQueryKey() });
+      handleFieldChange("clientId", created.id);
+      setShowNewClientInline(false);
+      setNewClientForm({ name: "", company: "", email: "", phone: "", address: "" });
+      toast.success(`Client "${created.name}" created and linked`);
+    } catch {
+      toast.error("Failed to create client");
+    } finally {
+      setSavingNewClient(false);
+    }
+  }
   const { data: teamMembers } = useListTeamMembers();
   const { data: subtasks } = useListSubtasks(itemId!, {
     query: { enabled: !!itemId, queryKey: getListSubtasksQueryKey(itemId!) },
@@ -973,6 +1002,8 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
                                 value={selectValue}
                                 onValueChange={v => {
                                   if (v === "__contact__") return;
+                                  if (v === "__create__") { setShowNewClientInline(true); return; }
+                                  setShowNewClientInline(false);
                                   handleFieldChange("clientId", v ? Number(v) : null);
                                 }}
                               >
@@ -981,8 +1012,29 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
                                   <SelectItem value="">None</SelectItem>
                                   {contactName && (<SelectItem value="__contact__">{contactName}</SelectItem>)}
                                   {clients?.map(c => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}
+                                  <div className="border-t border-slate-100 mt-1 pt-1">
+                                    <SelectItem value="__create__" className="text-red-700 font-medium">
+                                      <span className="flex items-center gap-1.5"><Plus className="h-3.5 w-3.5" />Create new client…</span>
+                                    </SelectItem>
+                                  </div>
                                 </SelectContent>
                               </Select>
+                              {showNewClientInline && (
+                                <div className="mt-1 rounded-lg border border-red-200 bg-red-50 p-3 space-y-2">
+                                  <div className="flex items-center justify-between">
+                                    <p className="text-xs font-semibold text-red-800">New Client</p>
+                                    <button onClick={() => { setShowNewClientInline(false); setNewClientForm({ name: "", company: "", email: "", phone: "", address: "" }); }} className="text-slate-400 hover:text-slate-600"><X className="h-3.5 w-3.5" /></button>
+                                  </div>
+                                  <Input className="h-7 text-sm bg-white" placeholder="Name *" value={newClientForm.name} onChange={e => setNewClientForm(f => ({ ...f, name: e.target.value }))} />
+                                  <Input className="h-7 text-sm bg-white" placeholder="Company" value={newClientForm.company} onChange={e => setNewClientForm(f => ({ ...f, company: e.target.value }))} />
+                                  <Input className="h-7 text-sm bg-white" placeholder="Email" type="email" value={newClientForm.email} onChange={e => setNewClientForm(f => ({ ...f, email: e.target.value }))} />
+                                  <Input className="h-7 text-sm bg-white" placeholder="Phone" value={newClientForm.phone} onChange={e => setNewClientForm(f => ({ ...f, phone: e.target.value }))} />
+                                  <Input className="h-7 text-sm bg-white" placeholder="Address" value={newClientForm.address} onChange={e => setNewClientForm(f => ({ ...f, address: e.target.value }))} />
+                                  <Button size="sm" className="w-full h-7 bg-red-700 hover:bg-red-800 text-xs" onClick={handleSaveNewClientInline} disabled={savingNewClient}>
+                                    {savingNewClient ? <><Loader2 className="h-3 w-3 mr-1 animate-spin" />Saving…</> : "Save & Link Client"}
+                                  </Button>
+                                </div>
+                              )}
                             </>
                           );
                         })()}
