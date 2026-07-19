@@ -1,4 +1,5 @@
 import { Router } from "express";
+import Stripe from "stripe";
 import { db } from "@workspace/db";
 import { invoicesTable, clientsTable, itemsTable, settingsTable, activityTable } from "@workspace/db";
 import { eq, desc, and, inArray } from "drizzle-orm";
@@ -402,6 +403,58 @@ router.post("/invoices/:id/send", async (req, res) => {
     const vatAmountFormatted = `£${Number(invoice.vatAmount || 0).toLocaleString("en-GB", { minimumFractionDigits: 2 })}`;
     const vatRate = Number(invoice.vatRate ?? 20);
 
+    // Try to create a Stripe checkout session so we can embed a pay button
+    let stripeCheckoutUrl: string | null = null;
+    const stripeKey = process.env.STRIPE_SECRET_KEY;
+    const totalAmount = Number(invoice.total || 0);
+    if (stripeKey && totalAmount > 0) {
+      try {
+        const stripe = new Stripe(stripeKey, { apiVersion: "2025-06-30.basil" });
+        const totalPence = Math.round(totalAmount * 100);
+        const description = [`Invoice ${invoice.invoiceNumber}`, siteAddress, invoice.paymentTerms].filter(Boolean).join(" — ");
+        const session = await stripe.checkout.sessions.create({
+          payment_method_types: ["card"],
+          mode: "payment",
+          customer_email: client.email,
+          line_items: [{
+            price_data: {
+              currency: "gbp",
+              unit_amount: totalPence,
+              product_data: {
+                name: `Invoice ${invoice.invoiceNumber}`,
+                description: description.length > 500 ? description.slice(0, 497) + "…" : description,
+              },
+            },
+            quantity: 1,
+          }],
+          metadata: { invoiceId: String(invoice.id), invoiceNumber: invoice.invoiceNumber },
+          success_url: `${appBase}/api/stripe/payment-success?session_id={CHECKOUT_SESSION_ID}`,
+          cancel_url: `${appBase}/api/stripe/payment-cancelled?invoice_id=${invoice.id}`,
+        });
+        stripeCheckoutUrl = session.url;
+        await db.update(invoicesTable).set({
+          stripeSessionId: session.id,
+          stripePaymentStatus: "pending",
+          updatedAt: new Date(),
+        } as Record<string, unknown>).where(eq(invoicesTable.id, id));
+      } catch {
+        // Non-fatal — email sends without pay button if Stripe fails
+      }
+    }
+
+    const payButtonHtml = stripeCheckoutUrl ? `
+          <!-- Pay button -->
+          <table cellpadding="0" cellspacing="0" style="margin:0 0 16px;">
+            <tr>
+              <td style="background:#15803d;border-radius:4px;">
+                <a href="${stripeCheckoutUrl}" style="display:inline-block;color:#ffffff;padding:14px 32px;text-decoration:none;font-size:16px;font-weight:700;letter-spacing:0.01em;">Pay ${totalFormatted} Securely →</a>
+              </td>
+            </tr>
+          </table>
+          <p style="margin:0 0 4px;color:#94a3b8;font-size:12px;">Or copy this link into your browser:</p>
+          <p style="margin:0 0 28px;color:#64748b;font-size:12px;word-break:break-all;">${stripeCheckoutUrl}</p>
+    ` : "";
+
     const paymentTermsHtml = invoice.paymentTerms
       ? `<div style="margin:0 0 24px;padding:14px 16px;background:#f8fafc;border-radius:4px;border-left:3px solid #b91c1c;"><p style="margin:0;color:#475569;font-size:13px;line-height:1.5;"><strong style="color:#0f172a;">Payment Terms:</strong> ${invoice.paymentTerms}</p></div>`
       : "";
@@ -409,7 +462,7 @@ router.post("/invoices/:id/send", async (req, res) => {
     await resendPost({
       from: `${companyName} <${fromEmail}>`,
       to: [client.email],
-      subject: `Invoice - ${invoice.invoiceNumber}${siteAddress ? ` - ${siteAddress}` : ""}`,
+      subject: `Invoice ${invoice.invoiceNumber}${siteAddress ? ` – ${siteAddress}` : ""}`,
       attachments: attachments.length > 0 ? attachments : undefined,
       html: `
 <!DOCTYPE html>
@@ -431,28 +484,33 @@ router.post("/invoices/:id/send", async (req, res) => {
         <!-- Body -->
         <tr><td style="padding:36px 40px 28px;">
           <p style="margin:0 0 20px;color:#334155;font-size:15px;line-height:1.6;">Dear ${client.name},</p>
-          <p style="margin:0 0 6px;color:#334155;font-size:15px;line-height:1.6;">Please find your invoice attached to this email${siteAddress ? ` for the following site:` : "."}${siteAddress ? `</p><p style="margin:0 0 24px;color:#0f172a;font-size:16px;font-weight:600;line-height:1.4;">` + siteAddress + `</p>` : ``}
+          <p style="margin:0 0 6px;color:#334155;font-size:15px;line-height:1.6;">Please find your invoice${siteAddress ? ` for the following site:` : " attached."}${siteAddress ? `</p><p style="margin:0 0 24px;color:#0f172a;font-size:16px;font-weight:600;line-height:1.4;">` + siteAddress + `</p>` : ``}
 
-          <!-- Reference pill -->
+          <!-- Reference pills -->
           <table cellpadding="0" cellspacing="0" style="margin:0 0 28px;">
             <tr>
               <td style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:4px;padding:8px 16px;">
                 <span style="font-size:11px;color:#94a3b8;text-transform:uppercase;letter-spacing:0.06em;display:block;margin-bottom:2px;">Invoice Number</span>
                 <span style="font-size:13px;color:#0f172a;font-weight:600;">${invoice.invoiceNumber}</span>
               </td>
-              ${issueDateFormatted ? `<td style="width:16px;"></td><td style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:4px;padding:8px 16px;">
+              ${issueDateFormatted ? `<td style="width:12px;"></td><td style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:4px;padding:8px 16px;">
                 <span style="font-size:11px;color:#94a3b8;text-transform:uppercase;letter-spacing:0.06em;display:block;margin-bottom:2px;">Issue Date</span>
                 <span style="font-size:13px;color:#0f172a;font-weight:600;">${issueDateFormatted}</span>
               </td>` : ""}
-              ${dueDateFormatted ? `<td style="width:16px;"></td><td style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:4px;padding:8px 16px;">
+              ${dueDateFormatted ? `<td style="width:12px;"></td><td style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:4px;padding:8px 16px;">
                 <span style="font-size:11px;color:#94a3b8;text-transform:uppercase;letter-spacing:0.06em;display:block;margin-bottom:2px;">Due Date</span>
                 <span style="font-size:13px;color:#b91c1c;font-weight:600;">${dueDateFormatted}</span>
               </td>` : ""}
+              <td style="width:12px;"></td>
+              <td style="background:#b91c1c;border-radius:4px;padding:8px 16px;">
+                <span style="font-size:11px;color:rgba(255,255,255,0.75);text-transform:uppercase;letter-spacing:0.06em;display:block;margin-bottom:2px;">Amount Due</span>
+                <span style="font-size:15px;color:#ffffff;font-weight:700;">${totalFormatted}</span>
+              </td>
             </tr>
           </table>
 
           <!-- Fee summary -->
-          <div style="background:#f8fafc;border-radius:4px;padding:16px;margin:0 0 24px;border:1px solid #e2e8f0;">
+          <div style="background:#f8fafc;border-radius:4px;padding:16px;margin:0 0 28px;border:1px solid #e2e8f0;">
             <table width="100%" cellpadding="0" cellspacing="0">
               <tr>
                 <td style="color:#475569;font-size:14px;padding-bottom:6px;">Subtotal (ex. VAT)</td>
@@ -470,12 +528,13 @@ router.post("/invoices/:id/send", async (req, res) => {
           </div>
 
           ${paymentTermsHtml}
-          <p style="margin:0;color:#94a3b8;font-size:13px;">Please don't hesitate to get in touch if you have any questions.</p>
+          ${payButtonHtml}
+          <p style="margin:0;color:#94a3b8;font-size:13px;">If you have any questions about this invoice, please reply to this email.</p>
         </td></tr>
 
         <!-- Footer -->
         <tr><td style="padding:18px 40px;border-top:1px solid #e2e8f0;background:#f8fafc;">
-          <p style="margin:0;color:#94a3b8;font-size:12px;">${companyName} &nbsp;·&nbsp; If you have any questions, please reply to this email.</p>
+          <p style="margin:0;color:#94a3b8;font-size:12px;">${companyName} &nbsp;·&nbsp; ${stripeCheckoutUrl ? "Payments are processed securely via Stripe." : "If you have any questions, please reply to this email."}</p>
         </td></tr>
 
       </table>
