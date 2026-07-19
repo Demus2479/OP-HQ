@@ -323,6 +323,7 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
   const [markingPaidId, setMarkingPaidId] = useState<number | null>(null);
   const [showMarkPaidModal, setShowMarkPaidModal] = useState(false);
   const [markPaidInvoiceId, setMarkPaidInvoiceId] = useState<number | null>(null);
+  const [markPaidAmount, setMarkPaidAmount] = useState("");
   const [markPaidDate, setMarkPaidDate] = useState("");
   const [markPaidMethod, setMarkPaidMethod] = useState("");
   const [markPaidNotes, setMarkPaidNotes] = useState("");
