@@ -263,6 +263,7 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
         },
       });
       queryClient.invalidateQueries({ queryKey: getListClientsQueryKey() });
+      setLocalClientId(String(created.id));
       handleFieldChange("clientId", created.id);
       setShowNewClientInline(false);
       setNewClientForm({ name: "", company: "", email: "", phone: "", address: "" });
