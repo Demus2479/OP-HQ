@@ -7,7 +7,7 @@ import {
   useListTeamMembers, useGetItemAssignees, useSetItemAssignees,
   getGetItemQueryKey, getListSubtasksQueryKey, getListCommentsQueryKey,
   getListItemAttachmentsQueryKey, getListActivityQueryKey, getListItemsQueryKey,
-  getGetItemAssigneesQueryKey, getListClientsQueryKey,
+  getGetItemAssigneesQueryKey, getListClientsQueryKey, useGetSettings,
 } from "@workspace/api-client-react";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
 import { useLocation } from "wouter";
@@ -304,8 +304,10 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
     },
     enabled: !!itemId,
   });
+  const { data: appSettings } = useGetSettings();
   const [showRaiseModal, setShowRaiseModal] = useState(false);
   const [modalLineItems, setModalLineItems] = useState<ModalLineItem[]>([]);
+  const [invoicePaymentTerms, setInvoicePaymentTerms] = useState("");
   const [invoiceIssueDate, setInvoiceIssueDate] = useState(new Date().toISOString().split("T")[0]);
   const [invoiceDueDate, setInvoiceDueDate] = useState(() => {
     const d = new Date(); d.setDate(d.getDate() + 30); return d.toISOString().split("T")[0];
@@ -665,6 +667,8 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
     const due = new Date(); due.setDate(due.getDate() + 30);
     setInvoiceDueDate(due.toISOString().split("T")[0]);
     setInvoiceNotes("");
+    setInvoicePaymentTerms((appSettings as any)?.defaultPaymentTerms ?? "");
+    setInvoiceVatRate((appSettings as any)?.defaultVatRate ?? 20);
     setShowRaiseModal(true);
   }
 
@@ -684,6 +688,7 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
           issueDate: invoiceIssueDate,
           dueDate: invoiceDueDate,
           vatRate: invoiceVatRate,
+          paymentTerms: invoicePaymentTerms || null,
           billTo: {
             name: invoiceBillToName.trim() || undefined,
             company: invoiceBillToCompany.trim() || undefined,
@@ -2385,6 +2390,17 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
               </div>
             );
           })()}
+
+          {/* Payment Terms */}
+          <div className="grid gap-1.5">
+            <label className="text-xs font-medium text-slate-600">Payment Terms</label>
+            <Textarea
+              rows={2}
+              placeholder="e.g. Payment due within 30 days of invoice date."
+              value={invoicePaymentTerms}
+              onChange={e => setInvoicePaymentTerms(e.target.value)}
+            />
+          </div>
 
           {/* Notes */}
           <div className="grid gap-1.5">

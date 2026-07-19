@@ -562,7 +562,14 @@ export default function InvoicesPage() {
         {/* Header */}
         <div className="flex items-center justify-between mb-4 flex-shrink-0">
           <h1 className="text-2xl font-bold text-slate-900">Invoices</h1>
-          <Button className="bg-red-700 hover:bg-red-800" onClick={() => { setCreateForm(BLANK_FORM); setShowCreate(true); }}>
+          <Button className="bg-red-700 hover:bg-red-800" onClick={() => {
+            setCreateForm({
+              ...BLANK_FORM,
+              paymentTerms: (settings as any)?.defaultPaymentTerms || BLANK_FORM.paymentTerms,
+              vatRate: (settings as any)?.defaultVatRate != null ? String((settings as any).defaultVatRate) : BLANK_FORM.vatRate,
+            });
+            setShowCreate(true);
+          }}>
             <Plus className="mr-2 h-4 w-4" /> New Invoice
           </Button>
         </div>
