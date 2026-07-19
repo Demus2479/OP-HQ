@@ -98,6 +98,11 @@ router.post("/stripe/create-payment-session", async (req, res) => {
       updatedAt: new Date(),
     } as Record<string, unknown>).where(eq(invoicesTable.id, invoiceId));
 
+    // Return URL only (no email) when ?linkOnly=true
+    if ((req.query as Record<string, string>).linkOnly === "true") {
+      return res.json({ url: session.url });
+    }
+
     // Build and send the payment request email
     const logoHtml = logoUrl
       ? `<img src="${appBase}/api/storage${logoUrl}" alt="${companyName}" width="160" style="width:160px;height:auto;max-width:160px;display:block;" />`

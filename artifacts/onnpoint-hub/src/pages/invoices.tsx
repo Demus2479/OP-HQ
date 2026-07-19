@@ -18,7 +18,7 @@ import { Label } from "@/components/ui/label";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import {
   Plus, Trash2, CheckCircle, Send, Download, Copy, MoreVertical,
-  X, FileText, AlertCircle, Clock, Ban, Eye, Edit2, Loader2, ChevronRight, CreditCard,
+  X, FileText, AlertCircle, Clock, Ban, Eye, Edit2, Loader2, ChevronRight, Link2, DollarSign,
 } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
@@ -253,7 +253,13 @@ export default function InvoicesPage() {
   const [editForm, setEditForm] = useState<InvoiceFormState>(BLANK_FORM);
   const [downloadingId, setDownloadingId] = useState<number | null>(null);
   const [duplicatingId, setDuplicatingId] = useState<number | null>(null);
-  const [requestingPaymentId, setRequestingPaymentId] = useState<number | null>(null);
+  const [copyingLinkId, setCopyingLinkId] = useState<number | null>(null);
+  const [showMarkPaidModal, setShowMarkPaidModal] = useState(false);
+  const [markPaidInvoiceId, setMarkPaidInvoiceId] = useState<number | null>(null);
+  const [markPaidDate, setMarkPaidDate] = useState("");
+  const [markPaidMethod, setMarkPaidMethod] = useState("");
+  const [markPaidNotes, setMarkPaidNotes] = useState("");
+  const [savingMarkPaid, setSavingMarkPaid] = useState(false);
   const queryClient = useQueryClient();
 
   const { data: allInvoices, isLoading } = useListInvoices(undefined, { query: { refetchInterval: 60000 } });
@@ -365,10 +371,10 @@ export default function InvoicesPage() {
     setShowEdit(true);
   }
 
-  async function handleRequestPayment(inv: NonNullable<typeof selectedInvoice>) {
-    setRequestingPaymentId(inv.id);
+  async function handleCopyPaymentLink(inv: NonNullable<typeof selectedInvoice>) {
+    setCopyingLinkId(inv.id);
     try {
-      const r = await fetch(`${API}/api/stripe/create-payment-session`, {
+      const r = await fetch(`${API}/api/stripe/create-payment-session?linkOnly=true`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ invoiceId: inv.id }),
@@ -377,12 +383,45 @@ export default function InvoicesPage() {
         const err = await r.json().catch(() => ({ error: "Unknown error" }));
         throw new Error((err as { error?: string }).error ?? "Failed");
       }
-      toast.success("Payment request sent to client");
-      invalidate();
+      const { url } = await r.json() as { url: string };
+      await navigator.clipboard.writeText(url);
+      toast.success("Payment link copied to clipboard");
     } catch (e: unknown) {
-      toast.error(e instanceof Error ? e.message : "Failed to send payment request");
+      toast.error(e instanceof Error ? e.message : "Failed to generate payment link");
     } finally {
-      setRequestingPaymentId(null);
+      setCopyingLinkId(null);
+    }
+  }
+
+  function openMarkPaidModal(invoiceId: number) {
+    setMarkPaidInvoiceId(invoiceId);
+    setMarkPaidDate(new Date().toISOString().slice(0, 10));
+    setMarkPaidMethod("");
+    setMarkPaidNotes("");
+    setShowMarkPaidModal(true);
+  }
+
+  async function handleMarkPaid() {
+    if (!markPaidInvoiceId || savingMarkPaid) return;
+    setSavingMarkPaid(true);
+    try {
+      const r = await fetch(`${API}/api/invoices/${markPaidInvoiceId}/mark-paid`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          paidAt: markPaidDate ? new Date(markPaidDate).toISOString() : undefined,
+          paymentMethod: markPaidMethod || undefined,
+          paymentNotes: markPaidNotes || undefined,
+        }),
+      });
+      if (!r.ok) throw new Error("Failed");
+      toast.success("Invoice marked as paid");
+      setShowMarkPaidModal(false);
+      invalidate();
+    } catch {
+      toast.error("Failed to mark as paid");
+    } finally {
+      setSavingMarkPaid(false);
     }
   }
 
@@ -611,9 +650,15 @@ export default function InvoicesPage() {
                     </Button>
                   )}
                   {selectedInvoice.status !== "paid" && selectedInvoice.status !== "void" && (
-                    <Button size="sm" variant="outline" className="h-8 text-xs border-green-600 text-green-700 hover:bg-green-50" onClick={() => handleRequestPayment(selectedInvoice)} disabled={requestingPaymentId === selectedInvoice.id}>
-                      {requestingPaymentId === selectedInvoice.id ? <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" /> : <CreditCard className="h-3.5 w-3.5 mr-1" />}
-                      Request Payment
+                    <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => handleCopyPaymentLink(selectedInvoice)} disabled={copyingLinkId === selectedInvoice.id}>
+                      {copyingLinkId === selectedInvoice.id ? <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" /> : <Link2 className="h-3.5 w-3.5 mr-1" />}
+                      {copyingLinkId === selectedInvoice.id ? "Copying…" : "Copy Payment Link"}
+                    </Button>
+                  )}
+                  {selectedInvoice.status !== "paid" && selectedInvoice.status !== "void" && (
+                    <Button size="sm" variant="outline" className="h-8 text-xs border-green-600 text-green-700 hover:bg-green-50" onClick={() => openMarkPaidModal(selectedInvoice.id)}>
+                      <DollarSign className="h-3.5 w-3.5 mr-1" />
+                      Add Payment
                     </Button>
                   )}
                   <Button size="sm" variant="outline" className="h-8 text-xs" onClick={openEdit}>
@@ -658,7 +703,7 @@ export default function InvoicesPage() {
                     </Button>
                   )}
                   {(selectedInvoice.status === "sent" || selectedInvoice.status === "viewed") && (
-                    <Button size="sm" variant="outline" className="h-7 text-xs text-green-600 border-green-200 hover:bg-green-50" onClick={() => handleStatusChange(selectedInvoice.id, "paid")}>
+                    <Button size="sm" variant="outline" className="h-7 text-xs text-green-600 border-green-200 hover:bg-green-50" onClick={() => openMarkPaidModal(selectedInvoice.id)}>
                       <CheckCircle className="h-3 w-3 mr-1" />Mark as Paid
                     </Button>
                   )}
@@ -790,6 +835,62 @@ export default function InvoicesPage() {
             <Button variant="outline" onClick={() => setShowEdit(false)}>Cancel</Button>
             <Button className="bg-red-700 hover:bg-red-800" onClick={handleEdit} disabled={updateInvoice.isPending}>
               {updateInvoice.isPending ? <><Loader2 className="h-4 w-4 mr-2 animate-spin" />Saving…</> : "Save Changes"}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Mark as Paid Modal */}
+      <Dialog open={showMarkPaidModal} onOpenChange={setShowMarkPaidModal}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <DollarSign className="h-5 w-5 text-green-600" /> Record Payment
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 pt-2">
+            <div className="space-y-1.5">
+              <Label>Payment Date</Label>
+              <Input type="date" value={markPaidDate} onChange={e => setMarkPaidDate(e.target.value)} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Payment Method</Label>
+              <select
+                value={markPaidMethod}
+                onChange={e => setMarkPaidMethod(e.target.value)}
+                className="w-full rounded-md border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500 bg-white"
+              >
+                <option value="">— Select method —</option>
+                <option value="Bank Transfer">Bank Transfer</option>
+                <option value="BACS">BACS</option>
+                <option value="Cheque">Cheque</option>
+                <option value="Card">Card</option>
+                <option value="Cash">Cash</option>
+                <option value="Stripe">Stripe (Online)</option>
+                <option value="Other">Other</option>
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <Label>Notes <span className="text-slate-400 font-normal">(optional)</span></Label>
+              <textarea
+                value={markPaidNotes}
+                onChange={e => setMarkPaidNotes(e.target.value)}
+                rows={3}
+                placeholder="e.g. Reference number, any additional details…"
+                className="w-full rounded-md border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500 resize-none"
+              />
+            </div>
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button variant="outline" size="sm" onClick={() => setShowMarkPaidModal(false)}>Cancel</Button>
+            <Button
+              size="sm"
+              className="bg-green-600 hover:bg-green-700 text-white gap-1.5"
+              disabled={savingMarkPaid}
+              onClick={handleMarkPaid}
+            >
+              {savingMarkPaid ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <DollarSign className="h-3.5 w-3.5" />}
+              {savingMarkPaid ? "Saving…" : "Confirm Payment"}
             </Button>
           </div>
         </DialogContent>
