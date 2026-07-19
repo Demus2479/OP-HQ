@@ -18,7 +18,7 @@ import { Label } from "@/components/ui/label";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import {
   Plus, Trash2, CheckCircle, Send, Download, Copy, MoreVertical,
-  X, FileText, AlertCircle, Clock, Ban, Eye, Edit2, Loader2, ChevronRight,
+  X, FileText, AlertCircle, Clock, Ban, Eye, Edit2, Loader2, ChevronRight, CreditCard,
 } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
@@ -253,6 +253,7 @@ export default function InvoicesPage() {
   const [editForm, setEditForm] = useState<InvoiceFormState>(BLANK_FORM);
   const [downloadingId, setDownloadingId] = useState<number | null>(null);
   const [duplicatingId, setDuplicatingId] = useState<number | null>(null);
+  const [requestingPaymentId, setRequestingPaymentId] = useState<number | null>(null);
   const queryClient = useQueryClient();
 
   const { data: allInvoices, isLoading } = useListInvoices(undefined, { query: { refetchInterval: 60000 } });
@@ -362,6 +363,27 @@ export default function InvoicesPage() {
       lineItems: li.length > 0 ? li.map(x => ({ description: x.description ?? "", subDescription: x.subDescription ?? "", qty: Number(x.qty ?? 1), unitPrice: Number(x.unitPrice ?? 0) })) : [{ description: "", subDescription: "", qty: 1, unitPrice: 0 }],
     });
     setShowEdit(true);
+  }
+
+  async function handleRequestPayment(inv: NonNullable<typeof selectedInvoice>) {
+    setRequestingPaymentId(inv.id);
+    try {
+      const r = await fetch(`${API}/api/stripe/create-payment-session`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ invoiceId: inv.id }),
+      });
+      if (!r.ok) {
+        const err = await r.json().catch(() => ({ error: "Unknown error" }));
+        throw new Error((err as { error?: string }).error ?? "Failed");
+      }
+      toast.success("Payment request sent to client");
+      invalidate();
+    } catch (e: unknown) {
+      toast.error(e instanceof Error ? e.message : "Failed to send payment request");
+    } finally {
+      setRequestingPaymentId(null);
+    }
   }
 
   async function handleStatusChange(id: number, status: string) {
@@ -586,6 +608,12 @@ export default function InvoicesPage() {
                     <Button size="sm" className="bg-red-700 hover:bg-red-800 h-8 text-xs" onClick={() => setSendInvoiceId(selectedInvoice.id)}>
                       <Send className="h-3.5 w-3.5 mr-1" />
                       {selectedInvoice.status === "sent" || selectedInvoice.status === "viewed" ? "Resend" : "Send"}
+                    </Button>
+                  )}
+                  {selectedInvoice.status !== "paid" && selectedInvoice.status !== "void" && (
+                    <Button size="sm" variant="outline" className="h-8 text-xs border-green-600 text-green-700 hover:bg-green-50" onClick={() => handleRequestPayment(selectedInvoice)} disabled={requestingPaymentId === selectedInvoice.id}>
+                      {requestingPaymentId === selectedInvoice.id ? <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" /> : <CreditCard className="h-3.5 w-3.5 mr-1" />}
+                      Request Payment
                     </Button>
                   )}
                   <Button size="sm" variant="outline" className="h-8 text-xs" onClick={openEdit}>
