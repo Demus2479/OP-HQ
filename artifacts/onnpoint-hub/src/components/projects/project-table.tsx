@@ -1571,13 +1571,13 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                                   : <span className="text-xs text-slate-300">—</span>}
                                 <ExternalLink
                                   onClick={() => setSelectedItemId(item.id)}
-                                  className="h-3.5 w-3.5 text-slate-400 flex-shrink-0 cursor-pointer hover:text-red-600 transition-colors opacity-0 group-hover:opacity-100"
+                                  className="h-3.5 w-3.5 text-slate-400 flex-shrink-0 cursor-pointer hover:text-red-600 transition-colors opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
                                 />
                                 {boardType === "quotes" && (<>
                                   <button
                                     title="Download Fee Proposal"
                                     onClick={e => { e.stopPropagation(); handleDownloadQuotePdf(item.id, item.siteAddress || item.title); }}
-                                    className="flex-shrink-0 p-1 rounded hover:bg-slate-200 text-slate-400 hover:text-slate-700 transition-colors opacity-0 group-hover:opacity-100"
+                                    className="flex-shrink-0 p-1 rounded hover:bg-slate-200 text-slate-400 hover:text-slate-700 transition-colors opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
                                   >
                                     <FileDown className="h-3.5 w-3.5" />
                                   </button>
@@ -1588,7 +1588,7 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                                       const clientObj = clients?.find(c => c.id === item.clientId);
                                       setSendQuoteItem({ id: item.id, title: item.siteAddress || item.title, email: clientObj?.email ?? undefined, name: clientObj?.name ?? undefined });
                                     }}
-                                    className="flex-shrink-0 p-1 rounded hover:bg-blue-50 text-slate-400 hover:text-blue-600 transition-colors opacity-0 group-hover:opacity-100"
+                                    className="flex-shrink-0 p-1 rounded hover:bg-blue-50 text-slate-400 hover:text-blue-600 transition-colors opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
                                   >
                                     <Send className="h-3.5 w-3.5" />
                                   </button>
