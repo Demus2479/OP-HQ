@@ -3,6 +3,7 @@ import { AppShell } from "@/components/layout/app-shell";
 import {
   useListInvoices, useCreateInvoice, useUpdateInvoice, useUpdateInvoiceStatus,
   useDeleteInvoice, useListClients, getListInvoicesQueryKey, useGetSettings,
+  useCreateClient, getListClientsQueryKey,
 } from "@workspace/api-client-react";
 import { SendInvoiceDialog } from "@/components/projects/send-invoice-dialog";
 import { generateInvoicePdf } from "@/lib/generateInvoicePdf";
@@ -62,6 +63,8 @@ const BLANK_FORM: InvoiceFormState = {
   lineItems: [{ description: "", subDescription: "", qty: 1, unitPrice: 0 }],
 };
 
+const BLANK_NEW_CLIENT = { name: "", company: "", email: "", phone: "", address: "" };
+
 function InvoiceForm({
   form,
   setForm,
@@ -71,6 +74,12 @@ function InvoiceForm({
   setForm: React.Dispatch<React.SetStateAction<InvoiceFormState>>;
   clients: Array<{ id: number; name?: string | null }> | undefined;
 }) {
+  const [showNewClient, setShowNewClient] = useState(false);
+  const [newClient, setNewClient] = useState(BLANK_NEW_CLIENT);
+  const [savingClient, setSavingClient] = useState(false);
+  const createClient = useCreateClient();
+  const qc = useQueryClient();
+
   const subtotal = form.lineItems.reduce((s, li) => s + li.qty * li.unitPrice, 0);
   const vat = subtotal * (Number(form.vatRate) / 100);
   const total = subtotal + vat;
@@ -85,18 +94,75 @@ function InvoiceForm({
     setForm(f => ({ ...f, lineItems: f.lineItems.filter((_, i) => i !== idx) }));
   }
 
+  async function handleSaveNewClient() {
+    if (!newClient.name.trim()) { toast.error("Client name is required"); return; }
+    setSavingClient(true);
+    try {
+      const created = await createClient.mutateAsync({
+        data: {
+          name: newClient.name.trim(),
+          company: newClient.company.trim() || null,
+          email: newClient.email.trim() || null,
+          phone: newClient.phone.trim() || null,
+          address: newClient.address.trim() || null,
+        },
+      });
+      qc.invalidateQueries({ queryKey: getListClientsQueryKey() });
+      setForm(f => ({ ...f, clientId: String(created.id) }));
+      setShowNewClient(false);
+      setNewClient(BLANK_NEW_CLIENT);
+      toast.success(`Client "${created.name}" created and selected`);
+    } catch {
+      toast.error("Failed to create client");
+    } finally {
+      setSavingClient(false);
+    }
+  }
+
   return (
     <div className="grid gap-4 py-1">
       <div className="grid grid-cols-2 gap-4">
         <div className="grid gap-1.5">
           <Label>Client</Label>
-          <Select value={form.clientId} onValueChange={v => setForm(f => ({ ...f, clientId: v }))}>
+          <Select
+            value={form.clientId}
+            onValueChange={v => {
+              if (v === "__create__") {
+                setShowNewClient(true);
+                return;
+              }
+              setShowNewClient(false);
+              setForm(f => ({ ...f, clientId: v }));
+            }}
+          >
             <SelectTrigger><SelectValue placeholder="Select client" /></SelectTrigger>
             <SelectContent>
               <SelectItem value="">No client</SelectItem>
               {clients?.map(c => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}
+              <div className="border-t border-slate-100 mt-1 pt-1">
+                <SelectItem value="__create__" className="text-red-700 font-medium">
+                  <span className="flex items-center gap-1.5"><Plus className="h-3.5 w-3.5" />Create new client…</span>
+                </SelectItem>
+              </div>
             </SelectContent>
           </Select>
+          {/* Inline new-client form */}
+          {showNewClient && (
+            <div className="mt-1 rounded-lg border border-red-200 bg-red-50 p-3 space-y-2">
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-semibold text-red-800">New Client</p>
+                <button onClick={() => { setShowNewClient(false); setNewClient(BLANK_NEW_CLIENT); }} className="text-slate-400 hover:text-slate-600"><X className="h-3.5 w-3.5" /></button>
+              </div>
+              <Input className="h-7 text-sm bg-white" placeholder="Name *" value={newClient.name} onChange={e => setNewClient(n => ({ ...n, name: e.target.value }))} />
+              <Input className="h-7 text-sm bg-white" placeholder="Company" value={newClient.company} onChange={e => setNewClient(n => ({ ...n, company: e.target.value }))} />
+              <Input className="h-7 text-sm bg-white" placeholder="Email" type="email" value={newClient.email} onChange={e => setNewClient(n => ({ ...n, email: e.target.value }))} />
+              <Input className="h-7 text-sm bg-white" placeholder="Phone" value={newClient.phone} onChange={e => setNewClient(n => ({ ...n, phone: e.target.value }))} />
+              <Input className="h-7 text-sm bg-white" placeholder="Address" value={newClient.address} onChange={e => setNewClient(n => ({ ...n, address: e.target.value }))} />
+              <Button size="sm" className="w-full h-7 bg-red-700 hover:bg-red-800 text-xs" onClick={handleSaveNewClient} disabled={savingClient}>
+                {savingClient ? <><Loader2 className="h-3 w-3 mr-1 animate-spin" />Saving…</> : "Save & Select Client"}
+              </Button>
+            </div>
+          )}
         </div>
         <div className="grid gap-1.5">
           <Label>VAT Rate (%)</Label>
