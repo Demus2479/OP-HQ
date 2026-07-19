@@ -379,7 +379,7 @@ router.post("/invoices/:id/send", async (req, res) => {
 
     const logoHtml = logoUrl
       ? `<img src="${appBase}/api/storage${logoUrl}" alt="${companyName}" width="160" style="width:160px;height:auto;max-width:160px;display:block;" />`
-      : `<h1 style="margin:0;color:#ffffff;font-size:24px;font-weight:700;">${companyName}</h1><p style="margin:4px 0 0;color:rgba(255,255,255,0.8);font-size:14px;">${tagline}</p>`;
+      : `<span style="font-size:20px;font-weight:700;color:#0f172a;letter-spacing:-0.01em;">${companyName}</span>`;
 
     const attachments: { filename: string; content: string }[] = [];
     const pdfObjectPath = pdfPath || (invoice as unknown as Record<string, string>).pdfPath;
@@ -398,8 +398,12 @@ router.post("/invoices/:id/send", async (req, res) => {
       ? new Date(invoice.issueDate).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })
       : "";
 
+    const subtotalFormatted = `£${Number(invoice.subtotal || 0).toLocaleString("en-GB", { minimumFractionDigits: 2 })}`;
+    const vatAmountFormatted = `£${Number(invoice.vatAmount || 0).toLocaleString("en-GB", { minimumFractionDigits: 2 })}`;
+    const vatRate = Number(invoice.vatRate ?? 20);
+
     const paymentTermsHtml = invoice.paymentTerms
-      ? `<div style="margin:20px 0;padding:16px;background:#f8fafc;border-radius:8px;border-left:4px solid #b91c1c;"><p style="margin:0;color:#475569;font-size:13px;"><strong>Payment Terms:</strong> ${invoice.paymentTerms}</p></div>`
+      ? `<div style="margin:0 0 24px;padding:14px 16px;background:#f8fafc;border-radius:4px;border-left:3px solid #b91c1c;"><p style="margin:0;color:#475569;font-size:13px;line-height:1.5;"><strong style="color:#0f172a;">Payment Terms:</strong> ${invoice.paymentTerms}</p></div>`
       : "";
 
     await resendPost({
@@ -407,26 +411,73 @@ router.post("/invoices/:id/send", async (req, res) => {
       to: [client.email],
       subject: `Invoice - ${invoice.invoiceNumber}${siteAddress ? ` - ${siteAddress}` : ""}`,
       attachments: attachments.length > 0 ? attachments : undefined,
-      html: `<!DOCTYPE html>
+      html: `
+<!DOCTYPE html>
 <html>
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
-<body style="margin:0;padding:0;background:#f8fafc;font-family:'Helvetica Neue',Arial,sans-serif;">
-  <table width="100%" cellpadding="0" cellspacing="0" style="background:#f8fafc;padding:40px 0;">
+<body style="margin:0;padding:0;background:#f1f5f9;font-family:'Helvetica Neue',Arial,sans-serif;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="background:#f1f5f9;padding:36px 0;">
     <tr><td align="center">
-      <table width="600" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,0.08);">
-        <tr><td style="background:#b91c1c;padding:28px 40px;text-align:center;">${logoHtml}</td></tr>
-        <tr><td style="padding:40px;">
-          <p style="margin:0 0 4px;color:#94a3b8;font-size:13px;text-transform:uppercase;letter-spacing:0.05em;">Invoice</p>
-          <h2 style="margin:0 0 4px;color:#0f172a;font-size:24px;font-weight:700;">${invoice.invoiceNumber}</h2>
-          <p style="margin:0 0 28px;color:#94a3b8;font-size:13px;">${issueDateFormatted}</p>
-          <p style="margin:0 0 16px;color:#475569;font-size:15px;">Dear ${client.name},</p>
-          <p style="margin:0 0 16px;color:#475569;font-size:15px;">Please find your invoice <strong style="color:#0f172a;">${invoice.invoiceNumber}</strong> attached for <strong style="color:#0f172a;">${totalFormatted}</strong>${dueDateFormatted ? `, due by <strong style="color:#0f172a;">${dueDateFormatted}</strong>` : ""}.</p>
+      <table width="600" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:4px;overflow:hidden;box-shadow:0 1px 6px rgba(0,0,0,0.07);">
+
+        <!-- Red top stripe -->
+        <tr><td style="background:#b91c1c;font-size:0;line-height:4px;height:4px;">&nbsp;</td></tr>
+
+        <!-- White header with logo -->
+        <tr><td style="background:#ffffff;padding:24px 40px 20px;border-bottom:1px solid #e2e8f0;">
+          ${logoHtml}
+        </td></tr>
+
+        <!-- Body -->
+        <tr><td style="padding:36px 40px 28px;">
+          <p style="margin:0 0 20px;color:#334155;font-size:15px;line-height:1.6;">Dear ${client.name},</p>
+          <p style="margin:0 0 6px;color:#334155;font-size:15px;line-height:1.6;">Please find your invoice attached to this email${siteAddress ? ` for the following site:` : "."}${siteAddress ? `</p><p style="margin:0 0 24px;color:#0f172a;font-size:16px;font-weight:600;line-height:1.4;">` + siteAddress + `</p>` : ``}
+
+          <!-- Reference pill -->
+          <table cellpadding="0" cellspacing="0" style="margin:0 0 28px;">
+            <tr>
+              <td style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:4px;padding:8px 16px;">
+                <span style="font-size:11px;color:#94a3b8;text-transform:uppercase;letter-spacing:0.06em;display:block;margin-bottom:2px;">Invoice Number</span>
+                <span style="font-size:13px;color:#0f172a;font-weight:600;">${invoice.invoiceNumber}</span>
+              </td>
+              ${issueDateFormatted ? `<td style="width:16px;"></td><td style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:4px;padding:8px 16px;">
+                <span style="font-size:11px;color:#94a3b8;text-transform:uppercase;letter-spacing:0.06em;display:block;margin-bottom:2px;">Issue Date</span>
+                <span style="font-size:13px;color:#0f172a;font-weight:600;">${issueDateFormatted}</span>
+              </td>` : ""}
+              ${dueDateFormatted ? `<td style="width:16px;"></td><td style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:4px;padding:8px 16px;">
+                <span style="font-size:11px;color:#94a3b8;text-transform:uppercase;letter-spacing:0.06em;display:block;margin-bottom:2px;">Due Date</span>
+                <span style="font-size:13px;color:#b91c1c;font-weight:600;">${dueDateFormatted}</span>
+              </td>` : ""}
+            </tr>
+          </table>
+
+          <!-- Fee summary -->
+          <div style="background:#f8fafc;border-radius:4px;padding:16px;margin:0 0 24px;border:1px solid #e2e8f0;">
+            <table width="100%" cellpadding="0" cellspacing="0">
+              <tr>
+                <td style="color:#475569;font-size:14px;padding-bottom:6px;">Subtotal (ex. VAT)</td>
+                <td style="text-align:right;color:#0f172a;font-size:14px;font-weight:600;padding-bottom:6px;">${subtotalFormatted}</td>
+              </tr>
+              <tr>
+                <td style="color:#475569;font-size:14px;border-bottom:1px solid #e2e8f0;padding-bottom:10px;">VAT (${vatRate}%)</td>
+                <td style="text-align:right;color:#0f172a;font-size:14px;border-bottom:1px solid #e2e8f0;padding-bottom:10px;">${vatAmountFormatted}</td>
+              </tr>
+              <tr>
+                <td style="color:#0f172a;font-size:16px;font-weight:700;padding-top:10px;">Total inc. VAT</td>
+                <td style="text-align:right;color:#b91c1c;font-size:16px;font-weight:700;padding-top:10px;">${totalFormatted}</td>
+              </tr>
+            </table>
+          </div>
+
           ${paymentTermsHtml}
           <p style="margin:0;color:#94a3b8;font-size:13px;">Please don't hesitate to get in touch if you have any questions.</p>
         </td></tr>
-        <tr><td style="padding:24px 40px;border-top:1px solid #f1f5f9;background:#f8fafc;">
-          <p style="margin:0;color:#94a3b8;font-size:12px;text-align:center;">${companyName} · Reply to this email with any questions.</p>
+
+        <!-- Footer -->
+        <tr><td style="padding:18px 40px;border-top:1px solid #e2e8f0;background:#f8fafc;">
+          <p style="margin:0;color:#94a3b8;font-size:12px;">${companyName} &nbsp;·&nbsp; If you have any questions, please reply to this email.</p>
         </td></tr>
+
       </table>
     </td></tr>
   </table>
