@@ -345,7 +345,7 @@ export default function SettingsPage() {
     try {
       const reqArray = editingService.requirements.split("\n").map(r => r.trim()).filter(Boolean);
       if (editingService.id) {
-        await updateService.mutateAsync({ data: { name: editingService.name, description: editingService.description, defaultPrice: editingService.defaultPrice, category: editingService.category, requirements: reqArray as unknown as string }, params: { id: editingService.id } });
+        await updateService.mutateAsync({ id: editingService.id, data: { name: editingService.name, description: editingService.description, defaultPrice: editingService.defaultPrice, category: editingService.category, requirements: reqArray as unknown as string } } as any);
       } else {
         await createService.mutateAsync({ data: { name: editingService.name, description: editingService.description, defaultPrice: editingService.defaultPrice, category: editingService.category, requirements: reqArray as unknown as string } });
       }
@@ -360,7 +360,7 @@ export default function SettingsPage() {
   async function handleDeleteService(id: number) {
     if (!confirm("Delete this service?")) return;
     try {
-      await deleteService.mutateAsync({ params: { id } });
+      await deleteService.mutateAsync({ id });
       queryClient.invalidateQueries({ queryKey: getListServicesQueryKey() });
       toast.success("Service deleted");
     } catch {

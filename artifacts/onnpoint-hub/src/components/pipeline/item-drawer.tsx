@@ -493,7 +493,7 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
   async function handleDeleteSubtask(subtaskId: number) {
     if (!itemId) return;
     try {
-      await deleteSubtask.mutateAsync({ params: { id: subtaskId } });
+      await deleteSubtask.mutateAsync({ id: subtaskId });
       queryClient.invalidateQueries({ queryKey: getListSubtasksQueryKey(itemId) });
     } catch {
       toast.error("Failed to delete subtask");
@@ -1339,7 +1339,7 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
                         </div>
                         <button
                           onClick={async () => {
-                            await deleteComment.mutateAsync({ params: { id: comment.id } });
+                            await deleteComment.mutateAsync({ id: comment.id });
                             queryClient.invalidateQueries({ queryKey: getListCommentsQueryKey(itemId!) });
                           }}
                           className="opacity-0 group-hover:opacity-100 text-slate-400 hover:text-red-500 transition-all flex-shrink-0"
