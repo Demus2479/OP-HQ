@@ -2,8 +2,8 @@ import React, { useState, useRef, useEffect, useMemo } from "react";
 import {
   useListStages, useListClients, useMoveItem, useCreateItem,
   useUpdateStage, useCreateStage, useDeleteStage, useReorderStages, useUpdateItem, useDeleteItem,
-  useGetItemServices, useSetItemServices, useListServices, useGetSettings,
-  getListItemsQueryKey, getListStagesQueryKey, getGetItemServicesQueryKey,
+  useGetItemServices, useSetItemServices, useListServices, useGetSettings, useCreateClient,
+  getListItemsQueryKey, getListStagesQueryKey, getGetItemServicesQueryKey, getListClientsQueryKey,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ItemDrawer } from "@/components/pipeline/item-drawer";
@@ -25,7 +25,7 @@ import {
   ChevronDown, ChevronRight, Plus, CalendarDays, ExternalLink,
   MoreHorizontal, Trash2, Pencil, Type, Hash, Calendar, CheckSquare,
   Link, Tag, Paperclip, Mail, Phone, MousePointerClick, List,
-  X, GripVertical, MoveRight, Check, Copy, FileSignature, FileDown, Send,
+  X, GripVertical, MoveRight, Check, Copy, FileSignature, FileDown, Send, Loader2,
 } from "lucide-react";
 import { generateQuotePdf, fetchLogoDataUrl } from "@/lib/generateQuotePdf";
 import { generateInvoicePdf } from "@/lib/generateInvoicePdf";
@@ -916,6 +916,39 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
   const [createSelectedServices, setCreateSelectedServices] = useState<number[]>([]);
   const { data: servicesCatalog = [] } = useListServices();
   const setItemServices = useSetItemServices();
+  const createClient = useCreateClient();
+  const [showNewClientInDialog, setShowNewClientInDialog] = useState(false);
+  const [newClientDialogForm, setNewClientDialogForm] = useState({ name: "", company: "", email: "", phone: "", address: "" });
+  const [savingNewClientInDialog, setSavingNewClientInDialog] = useState(false);
+
+  function resetNewClientDialog() {
+    setShowNewClientInDialog(false);
+    setNewClientDialogForm({ name: "", company: "", email: "", phone: "", address: "" });
+  }
+
+  async function handleSaveNewClientInDialog() {
+    if (!newClientDialogForm.name.trim()) { toast.error("Client name is required"); return; }
+    setSavingNewClientInDialog(true);
+    try {
+      const created = await createClient.mutateAsync({
+        data: {
+          name: newClientDialogForm.name.trim(),
+          company: newClientDialogForm.company.trim() || null,
+          email: newClientDialogForm.email.trim() || null,
+          phone: newClientDialogForm.phone.trim() || null,
+          address: newClientDialogForm.address.trim() || null,
+        },
+      });
+      queryClient.invalidateQueries({ queryKey: getListClientsQueryKey() });
+      setCreateForm(f => ({ ...f, clientId: String(created.id) }));
+      resetNewClientDialog();
+      toast.success(`Client "${created.name}" created`);
+    } catch {
+      toast.error("Failed to create client");
+    } finally {
+      setSavingNewClientInDialog(false);
+    }
+  }
 
   // Inline group name editing
   const [editingGroupId, setEditingGroupId] = useState<number | null>(null);
@@ -1265,6 +1298,7 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
       setShowCreate(false);
       setCreateSelectedServices([]);
       setCreateForm({ title: "", clientId: "", priority: "", valueGbp: "", contactName: "", contactEmail: "", contactPhone: "", contactCompany: "", siteAddress: "", description: "", dueDate: "", planningRef: "" });
+      resetNewClientDialog();
     } catch { toast.error("Failed to create item"); }
   }
 
@@ -1898,7 +1932,7 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
       <ItemDrawer itemId={selectedItemId} onClose={() => { setSelectedItemId(null); setDrawerDefaultTab(undefined); }} defaultTab={drawerDefaultTab} />
 
       {/* Create item dialog */}
-      <Dialog open={showCreate} onOpenChange={setShowCreate}>
+      <Dialog open={showCreate} onOpenChange={v => { setShowCreate(v); if (!v) resetNewClientDialog(); }}>
         <DialogContent className={boardType === "quotes" ? "max-w-2xl max-h-[90vh] overflow-y-auto" : "max-w-md"}>
           <DialogHeader>
             <DialogTitle>
@@ -1952,35 +1986,60 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
 
               {/* Client */}
               <p className="text-xs font-semibold text-slate-400 uppercase tracking-wide -mb-2">Client</p>
+              <div className="grid gap-1.5">
+                <Label>Client</Label>
+                <Select value={createForm.clientId} onValueChange={v => {
+                  if (v === "__create__") { setShowNewClientInDialog(true); return; }
+                  setShowNewClientInDialog(false);
+                  setCreateForm(f => ({ ...f, clientId: v }));
+                }}>
+                  <SelectTrigger><SelectValue placeholder="Select client…" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="">None</SelectItem>
+                    {clients?.map(c => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}
+                    <div className="border-t border-slate-100 mt-1 pt-1">
+                      <SelectItem value="__create__" className="text-red-700 font-medium">
+                        <span className="flex items-center gap-1.5"><Plus className="h-3.5 w-3.5" />Create new client…</span>
+                      </SelectItem>
+                    </div>
+                  </SelectContent>
+                </Select>
+                {showNewClientInDialog && (
+                  <div className="rounded-lg border border-red-200 bg-red-50 p-3 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <p className="text-xs font-semibold text-red-800">New Client</p>
+                      <button onClick={resetNewClientDialog} className="text-slate-400 hover:text-slate-600"><X className="h-3.5 w-3.5" /></button>
+                    </div>
+                    <Input className="h-7 text-sm bg-white" placeholder="Name *" value={newClientDialogForm.name} onChange={e => setNewClientDialogForm(f => ({ ...f, name: e.target.value }))} autoFocus />
+                    <Input className="h-7 text-sm bg-white" placeholder="Company" value={newClientDialogForm.company} onChange={e => setNewClientDialogForm(f => ({ ...f, company: e.target.value }))} />
+                    <Input className="h-7 text-sm bg-white" placeholder="Email" type="email" value={newClientDialogForm.email} onChange={e => setNewClientDialogForm(f => ({ ...f, email: e.target.value }))} />
+                    <Input className="h-7 text-sm bg-white" placeholder="Phone" value={newClientDialogForm.phone} onChange={e => setNewClientDialogForm(f => ({ ...f, phone: e.target.value }))} />
+                    <Input className="h-7 text-sm bg-white" placeholder="Address" value={newClientDialogForm.address} onChange={e => setNewClientDialogForm(f => ({ ...f, address: e.target.value }))} />
+                    <Button size="sm" className="w-full h-7 bg-red-700 hover:bg-red-800 text-xs" onClick={handleSaveNewClientInDialog} disabled={savingNewClientInDialog}>
+                      {savingNewClientInDialog ? <><Loader2 className="h-3 w-3 mr-1 animate-spin" />Saving…</> : "Save & Link Client"}
+                    </Button>
+                  </div>
+                )}
+              </div>
               <div className="grid grid-cols-2 gap-4">
-                <div className="grid gap-1.5">
-                  <Label>Existing Client</Label>
-                  <Select value={createForm.clientId} onValueChange={v => setCreateForm(f => ({ ...f, clientId: v }))}>
-                    <SelectTrigger><SelectValue placeholder="Select client…" /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="">None</SelectItem>
-                      {clients?.map(c => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
-                </div>
                 <div className="grid gap-1.5">
                   <Label>Contact Name</Label>
                   <Input placeholder="e.g. Mr Smith" value={createForm.contactName} onChange={e => setCreateForm(f => ({ ...f, contactName: e.target.value }))} />
                 </div>
-              </div>
-              <div className="grid grid-cols-2 gap-4">
                 <div className="grid gap-1.5">
                   <Label>Contact Email</Label>
                   <Input type="email" placeholder="email@example.com" value={createForm.contactEmail} onChange={e => setCreateForm(f => ({ ...f, contactEmail: e.target.value }))} />
                 </div>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
                 <div className="grid gap-1.5">
                   <Label>Contact Phone</Label>
                   <Input type="tel" placeholder="07700 900 000" value={createForm.contactPhone} onChange={e => setCreateForm(f => ({ ...f, contactPhone: e.target.value }))} />
                 </div>
-              </div>
-              <div className="grid gap-1.5">
-                <Label>Company</Label>
-                <Input placeholder="e.g. Smith Ltd" value={createForm.contactCompany} onChange={e => setCreateForm(f => ({ ...f, contactCompany: e.target.value }))} />
+                <div className="grid gap-1.5">
+                  <Label>Company</Label>
+                  <Input placeholder="e.g. Smith Ltd" value={createForm.contactCompany} onChange={e => setCreateForm(f => ({ ...f, contactCompany: e.target.value }))} />
+                </div>
               </div>
 
               {/* Quote Details */}
@@ -2039,21 +2098,44 @@ export function ProjectTable({ items, pageStageIds, defaultNewStageId, boardType
                 <Label>Site Address <span className="text-red-500">*</span></Label>
                 <Input placeholder="e.g. 14 High Street, Birmingham" value={createForm.siteAddress} onChange={e => setCreateForm(f => ({ ...f, siteAddress: e.target.value }))} autoFocus onKeyDown={e => e.key === "Enter" && handleCreate()} />
               </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div className="grid gap-1.5">
-                  <Label>Client</Label>
-                  <Select value={createForm.clientId} onValueChange={v => setCreateForm(f => ({ ...f, clientId: v }))}>
-                    <SelectTrigger><SelectValue placeholder="No client" /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="">None</SelectItem>
-                      {clients?.map(c => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="grid gap-1.5">
-                  <Label>Value (£)</Label>
-                  <Input type="number" placeholder="0" value={createForm.valueGbp} onChange={e => setCreateForm(f => ({ ...f, valueGbp: e.target.value }))} />
-                </div>
+              <div className="grid gap-1.5">
+                <Label>Client</Label>
+                <Select value={createForm.clientId} onValueChange={v => {
+                  if (v === "__create__") { setShowNewClientInDialog(true); return; }
+                  setShowNewClientInDialog(false);
+                  setCreateForm(f => ({ ...f, clientId: v }));
+                }}>
+                  <SelectTrigger><SelectValue placeholder="No client" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="">None</SelectItem>
+                    {clients?.map(c => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}
+                    <div className="border-t border-slate-100 mt-1 pt-1">
+                      <SelectItem value="__create__" className="text-red-700 font-medium">
+                        <span className="flex items-center gap-1.5"><Plus className="h-3.5 w-3.5" />Create new client…</span>
+                      </SelectItem>
+                    </div>
+                  </SelectContent>
+                </Select>
+                {showNewClientInDialog && (
+                  <div className="rounded-lg border border-red-200 bg-red-50 p-3 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <p className="text-xs font-semibold text-red-800">New Client</p>
+                      <button onClick={resetNewClientDialog} className="text-slate-400 hover:text-slate-600"><X className="h-3.5 w-3.5" /></button>
+                    </div>
+                    <Input className="h-7 text-sm bg-white" placeholder="Name *" value={newClientDialogForm.name} onChange={e => setNewClientDialogForm(f => ({ ...f, name: e.target.value }))} autoFocus />
+                    <Input className="h-7 text-sm bg-white" placeholder="Company" value={newClientDialogForm.company} onChange={e => setNewClientDialogForm(f => ({ ...f, company: e.target.value }))} />
+                    <Input className="h-7 text-sm bg-white" placeholder="Email" type="email" value={newClientDialogForm.email} onChange={e => setNewClientDialogForm(f => ({ ...f, email: e.target.value }))} />
+                    <Input className="h-7 text-sm bg-white" placeholder="Phone" value={newClientDialogForm.phone} onChange={e => setNewClientDialogForm(f => ({ ...f, phone: e.target.value }))} />
+                    <Input className="h-7 text-sm bg-white" placeholder="Address" value={newClientDialogForm.address} onChange={e => setNewClientDialogForm(f => ({ ...f, address: e.target.value }))} />
+                    <Button size="sm" className="w-full h-7 bg-red-700 hover:bg-red-800 text-xs" onClick={handleSaveNewClientInDialog} disabled={savingNewClientInDialog}>
+                      {savingNewClientInDialog ? <><Loader2 className="h-3 w-3 mr-1 animate-spin" />Saving…</> : "Save & Link Client"}
+                    </Button>
+                  </div>
+                )}
+              </div>
+              <div className="grid gap-1.5">
+                <Label>Value (£)</Label>
+                <Input type="number" placeholder="0" value={createForm.valueGbp} onChange={e => setCreateForm(f => ({ ...f, valueGbp: e.target.value }))} />
               </div>
             </>)}
             <div className="flex justify-end gap-2 pt-1">

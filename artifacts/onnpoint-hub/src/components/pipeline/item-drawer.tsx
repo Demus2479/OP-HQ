@@ -243,6 +243,10 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
   const [newClientForm, setNewClientForm] = useState({ name: "", company: "", email: "", phone: "", address: "" });
   const [savingNewClient, setSavingNewClient] = useState(false);
   const [localClientId, setLocalClientId] = useState<string>("");
+  const [editingRefNumber, setEditingRefNumber] = useState(false);
+  const [refNumberDraft, setRefNumberDraft] = useState("");
+  const refNumberInputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (editingRefNumber) refNumberInputRef.current?.focus(); }, [editingRefNumber]);
 
   useEffect(() => {
     if (item?.clientId != null) setLocalClientId(String(item.clientId));
@@ -862,11 +866,37 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
             <div className="px-6 pt-6 pb-4 border-b border-slate-200 bg-white">
               <div className="flex items-start justify-between gap-3 mb-3">
                 <div className="flex-1 min-w-0">
-                  {(item as any).refNumber && (
-                    <div className="mb-1">
-                      <span className="text-xs font-mono font-semibold text-slate-500 bg-slate-100 px-2 py-0.5 rounded tracking-wide">{(item as any).refNumber}</span>
-                    </div>
-                  )}
+                  <div className="mb-1">
+                    {editingRefNumber ? (
+                      <input
+                        ref={refNumberInputRef}
+                        className="text-xs font-mono font-semibold text-slate-600 bg-white border border-red-400 rounded px-2 py-0.5 tracking-wide focus:outline-none min-w-[130px]"
+                        value={refNumberDraft}
+                        onChange={e => setRefNumberDraft(e.target.value)}
+                        onBlur={() => { handleFieldChange("refNumber", refNumberDraft.trim() || null); setEditingRefNumber(false); }}
+                        onKeyDown={e => {
+                          if (e.key === "Enter") { handleFieldChange("refNumber", refNumberDraft.trim() || null); setEditingRefNumber(false); }
+                          if (e.key === "Escape") setEditingRefNumber(false);
+                        }}
+                        placeholder="Ref number..."
+                      />
+                    ) : (item as any).refNumber ? (
+                      <button
+                        className="text-xs font-mono font-semibold text-slate-500 bg-slate-100 hover:bg-slate-200 px-2 py-0.5 rounded tracking-wide transition-colors"
+                        onClick={() => { setRefNumberDraft((item as any).refNumber ?? ""); setEditingRefNumber(true); }}
+                        title="Click to edit ref number"
+                      >
+                        {(item as any).refNumber}
+                      </button>
+                    ) : (
+                      <button
+                        className="text-xs text-slate-400 hover:text-slate-600 px-1 py-0.5 rounded transition-colors"
+                        onClick={() => { setRefNumberDraft(""); setEditingRefNumber(true); }}
+                      >
+                        + Add ref number
+                      </button>
+                    )}
+                  </div>
                   <h2 className="text-xl font-bold text-slate-900 leading-tight">{item.title}</h2>
                 </div>
               </div>
