@@ -2,6 +2,7 @@ import { Router } from "express";
 
 const router = Router();
 const POSTCODES_IO = "https://api.postcodes.io/postcodes";
+const PLANIT_API = "https://www.planit.org.uk/api/applics/json";
 
 async function geocodePostcode(postcode: string): Promise<{ lat: number; lng: number; district: string }> {
   const encoded = encodeURIComponent(postcode.trim().replace(/\s+/g, ""));
@@ -22,7 +23,6 @@ async function geocodePostcode(postcode: string): Promise<{ lat: number; lng: nu
   return { lat: r.latitude, lng: r.longitude, district: r.admin_district || "" };
 }
 
-/* Geocode only — the browser calls PlanIt directly to bypass server-side IP blocks */
 router.get("/planning/geocode", async (req, res) => {
   const { postcode } = req.query as Record<string, string>;
   if (!postcode) { res.status(400).json({ error: "postcode is required" }); return; }
@@ -31,6 +31,28 @@ router.get("/planning/geocode", async (req, res) => {
     res.json(coords);
   } catch (err: any) {
     res.status(400).json({ error: err.message || "Could not geocode postcode" });
+  }
+});
+
+/* Proxy PlanIt search through the server to avoid browser CORS restrictions */
+router.get("/planning/search", async (req, res) => {
+  const { lat, lng, krad, date_start } = req.query as Record<string, string>;
+  if (!lat || !lng) { res.status(400).json({ error: "lat and lng are required" }); return; }
+
+  try {
+    let url = `${PLANIT_API}?q_geom=point:${encodeURIComponent(lng)}+${encodeURIComponent(lat)}&q_krad=${encodeURIComponent(krad || "0.5")}&rows=100&compress=false`;
+    if (date_start) url += `&q_date_start=${encodeURIComponent(date_start)}`;
+
+    const planResp = await fetch(url, { headers: { Accept: "application/json" } });
+    if (!planResp.ok) {
+      const txt = await planResp.text().catch(() => "");
+      res.status(502).json({ error: `PlanIt returned ${planResp.status}${txt ? `: ${txt.slice(0, 120)}` : ""}` });
+      return;
+    }
+    const data = await planResp.json();
+    res.json(data);
+  } catch (err: any) {
+    res.status(502).json({ error: err.message || "Failed to fetch from PlanIt" });
   }
 });
 

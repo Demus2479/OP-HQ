@@ -216,18 +216,18 @@ export default function PlanningDataPage() {
       const krad = Math.min(Math.max(parseFloat(radius) || 0.5, 0.1), 5);
       setCenter({ lat, lng });
 
-      // Step 2: call PlanIt directly from the browser (bypass server IP block)
-      let planItUrl = `${PLANIT_API}?q_geom=point:${lng}+${lat}&q_krad=${krad}&rows=100&compress=false`;
+      // Step 2: proxy PlanIt search through our server (avoids browser CORS block)
+      let searchUrl = `${API}/api/planning/search?lat=${lat}&lng=${lng}&krad=${krad}`;
       if (days !== "all") {
         const from = new Date();
         from.setDate(from.getDate() - parseInt(days, 10));
-        planItUrl += `&q_date_start=${from.toISOString().slice(0, 10)}`;
+        searchUrl += `&date_start=${from.toISOString().slice(0, 10)}`;
       }
 
-      // Canonical browser link (for fallback button)
+      // Canonical browser link (for direct PlanIt visit)
       setPlanItLink(`https://www.planit.org.uk/applications/nearby?lat=${lat}&lng=${lng}&krad=${krad}`);
 
-      const planResp = await fetch(planItUrl, { headers: { Accept: "application/json" } });
+      const planResp = await fetch(searchUrl, { credentials: "include" });
 
       if (!planResp.ok) {
         const txt = await planResp.text().catch(() => "");
