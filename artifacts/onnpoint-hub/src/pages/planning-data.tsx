@@ -206,6 +206,9 @@ export default function PlanningDataPage() {
     setPlanItLink(null);
     setCenter(null);
 
+    // Postcode-based fallback link (works before geocoding)
+    setPlanItLink(`https://www.planit.org.uk/applications/searchform?q_pc=${encodeURIComponent(pc)}&q_krad=${radius}`);
+
     try {
       // Step 1: geocode on server (postcodes.io, no CORS issues)
       const geoResp = await fetch(`${API}/api/planning/geocode?postcode=${encodeURIComponent(pc)}`, { credentials: "include" });
@@ -216,6 +219,9 @@ export default function PlanningDataPage() {
       const krad = Math.min(Math.max(parseFloat(radius) || 0.5, 0.1), 5);
       setCenter({ lat, lng });
 
+      // Update link with precise coordinates now that we have them
+      setPlanItLink(`https://www.planit.org.uk/applications/nearby?lat=${lat}&lng=${lng}&krad=${krad}`);
+
       // Step 2: proxy PlanIt search through our server (avoids browser CORS block)
       let searchUrl = `${API}/api/planning/search?lat=${lat}&lng=${lng}&krad=${krad}`;
       if (days !== "all") {
@@ -224,14 +230,17 @@ export default function PlanningDataPage() {
         searchUrl += `&date_start=${from.toISOString().slice(0, 10)}`;
       }
 
-      // Canonical browser link (for direct PlanIt visit)
-      setPlanItLink(`https://www.planit.org.uk/applications/nearby?lat=${lat}&lng=${lng}&krad=${krad}`);
-
       const planResp = await fetch(searchUrl, { credentials: "include" });
 
       if (!planResp.ok) {
-        const txt = await planResp.text().catch(() => "");
-        throw new Error(`PlanIt returned ${planResp.status}${txt ? `: ${txt.slice(0, 120)}` : ""}`);
+        const body = await planResp.json().catch(() => ({ error: "" }));
+        const msg: string = body?.error ?? "";
+        // 403 / 502 means PlanIt is blocking the server's IP — treat like CORS
+        if (planResp.status === 502 || msg.includes("403") || msg.includes("Forbidden")) {
+          setCorsBlocked(true);
+          return;
+        }
+        throw new Error(msg || `Search failed (${planResp.status})`);
       }
 
       const raw = await planResp.json();
@@ -363,13 +372,13 @@ export default function PlanningDataPage() {
           </div>
         </div>
 
-        {/* CORS blocked fallback */}
+        {/* PlanIt blocked fallback */}
         {corsBlocked && (
           <div className="flex items-start gap-3 bg-amber-50 border border-amber-200 rounded-lg p-4 text-sm text-amber-800">
             <AlertCircle className="h-4 w-4 mt-0.5 shrink-0 text-amber-600" />
             <div>
-              <p className="font-medium">Browser blocked the data request</p>
-              <p className="text-amber-700 mt-0.5">PlanIt's API doesn't allow cross-site requests from this app. Use the button below to search directly on PlanIt's website.</p>
+              <p className="font-medium">PlanIt direct search unavailable on this server</p>
+              <p className="text-amber-700 mt-0.5">PlanIt restricts API access from cloud-hosted servers. Use the button below to view the same search results directly on PlanIt's website — it will open pre-filtered to your postcode and radius.</p>
               {planItLink && (
                 <a
                   href={planItLink}
@@ -377,7 +386,7 @@ export default function PlanningDataPage() {
                   rel="noopener noreferrer"
                   className="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 bg-amber-700 text-white rounded-lg text-xs font-medium hover:bg-amber-800 transition-colors"
                 >
-                  Open PlanIt search <ExternalLink className="h-3 w-3" />
+                  Open search on PlanIt <ExternalLink className="h-3 w-3" />
                 </a>
               )}
             </div>
