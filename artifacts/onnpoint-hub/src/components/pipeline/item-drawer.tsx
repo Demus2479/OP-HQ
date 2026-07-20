@@ -415,7 +415,7 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
       if (field === "stageId") {
         await moveItem.mutateAsync({ id: itemId, data: { stageId: Number(value) } });
       } else {
-        await updateItem.mutateAsync({ data: { [field]: value }, params: { id: itemId } });
+        await updateItem.mutateAsync({ id: itemId, data: { [field]: value } as any });
       }
       invalidateItem();
     } catch {
@@ -427,7 +427,7 @@ export function ItemDrawer({ itemId, onClose, defaultTab }: ItemDrawerProps) {
     if (!itemId || !item) return;
     try {
       const current = (item.customFields as Record<string, unknown>) ?? {};
-      await updateItem.mutateAsync({ data: { customFields: { ...current, [key]: value } }, params: { id: itemId } });
+      await updateItem.mutateAsync({ id: itemId, data: { customFields: { ...current, [key]: value } } as any });
       invalidateItem();
     } catch {
       toast.error("Failed to update field");

@@ -157,6 +157,8 @@ export interface ItemDetail {
   /** @nullable */
   clientName?: string | null;
   /** @nullable */
+  refNumber?: string | null;
+  /** @nullable */
   priority?: string | null;
   /** @nullable */
   valueGbp?: number | null;
@@ -211,6 +213,8 @@ export interface ItemUpdate {
   stageId?: number | null;
   /** @nullable */
   clientId?: number | null;
+  /** @nullable */
+  refNumber?: string | null;
   /** @nullable */
   priority?: string | null;
   /** @nullable */
